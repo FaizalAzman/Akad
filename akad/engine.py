@@ -16,6 +16,7 @@ from akad.validators.business_rule_validator import BusinessRuleValidator
 from akad.validators.freshness_validator import FreshnessValidator
 from akad.validators.quality_validator import QualityValidator
 from akad.validators.reconciliation_validator import ReconciliationValidator
+from akad.validators.row_validator import RowValidator
 from akad.validators.schema_validator import SchemaValidator
 from akad.validators.temporal_validator import TemporalValidator
 from akad.validators.transition_validator import TransitionValidator
@@ -34,9 +35,11 @@ _DEFAULT_VALIDATORS = [
     BusinessRuleValidator(),
 ]
 
-# Rules that span rows, datasets or months. They run after the validators
-# above, always in this order, so the result list is deterministic.
+# Rules compiled to SQL: row rules and the rules that span rows, datasets or
+# months. They run after the validators above, always in this order, so the
+# result list is deterministic.
 _CONTEXT_VALIDATORS: list[ContextValidator] = [
+    RowValidator(),
     AggregateValidator(),
     ReconciliationValidator(),
     TemporalValidator(),
@@ -201,6 +204,11 @@ def _run_context_validators(
 ) -> list[ClauseResult]:
     results: list[ClauseResult] = []
     try:
+        if PRIMARY_ALIAS in datasets:
+            raise ValueError(
+                f"datasets: {PRIMARY_ALIAS!r} is the name of the primary dataset; "
+                "pass the primary frame as the first argument and give other frames another alias"
+            )
         ctx = RuleContext.build(
             contract, {PRIMARY_ALIAS: df, **datasets},
             periods=periods, max_keys=max_keys, load_errors=load_errors,

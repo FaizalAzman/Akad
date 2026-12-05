@@ -77,6 +77,7 @@ These keys are optional. A contract without them works as before. Details, examp
 |---|---|
 | `datasets` | Further datasets by alias (`gl`, `repayment`, ...), for rules that relate tables. The primary `dataset` is `snapshot`. |
 | `periods` | The reporting-month column, and the entity key of each dataset. Needed by temporal and transition rules. |
+| `row_rules` | A condition on every row, or on the rows a filter selects: `where` + `expect`. Reads NULL like the other sections and can round. |
 | `aggregate_rules` | Totals, counts and uniqueness over groups of rows. |
 | `reconciliation_rules` | Totals or rows compared across datasets: `equal`, `compare`, `exists`, `not_exists`, `lookup`. |
 | `temporal_rules` | Rules over the months of one entity: `continuity`, `compare_previous`, `max_run`. |

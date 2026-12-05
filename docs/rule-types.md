@@ -1,7 +1,8 @@
 # Rules across rows, tables and months
 
-`quality` and `business_rules` look at one row or one column at a time. Four more sections look wider:
+`quality` and `business_rules` look at one row or one column at a time. Five more sections share one expression language and run as SQL. The first states row-level rules in that language, and the other four look wider:
 
+- `row_rules` look at **one row** of a dataset.
 - `aggregate_rules` look at **groups of rows** of one dataset.
 - `reconciliation_rules` look **across datasets**.
 - `temporal_rules` look at the **months of one entity**.
@@ -13,6 +14,7 @@ Contracts without these sections behave exactly as before. This page assumes you
 
 | Question | Section | Kind |
 |---|---|---|
+| Must a condition hold on every row, or on the rows a filter selects? | `row_rules` | `where` + `expect` |
 | Is this key unique? | `aggregate_rules` | `unique` |
 | Does a group of rows add up (a total, a count, a ratio)? | `aggregate_rules` | `measures` + `expect` |
 | Does a total in one table equal a total in another? | `reconciliation_rules` | `equal` |
@@ -80,7 +82,7 @@ In Python, `DataContractValidator(contract_path=..., periods="2023-12..2024-12")
 pip install "akad-framework[rules]"
 ```
 
-The four rule types run as SQL on DuckDB, in the same process as your pipeline. There is no server to run. Without DuckDB, those rules report `ERROR` with this install hint, and `quality`, `business_rules` and the rest keep working.
+The five rule types run as SQL on DuckDB, in the same process as your pipeline. There is no server to run. Without DuckDB, those rules report `ERROR` with this install hint, and `quality`, `business_rules` and the rest keep working.
 
 ## The expression language
 
@@ -93,7 +95,7 @@ Allowed:
 - `==`, `!=`, `<`, `<=`, `>`, `>=`;
 - `in` and `not in` with a list of literals: `stage in (1, 2)`;
 - `+`, `-`, `*`, `/`;
-- the seven functions below.
+- the functions below.
 
 Not allowed: any other function, attribute chains such as `a.b.c`, indexing, lambdas, and `None` (write `isnull(x)`).
 
@@ -106,6 +108,16 @@ Not allowed: any other function, attribute chains such as `a.b.c`, indexing, lam
 | `isnull(x)` | True if `x` is missing | `isnull(paid_date) or paid_date > due_date` |
 | `notnull(x)` | True if `x` is present | `notnull(moratorium_start)` |
 | `coalesce(a, b, ...)` | The first value that is present | `coalesce(u.oldest_due, period_end(period))` |
+| `add_months(d, n)` | Date `d` moved by `n` calendar months | `end_date >= add_months(application_date, 6)` |
+| `min(a, b, ...)` | The smallest of the values on one row | `min(m.end, period_end(period))` |
+| `max(a, b, ...)` | The largest of the values on one row | `max(0, days_between(start, end) + 1)` |
+| `round(x, n)` | `x` rounded to `n` decimal places | `round(amount_paid, 2) < round(amount_due, 2)` |
+
+Notes on the last four:
+
+- `add_months` keeps the day of the month where the target month has it, and otherwise uses the last day: `add_months` of 31 January by one month is the last day of February. `n` may be negative.
+- `min` and `max` take two or more values of one row. They are not the `min:` and `max:` measures, which run over many rows. If any value is NULL the result is NULL, so wrap a value in `coalesce` to give it a default. They work on numbers and on dates.
+- `round` rounds half away from zero. `n` is written as a whole number from 0 to 10. Use it where a `tolerance` does not reach, for example in a guard.
 
 **Prefixes** say which row or table a name comes from. A name without a prefix means the default listed here.
 
@@ -116,6 +128,7 @@ Not allowed: any other function, attribute chains such as `a.b.c`, indexing, lam
 | `compare` `expect` | `<side>.<measure>`, for example `s.ecl12` | a `by` column |
 | `lookup` `expect` | `<lookup>.<measure>`, for example `u.oldest_due` | a column of the left row |
 | `aggregate` `expect` | none | a measure name or a `group_by` column |
+| `row_rules` `where`, `expect` | none | a column of the row |
 | `compare_previous` | `cur.` and `prev.` | `cur`, but in `previous.where` it means `prev` |
 | `continuity` `when_previous` | none | the row of the earlier month |
 | `transition` `when`, `requires` | `cur.` and `prev.` | `cur` |
@@ -128,7 +141,60 @@ Not allowed: any other function, attribute chains such as `a.b.c`, indexing, lam
 
 If NULL is fine for you, say so: `isnull(end_date) or end_date >= start_date`.
 
-Row-level `business_rules` still run on pandas, where a comparison with a missing value is false. The two paths can therefore treat a NULL differently. Rules in the four new sections always follow the NULL rule above.
+Row-level `business_rules` still run on pandas, where a comparison with a missing value is false. The two paths can therefore treat a NULL differently. Rules in the five sections of this page always follow the NULL rule above, so a row-level rule that must follow it belongs in `row_rules`.
+
+## Row rules
+
+A row rule states a condition for every row of one dataset, or for the rows a filter selects: *on the rows where `where` is true, `expect` holds*.
+
+```yaml
+row_rules:
+  - name: RI-05
+    description: A facility more than 90 days past due is impaired.
+    where:  "dpd > 90"
+    expect: "impaired_flag"
+
+  - name: RI-02
+    description: The loss allowance is not negative.
+    expect: "ecl_amount >= 0"
+    tolerance: {round: 2}
+
+  - name: RI-11
+    description: More than 30 days past due means stage 2 or 3, unless overridden.
+    where:  "dpd > 30"
+    expect: "stage >= 2"
+    severity: soft
+    override_column: sicr_override_flag
+```
+
+| Field | Meaning |
+|---|---|
+| `dataset` | The dataset the rule reads. Default `snapshot`, the primary dataset. |
+| `where` | Optional guard. Rows where it is false or NULL are not checked. |
+| `expect` | The assertion. A row where it is false or NULL is a violation. |
+| `key` | Optional: the columns that name a violating row in the result. |
+
+Names in `where` and `expect` are columns of the row. A rule may use every function of the expression language, for example `round(ecl_amount, 2) == 0` in a guard or `end_date >= add_months(start_date, 6)` in an assertion.
+
+**Keys.** A violating row is reported by its key: `key` if the rule gives one, else the dataset's entry in `periods.keys` plus the period column. A dataset with neither is reported by row number (`{"row": 17}`, counted from 1 among the rows checked). Rows with the same key count once.
+
+*Worked example.* In 2024-06, F1 has `dpd` 120 and `impaired_flag` false, F2 has `dpd` 120 and no value in `impaired_flag`, and F3 has no value in `dpd`. RI-05 fails for F1 (the assertion is false) and for F2 (the assertion is NULL). F3 is not checked, because its guard is NULL.
+
+### `row_rules` or `business_rules`?
+
+Both state row-level rules. `business_rules` are the section of release 2.0: pandas evaluates the expression, and existing contracts keep working unchanged. `row_rules` run as SQL like the other sections on this page.
+
+| | `business_rules` | `row_rules` |
+|---|---|---|
+| Language | pandas expression | the expression language of this page |
+| A guard that is NULL | depends on the column type; a NULL truth value under `not` stops the rule with an error | the row is not checked |
+| An assertion that is NULL | not counted as a violation | a violation |
+| Rounding | none | `tolerance` and `round(x, n)` |
+| Calendar months | none | `add_months`, `period_of`, `period_end` |
+| Result | number of violating rows | violating keys, sorted |
+| Needs DuckDB | no | yes |
+
+Use `row_rules` for new contracts whose columns can be empty, whose amounts need rounding, or whose results should name the rows. Keep `business_rules` where a contract must run without DuckDB.
 
 ## Aggregate rules
 
@@ -225,7 +291,7 @@ Named measures on each side, and a free `expect` over them. Name each side (`s` 
   - name: RI-34
     description: A qualifying restructuring event sets the CCRIS flag on a stage 2 or 3 facility.
     kind: not_exists
-    left:  {dataset: snapshot, where: "stage >= 2 and not ccris_rr_flag"}
+    left:  {dataset: snapshot, where: "stage >= 2 and (isnull(ccris_rr_flag) or not ccris_rr_flag)"}
     right: {dataset: restructuring, where: "not moratorium_only and not akpk_flag"}
     on: [facility_id]
     match_where: >-
@@ -235,6 +301,8 @@ Named measures on each side, and a free `expect` over them. Name each side (`s` 
 
 !!! note "The `on` key"
     YAML 1.1 reads a bare `on:` as the boolean `true`. Akad recognises this and treats it as `on`, so both `on: [facility_id]` and `"on": [facility_id]` work.
+
+The guard of RI-34 spells out the empty flag. `not ccris_rr_flag` alone is NULL when the flag is empty, and a NULL guard selects nothing, so a facility with a qualifying event and no flag at all would be skipped.
 
 *Worked example (`exists`).* Facility F7 has `rr_flag` true in 2024-05 but `restructuring` has no event for F7 dated up to 2024-05-31. The rule fails for `{facility_id: F7, period: 2024-05}`. *(`not_exists`)*: F9 is in stage 2 without the CCRIS flag, and `restructuring` holds a qualifying event for F9 in that month. Failing.
 
@@ -389,7 +457,7 @@ Instead of `from` and `to`, list every permitted change as `[from, to]` pairs. A
 
 ## Fields every rule accepts
 
-Every rule in the four new sections, and every entry of `business_rules`, accepts these.
+Every rule in the five sections, and every entry of `business_rules`, accepts these.
 
 | Field | Meaning |
 |---|---|
@@ -451,7 +519,7 @@ tolerance: {abs: 0.01, round: 2}
 - `round`: both sides of each comparison are rounded to this many decimal places first.
 - `abs`: the largest difference that still counts as equal. It also gives `<=` and `>=` that much slack. `<` and `>` get none.
 
-It applies to **every comparison in the rule's assertion** (`expect`, `requires`), not to guards, and not to `in`. Rules without an assertion (`unique`, `exists`, `not_exists`, `continuity`, `max_run`, `forbid`) ignore it, and so do `business_rules`.
+It applies to **every comparison of numbers in the rule's assertion** (`expect`, `requires`). A comparison of text, truth values or dates is left as written, so `segment == 'retail' or ecl <= cap` rounds only the second comparison. It does not apply to guards and not to `in`; in a guard, write `round(x, n)`. Rules without an assertion (`unique`, `exists`, `not_exists`, `continuity`, `max_run`, `forbid`) ignore it, and so do `business_rules`.
 
 ## Results
 
@@ -471,6 +539,7 @@ What the keys are:
 
 | Rule | Key columns |
 |---|---|
+| row | `key`, else the dataset's `periods.keys` plus its period column, else the row number (`row`) |
 | aggregate, `unique` | the `unique` columns |
 | aggregate, measures | the `group_by` columns (`violated: true` if there are none) |
 | `equal`, `compare` | the `by` columns |
@@ -520,4 +589,5 @@ MFRS9-5.5.11,ifrs2014ifrs9,MFRS 9,SECONDARY,RI-11,business,soft,,
 - **No chained lookups.** A lookup cannot use another lookup's result.
 - **No average.** Measures are `sum`, `count`, `min` and `max`.
 - **Datasets are read fully into memory.** A pandas frame per dataset, so size your machine to your largest month range.
-- **`business_rules` cannot do calendar-month arithmetic**, such as "the date plus six months". They run on pandas, and this is not in its expression language. The new sections have `period_of`, `period_end`, `days_in_period` and `days_between`, but no function that adds months.
+- **`business_rules` keep the behaviour of release 2.0.** They run on pandas: no rounding, no calendar-month arithmetic, and their own reading of NULL. `row_rules` state the same kind of rule without these limits.
+- **The primary dataset is always `snapshot`.** A further dataset cannot use that alias; passing one under it is refused with an error.

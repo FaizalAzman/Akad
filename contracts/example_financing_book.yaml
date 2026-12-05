@@ -67,12 +67,14 @@ schema:
     - {name: on_revised_terms,     type: boolean, nullable: false}
     - {name: status,               type: string,  nullable: false, allowed_values: [active, derecognised]}
 
-# Row-level rules, evaluated by pandas as before. They may now carry a source,
-# a severity and an override column.
-business_rules:
+# Row-level rules. `where` selects the rows, `expect` must hold on each of them.
+# An empty value in the guard skips the row; an empty value in `expect` is a
+# violation. (`business_rules`, the pandas section of release 2.0, still works.)
+row_rules:
   - name: RI-05
     description: A facility more than 90 days past due is impaired.
-    expression: "not (dpd > 90) or impaired_flag"
+    where:  "dpd > 90"
+    expect: "impaired_flag"
     source:
       doc: bnm2022financialreporting
       ref: "BNM/RH/PD 032-13"
@@ -80,7 +82,8 @@ business_rules:
       status: VERIFIED
   - name: RI-11
     description: Over 30 days past due moves a facility to stage 2, unless overridden.
-    expression: "not (dpd > 30) or stage >= 2"
+    where:  "dpd > 30"
+    expect: "stage >= 2"
     severity: soft
     override_column: sicr_override_flag
     source:
@@ -163,7 +166,7 @@ reconciliation_rules:
   - name: RI-34
     description: A qualifying restructuring event in a month sets the CCRIS flag on a stage 2 or 3 facility.
     kind: not_exists
-    left:  {dataset: snapshot, where: "stage >= 2 and not ccris_rr_flag"}
+    left:  {dataset: snapshot, where: "stage >= 2 and (isnull(ccris_rr_flag) or not ccris_rr_flag)"}
     right: {dataset: restructuring, where: "not moratorium_only and not akpk_flag"}
     on: [facility_id]
     match_where: >-

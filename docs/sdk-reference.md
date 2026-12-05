@@ -67,7 +67,7 @@ for c in result.failed_clauses:
 
 ## `ClauseResult` fields for multi-row rules
 
-Results of aggregate, reconciliation, temporal and transition rules carry three more fields. `business_rules` that declare a `source` carry `rule_id` and `source`. All three are `None` otherwise, and are left out of `to_dict()` and of the published JSON when unset.
+Results of row, aggregate, reconciliation, temporal and transition rules carry three more fields. `business_rules` that declare a `source` carry `rule_id` and `source`. All three are `None` otherwise, and are left out of `to_dict()` and of the published JSON when unset.
 
 ```python
 for c in result.failed_clauses:

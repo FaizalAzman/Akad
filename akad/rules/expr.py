@@ -9,7 +9,7 @@ small language that happens to look like Python::
 
 The text is parsed with :mod:`ast` (parsed, never executed) and every node is
 checked against a whitelist. Anything outside it raises
-:class:`ExpressionError`: function calls other than the seven below, attribute
+:class:`ExpressionError`: function calls other than the ones below, attribute
 chains, subscripts, lambdas and so on.
 
 Allowed:
@@ -19,7 +19,14 @@ Allowed:
 - ``and``, ``or``, ``not``; ``== != < <= > >=``; ``in`` / ``not in`` a list of
   literals; ``+ - * /``;
 - the functions ``period_of``, ``period_end``, ``days_in_period``,
-  ``days_between``, ``isnull``, ``notnull`` and ``coalesce``.
+  ``days_between``, ``add_months``, ``isnull``, ``notnull``, ``coalesce``,
+  ``min``, ``max`` and ``round``.
+
+``min(a, b, ...)`` and ``max(a, b, ...)`` compare values of one row (they are
+not aggregates) and give NULL if any argument is NULL. ``round(x, n)`` rounds
+to ``n`` decimal places, half away from zero. ``add_months(d, n)`` moves a
+date by whole calendar months and keeps the day of the month where the target
+month has it (31 January plus one month is the last day of February).
 
 Two ways of reading an expression (the NULL rule):
 
@@ -50,10 +57,21 @@ _FUNCTIONS: dict[str, tuple[int, int | None, str]] = {
     "days_in_period": (1, 1, "day(last_day(CAST({0} AS TIMESTAMP)))"),
     # whole days from the first date to the second
     "days_between":   (2, 2, "date_diff('day', CAST({0} AS DATE), CAST({1} AS DATE))"),
+    # a date moved by whole calendar months (the day is clamped to the month's end)
+    "add_months":     (2, 2, "(CAST({0} AS TIMESTAMP) + to_months(CAST({1} AS INTEGER)))"),
     "isnull":         (1, 1, "({0} IS NULL)"),
     "notnull":        (1, 1, "({0} IS NOT NULL)"),
     "coalesce":       (2, None, "COALESCE({args})"),
+    # the smallest / largest value of one row; NULL if any argument is NULL
+    "min":            (2, None, "(CASE WHEN {any_null} THEN NULL ELSE LEAST({args}) END)"),
+    "max":            (2, None, "(CASE WHEN {any_null} THEN NULL ELSE GREATEST({args}) END)"),
+    # x rounded to n decimal places; n is a whole number written in the expression
+    "round":          (2, 2, "ROUND({0}, {1})"),
 }
+
+# functions whose result is a truth value or a date: a comparison that has one
+# of them on either side is never rounded (see _Compiler._with_tolerance)
+_NON_NUMERIC_RESULT = frozenset({"isnull", "notnull", "period_of", "period_end", "add_months"})
 
 _COMPARE = {
     ast.Eq: "=", ast.NotEq: "<>", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">=",
@@ -99,6 +117,19 @@ class Scope:
     tables:  dict[str, tuple[str, frozenset[str] | None]] = field(default_factory=dict)
     default: str | None = None
     names:   dict[str | tuple[str, str], str] = field(default_factory=dict)
+    # per qualifier, the columns known to hold text, truth values or dates:
+    # a rule's tolerance does not apply to a comparison of such a column
+    non_numeric: dict[str, frozenset[str]] = field(default_factory=dict)
+
+    def is_non_numeric(self, qualifier: str | None, name: str) -> bool:
+        """True if *name* is a column that is known not to hold numbers."""
+        if qualifier is None:
+            if name in self.names or self.default is None:
+                return False
+            qualifier = self.default
+        elif (qualifier, name) in self.names:
+            return False
+        return name in self.non_numeric.get(qualifier, frozenset())
 
     def bare(self, name: str) -> str:
         if name in self.names:
@@ -208,11 +239,36 @@ class _Compiler:
         sql_op = _COMPARE.get(type(op))
         if sql_op is None:
             raise ExpressionError(f"comparison {type(op).__name__} is not allowed")
-        return self._with_tolerance(sql_op, self.compile(left), self.compile(right))
+        numeric = not (self._non_numeric(left) or self._non_numeric(right))
+        return self._with_tolerance(sql_op, self.compile(left), self.compile(right), numeric)
 
-    def _with_tolerance(self, sql_op: str, lhs: str, rhs: str) -> str:
-        """Apply the rule's rounding and slack to one comparison."""
-        if self.tol is None:
+    def _non_numeric(self, node: ast.expr) -> bool:
+        """True if *node* is known to give text, a truth value or a date.
+
+        Rounding and slack make sense for numbers only, so a comparison with
+        such an operand is compiled as written. A name of unknown type counts
+        as a number, which keeps the tolerance on every numeric comparison.
+        """
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, str | bool)
+        if isinstance(node, ast.Name):
+            return self.scope.is_non_numeric(None, node.id)
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            return self.scope.is_non_numeric(node.value.id, node.attr)
+        if isinstance(node, ast.Compare | ast.BoolOp):
+            return True
+        if isinstance(node, ast.UnaryOp):
+            return isinstance(node.op, ast.Not)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in _NON_NUMERIC_RESULT:
+                return True
+            if node.func.id in ("coalesce", "min", "max"):
+                return any(self._non_numeric(a) for a in node.args)
+        return False
+
+    def _with_tolerance(self, sql_op: str, lhs: str, rhs: str, numeric: bool = True) -> str:
+        """Apply the rule's rounding and slack to one comparison of numbers."""
+        if self.tol is None or not numeric:
             return f"({lhs} {sql_op} {rhs})"
         if self.tol.round is not None:
             lhs, rhs = f"ROUND({lhs}, {self.tol.round})", f"ROUND({rhs}, {self.tol.round})"
@@ -243,8 +299,13 @@ class _Compiler:
         low, high, template = _FUNCTIONS[node.func.id]
         if len(node.args) < low or (high is not None and len(node.args) > high):
             raise ExpressionError(f"{node.func.id}() takes {low if high == low else f'at least {low}'} argument(s)")
+        if node.func.id == "round":
+            places = node.args[1]
+            if not (isinstance(places, ast.Constant) and type(places.value) is int and 0 <= places.value <= 10):
+                raise ExpressionError("round(x, n) needs n written as a whole number from 0 to 10")
         args = [self.compile(a) for a in node.args]
-        return template.format(*args, args=", ".join(args))
+        any_null = " OR ".join(f"{a} IS NULL" for a in args)
+        return template.format(*args, args=", ".join(args), any_null=any_null)
 
 
 def _parse(text: str) -> ast.expr:

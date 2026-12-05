@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name            = "akad-framework"
-version         = "2.1.0"
+version         = "2.2.0"
 description     = "Akad — a lightweight data contract framework for automated data quality enforcement in lakehouse pipelines"
 readme          = "README.md"
 license         = "MIT"
@@ -131,6 +131,7 @@ ignore = [
 "akad/rules/*" = ["S608"]
 "akad/validators/aggregate_validator.py" = ["S608"]
 "akad/validators/reconciliation_validator.py" = ["S608"]
+"akad/validators/row_validator.py" = ["S608"]
 "akad/validators/temporal_validator.py" = ["S608"]
 "akad/validators/transition_validator.py" = ["S608"]
 "tests/*" = [

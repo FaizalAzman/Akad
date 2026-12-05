@@ -2,7 +2,23 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
-## [2.1.0] - Unreleased
+## [2.2.0] - 2026-12-05
+
+### Added
+- **Row rules** (`row_rules`): a row-level rule with an optional `where` guard and an `expect` assertion, compiled to SQL like the other rule sections. It follows the NULL rule (a NULL guard selects nothing, a NULL assertion is a violation), accepts `tolerance`, `severity: soft` with `override_column`, effective dates and `source`, and reports the violating rows by key, or by row number when the dataset has no key.
+- **Expression functions** `min(a, b, ...)`, `max(a, b, ...)`, `round(x, n)` and `add_months(d, n)`. `min` and `max` are NULL if any argument is NULL.
+- `akad trace` and `akad diff` cover `row_rules`.
+
+### Changed
+- A rule's `tolerance` now applies to comparisons of numbers only. A comparison of text, truth values or dates in the same assertion is compiled as written. Before, such a rule stopped with an error.
+
+### Fixed
+- Passing a further dataset under the alias `snapshot` silently replaced the primary dataset. It is now refused with an error.
+- The `not_exists` example in the rule documentation skipped rows with an empty flag; the guard now spells the empty case out.
+
+`business_rules` are unchanged: contracts and stored results of release 2.0 and 2.1 behave as before.
+
+## [2.1.0] - 2026-12-05
 
 ### Added
 - **Aggregate rules** (`aggregate_rules`): `sum`, `count`, `min` and `max` measures per group with an `expect` assertion, and `unique` for compound keys.

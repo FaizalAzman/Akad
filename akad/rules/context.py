@@ -66,6 +66,18 @@ def _sql_date(value: dt.date) -> str:
     return f"TIMESTAMP '{value.isoformat()} 00:00:00'"
 
 
+_NUMERIC_TYPES = (
+    "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT",
+    "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT",
+    "FLOAT", "DOUBLE", "DECIMAL",
+)
+
+
+def _is_numeric_type(sql_type: str) -> bool:
+    """True for the SQL types that ROUND and subtraction accept."""
+    return sql_type.upper().split("(")[0].strip() in _NUMERIC_TYPES
+
+
 @dataclass
 class RuleContext:
     """Everything a compiled rule needs to run."""
@@ -78,6 +90,7 @@ class RuleContext:
     max_keys:      int = 20                         # 0 = report every violating key
     load_errors:   dict[str, str] = field(default_factory=dict)
     backend_error: str | None = None
+    _non_numeric:  dict[str, frozenset[str]] = field(default_factory=dict, repr=False)
 
     # ── construction ────────────────────────────────────────────────────────
 
@@ -194,11 +207,23 @@ class RuleContext:
             key.append(str(self.period_column))
         return key
 
+    def non_numeric_columns(self, alias: str) -> frozenset[str]:
+        """The columns of *alias* that hold text, truth values or dates, as the
+        SQL backend types them. A rule's tolerance leaves their comparisons alone."""
+        if alias not in self._non_numeric:
+            self.table(alias)
+            described = self.con.execute(f"DESCRIBE {quote(alias)}").fetchall()
+            self._non_numeric[alias] = frozenset(
+                str(name) for name, sql_type, *_ in described if not _is_numeric_type(str(sql_type))
+            )
+        return self._non_numeric[alias]
+
     def scope(self, default: str | None = None, **tables: tuple[str, str]) -> Scope:
         """A name scope: each keyword is ``prefix=(dataset alias, SQL alias)``."""
         return Scope(
             tables={prefix: (sql_alias, self.columns(alias)) for prefix, (alias, sql_alias) in tables.items()},
             default=default,
+            non_numeric={prefix: self.non_numeric_columns(alias) for prefix, (alias, _) in tables.items()},
         )
 
     # ── conditions shared by every rule type ────────────────────────────────

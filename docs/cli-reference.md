@@ -107,7 +107,7 @@ The rule applied throughout: **loosening** a guarantee is breaking, **tightening
 | A business rule's expression changed | Breaking (always) | Strictness can't be inferred statically from arbitrary code — flagged conservatively for human review |
 | A business rule's `severity`, `override_column`, `effective_from` or `effective_to` changed | Breaking | Enforcement may be weaker; flagged conservatively |
 | Only a rule's `source` or `description` changed | Non-breaking | Documentation only |
-| An aggregate, reconciliation, temporal or transition rule removed | Breaking | A guarantee is gone |
+| A row, aggregate, reconciliation, temporal or transition rule removed | Breaking | A guarantee is gone |
 | One of those rules added | Non-breaking | A new guarantee |
 | One of those rules' definition changed (expression, measure, key, tolerance, dates, ...) | Breaking | Strictness can't be judged statically |
 | A further dataset removed from `datasets` | Breaking | A consumer may read it |

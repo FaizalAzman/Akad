@@ -192,7 +192,11 @@ def _expr(rule: str, field: str, text: str | None) -> None:
 
 
 class BusinessRule(RuleMeta):
-    """A row-level rule, evaluated by pandas (the 2.0.0 behaviour)."""
+    """A row-level rule, evaluated by pandas (the 2.0.0 behaviour).
+
+    New contracts should prefer :class:`RowRule` (``row_rules``): it reads
+    NULL the same way as every other rule section and can round.
+    """
 
     _omit_when_default: ClassVar[tuple[str, ...]] = (
         "source", "severity", "override_column", "effective_from", "effective_to", "tolerance",
@@ -237,6 +241,34 @@ class MeasureSpec(_ContractModel):
 
 def _check_measure_names(rule: str, measures: dict[str, MeasureSpec]) -> None:
     _check_identifiers(list(measures), f"rule {rule!r}: measure name")
+
+
+class RowRule(RuleMeta):
+    """A rule on each row of one dataset.
+
+    ``where`` selects the rows the rule applies to (a guard: NULL selects
+    nothing) and ``expect`` must hold on each of them (an assertion: NULL is a
+    violation). Both use the rule expression language, so ``tolerance``,
+    ``round()``, soft overrides and effective dates work as in the other
+    sections. The violating rows are reported by ``key``, by default the key
+    that ``periods.keys`` declares for the dataset plus the period column; a
+    dataset without one is reported by row number.
+    """
+
+    dataset: str = "snapshot"
+    where:   str | None = None
+    expect:  str
+    key:     list[str] | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> RowRule:
+        who = f"rule {self.name!r}"
+        _check_identifiers([self.dataset, *(self.key or [])], who)
+        if self.key is not None and not self.key:
+            raise ValueError(f"{who}: key needs at least one column")
+        _expr(self.name, "where", self.where)
+        _expr(self.name, "expect", self.expect)
+        return self
 
 
 class AggregateRule(RuleMeta):
@@ -532,7 +564,7 @@ PRIMARY_ALIAS = "snapshot"
 
 class DataContract(_OmitUnsetExtras):
     _omit_when_default: ClassVar[tuple[str, ...]] = (
-        "datasets", "periods",
+        "datasets", "periods", "row_rules",
         "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules",
     )
 
@@ -553,6 +585,7 @@ class DataContract(_OmitUnsetExtras):
     # `datasets` names any further ones.
     datasets:             dict[str, DatasetSpec]   = {}
     periods:              PeriodsSpec | None       = None
+    row_rules:            list[RowRule]            = []
     aggregate_rules:      list[AggregateRule]      = []
     reconciliation_rules: list[ReconciliationRule] = []
     temporal_rules:       list[TemporalRule]       = []
@@ -573,14 +606,18 @@ class DataContract(_OmitUnsetExtras):
 
     @property
     def context_rules(self) -> list[RuleMeta]:
-        """The rules that need more than the primary frame, in evaluation order."""
-        return [*self.aggregate_rules, *self.reconciliation_rules, *self.temporal_rules, *self.transition_rules]
+        """The rules that run in the rule context (SQL), in evaluation order."""
+        return [
+            *self.row_rules, *self.aggregate_rules, *self.reconciliation_rules,
+            *self.temporal_rules, *self.transition_rules,
+        ]
 
     @property
     def all_rules(self) -> list[tuple[str, RuleMeta]]:
         """Every rule with the name of its contract section."""
         return [
             *(("business_rules", r) for r in self.business_rules),
+            *(("row_rules", r) for r in self.row_rules),
             *(("aggregate_rules", r) for r in self.aggregate_rules),
             *(("reconciliation_rules", r) for r in self.reconciliation_rules),
             *(("temporal_rules", r) for r in self.temporal_rules),

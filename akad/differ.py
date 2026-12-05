@@ -215,7 +215,7 @@ def _diff_business_rules(old: DataContract, new: DataContract) -> list[DiffEntry
 
 _ENFORCEMENT_FIELDS = ("severity", "override_column", "effective_from", "effective_to")
 
-_RULE_SECTIONS = ("aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules")
+_RULE_SECTIONS = ("row_rules", "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules")
 
 
 def _diff_rule_sections(old: DataContract, new: DataContract) -> list[DiffEntry]:
