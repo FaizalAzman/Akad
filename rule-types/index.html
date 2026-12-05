@@ -1,0 +1,2670 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A lightweight data contract framework for automated data quality enforcement">
+      
+      
+      
+        <link rel="canonical" href="https://parmenidessartre.github.io/Akad/rule-types/">
+      
+      
+        <link rel="prev" href="../contract-reference/">
+      
+      
+        <link rel="next" href="../cli-reference/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.6">
+    
+    
+      
+        <title>Rules Across Tables and Months - Akad</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.484c7ddc.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#rules-across-rows-tables-and-months" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Akad" class="md-header__button md-logo" aria-label="Akad" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Akad
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Rules Across Tables and Months
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/ParmenidesSartre/Akad" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ParmenidesSartre/Akad
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../installation/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Installation
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../quickstart/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Quick Start
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../workflow/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Workflow
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../contract-reference/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Contract Reference
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    <li class="md-tabs__item md-tabs__item--active">
+      <a href="./" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Rules Across Tables and Months
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../cli-reference/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  CLI Reference
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../examples/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Real-World Example
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../sdk-reference/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  SDK Reference
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../api-reference/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  API Reference
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../architecture/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Architecture
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../registry/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Running the Registry
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../roadmap/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Roadmap
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../contributing/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Contributing
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="https://github.com/ParmenidesSartre/Akad/blob/main/CHANGELOG.md" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Akad" class="md-nav__button md-logo" aria-label="Akad" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Akad
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/ParmenidesSartre/Akad" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ParmenidesSartre/Akad
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workflow/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Workflow
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contract-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contract Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rules Across Tables and Months
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Rules Across Tables and Months
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-use-which-rule-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to use which rule type
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Datasets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#periods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Periods
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-expression-language" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The expression language
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The expression language">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-null-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The NULL rule
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#row-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Row rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Row rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#row_rules-or-business_rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        row_rules or business_rules?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#aggregate-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aggregate rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reconciliation-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reconciliation rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Reconciliation rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#equal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        equal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        compare
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exists-and-not_exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        exists and not_exists
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#lookup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        lookup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#by-and-on-one-sided-keys-and-missing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        by and on, one-sided keys and missing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#temporal-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Temporal rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Temporal rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#continuity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        continuity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare_previous" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        compare_previous
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#max_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        max_run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transition-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transition rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Transition rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#forbid-with-when_exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        forbid, with when_exists
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requires-and-requires_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        requires and requires_run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#allowed_transitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        allowed_transitions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fields-every-rule-accepts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fields every rule accepts
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Fields every rule accepts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        source
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#severity-and-override_column" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        severity and override_column
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#effective_from-and-effective_to" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        effective_from and effective_to
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tolerance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tolerance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#akad-trace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        akad trace
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cli-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../examples/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Real-World Example
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sdk-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SDK Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-reference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../registry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Running the Registry
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../roadmap/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Roadmap
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="https://github.com/ParmenidesSartre/Akad/blob/main/CHANGELOG.md" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-use-which-rule-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        When to use which rule type
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#setup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Setup
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Setup">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#datasets" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Datasets
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#periods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Periods
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#install" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Install
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-expression-language" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The expression language
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The expression language">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-null-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The NULL rule
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#row-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Row rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Row rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#row_rules-or-business_rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        row_rules or business_rules?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#aggregate-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aggregate rules
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#reconciliation-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reconciliation rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Reconciliation rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#equal" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        equal
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        compare
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#exists-and-not_exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        exists and not_exists
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#lookup" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        lookup
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#by-and-on-one-sided-keys-and-missing" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        by and on, one-sided keys and missing
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#temporal-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Temporal rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Temporal rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#continuity" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        continuity
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#compare_previous" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        compare_previous
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#max_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        max_run
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#transition-rules" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Transition rules
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Transition rules">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#forbid-with-when_exists" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        forbid, with when_exists
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#requires-and-requires_run" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        requires and requires_run
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#allowed_transitions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        allowed_transitions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fields-every-rule-accepts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fields every rule accepts
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Fields every rule accepts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#source" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        source
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#severity-and-override_column" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        severity and override_column
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#effective_from-and-effective_to" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        effective_from and effective_to
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tolerance" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        tolerance
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Results
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#akad-trace" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        akad trace
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Limits
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="rules-across-rows-tables-and-months">Rules across rows, tables and months<a class="headerlink" href="#rules-across-rows-tables-and-months" title="Permanent link">&para;</a></h1>
+<p><code>quality</code> and <code>business_rules</code> look at one row or one column at a time. Five more sections share one expression language and run as SQL. The first states row-level rules in that language, and the other four look wider:</p>
+<ul>
+<li><code>row_rules</code> look at <strong>one row</strong> of a dataset.</li>
+<li><code>aggregate_rules</code> look at <strong>groups of rows</strong> of one dataset.</li>
+<li><code>reconciliation_rules</code> look <strong>across datasets</strong>.</li>
+<li><code>temporal_rules</code> look at the <strong>months of one entity</strong>.</li>
+<li><code>transition_rules</code> look at how a <strong>state column changes</strong> from one month to the next.</li>
+</ul>
+<p>Contracts without these sections behave exactly as before. This page assumes you know the <a href="../contract-reference/">contract format</a>. The examples come from a financing book (a bank's loans), checked against credit-quality rules. The full contract is <a href="https://github.com/ParmenidesSartre/Akad/blob/main/contracts/example_financing_book.yaml"><code>contracts/example_financing_book.yaml</code></a>.</p>
+<h2 id="when-to-use-which-rule-type">When to use which rule type<a class="headerlink" href="#when-to-use-which-rule-type" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Section</th>
+<th>Kind</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Must a condition hold on every row, or on the rows a filter selects?</td>
+<td><code>row_rules</code></td>
+<td><code>where</code> + <code>expect</code></td>
+</tr>
+<tr>
+<td>Is this key unique?</td>
+<td><code>aggregate_rules</code></td>
+<td><code>unique</code></td>
+</tr>
+<tr>
+<td>Does a group of rows add up (a total, a count, a ratio)?</td>
+<td><code>aggregate_rules</code></td>
+<td><code>measures</code> + <code>expect</code></td>
+</tr>
+<tr>
+<td>Does a total in one table equal a total in another?</td>
+<td><code>reconciliation_rules</code></td>
+<td><code>equal</code></td>
+</tr>
+<tr>
+<td>Does a formula over totals from several tables hold?</td>
+<td><code>reconciliation_rules</code></td>
+<td><code>compare</code></td>
+</tr>
+<tr>
+<td>Does every row have a partner row in another table?</td>
+<td><code>reconciliation_rules</code></td>
+<td><code>exists</code></td>
+</tr>
+<tr>
+<td>Must no row have a partner row in another table?</td>
+<td><code>reconciliation_rules</code></td>
+<td><code>not_exists</code></td>
+</tr>
+<tr>
+<td>Does a row agree with a figure computed from other tables?</td>
+<td><code>reconciliation_rules</code></td>
+<td><code>lookup</code></td>
+</tr>
+<tr>
+<td>Does an entity that was there last month show up again?</td>
+<td><code>temporal_rules</code></td>
+<td><code>continuity</code></td>
+</tr>
+<tr>
+<td>Does this month's value agree with last month's?</td>
+<td><code>temporal_rules</code></td>
+<td><code>compare_previous</code></td>
+</tr>
+<tr>
+<td>Does a condition last no longer than N months?</td>
+<td><code>temporal_rules</code></td>
+<td><code>max_run</code></td>
+</tr>
+<tr>
+<td>Is a change of a state column forbidden, or allowed only on conditions?</td>
+<td><code>transition_rules</code></td>
+<td><code>forbid</code>, <code>requires</code>, <code>requires_run</code></td>
+</tr>
+<tr>
+<td>Which state changes are allowed at all?</td>
+<td><code>transition_rules</code></td>
+<td><code>allowed_transitions</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="setup">Setup<a class="headerlink" href="#setup" title="Permanent link">&para;</a></h2>
+<h3 id="datasets">Datasets<a class="headerlink" href="#datasets" title="Permanent link">&para;</a></h3>
+<p><code>dataset</code> is the primary dataset. Rules know it as <strong><code>snapshot</code></strong>. <code>datasets</code> names any further ones, each with the same fields as <code>dataset</code>. Akad reads them only if the contract has at least one of the four new rule sections. <code>snapshot</code> is a reserved name.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">format</span><span class="p">:</span><span class="w"> </span><span class="nv">parquet</span><span class="p p-Indicator">,</span><span class="nt"> location</span><span class="p">:</span><span class="w"> </span><span class="nv">data/snapshot/</span><span class="p p-Indicator">}</span><span class="w">      </span><span class="c1"># alias &quot;snapshot&quot;</span>
+<span class="nt">datasets</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">gl</span><span class="p">:</span><span class="w">            </span><span class="p p-Indicator">{</span><span class="nt">format</span><span class="p">:</span><span class="w"> </span><span class="nv">parquet</span><span class="p p-Indicator">,</span><span class="nt"> location</span><span class="p">:</span><span class="w"> </span><span class="nv">data/gl/</span><span class="p p-Indicator">}</span><span class="w">    </span><span class="c1"># general ledger totals</span>
+<span class="w">  </span><span class="nt">movement</span><span class="p">:</span><span class="w">      </span><span class="p p-Indicator">{</span><span class="nt">format</span><span class="p">:</span><span class="w"> </span><span class="nv">parquet</span><span class="p p-Indicator">,</span><span class="nt"> location</span><span class="p">:</span><span class="w"> </span><span class="nv">data/movement/</span><span class="p p-Indicator">}</span>
+<span class="w">  </span><span class="nt">restructuring</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">format</span><span class="p">:</span><span class="w"> </span><span class="nv">parquet</span><span class="p p-Indicator">,</span><span class="nt"> location</span><span class="p">:</span><span class="w"> </span><span class="nv">data/restructuring/</span><span class="p p-Indicator">}</span>
+<span class="w">  </span><span class="nt">repayment</span><span class="p">:</span><span class="w">     </span><span class="p p-Indicator">{</span><span class="nt">format</span><span class="p">:</span><span class="w"> </span><span class="nv">parquet</span><span class="p p-Indicator">,</span><span class="nt"> location</span><span class="p">:</span><span class="w"> </span><span class="nv">data/repayment/</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p>If a further dataset cannot be read, the run goes on. Every rule that needs it reports <code>ERROR</code> with the reason.</p>
+<h3 id="periods">Periods<a class="headerlink" href="#periods" title="Permanent link">&para;</a></h3>
+<p>Rules over months need to know which column holds the month, and what identifies one entity.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">periods</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">period</span><span class="w">          </span><span class="c1"># default: period</span>
+<span class="w">  </span><span class="nt">grain</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">month</span><span class="w">            </span><span class="c1"># the only grain</span>
+<span class="w">  </span><span class="nt">keys</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">snapshot</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">facility_id</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">movement</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">stage</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">line</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">gl</span><span class="p">:</span><span class="w">       </span><span class="p p-Indicator">[</span><span class="nv">account</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<ul>
+<li>A dataset with the period column is <em>periodic</em>. A dataset without it (here <code>restructuring</code> and <code>repayment</code>, which carry dates instead) is reached through dates, with <code>period_of()</code> and <code>period_end()</code> below.</li>
+<li><code>keys</code> gives the entity key of each periodic dataset. Temporal rules use it unless they set their own <code>key</code>. Transition rules need it. Reports of violating rows use it.</li>
+<li>A period column may hold <code>'2024-06'</code> strings, dates, timestamps, pandas periods or <code>202406</code> integers. Akad reads all of them as the first day of the month.</li>
+</ul>
+<p><strong>Which months are checked.</strong> Pass them at run time:</p>
+<div class="highlight"><pre><span></span><code>akad<span class="w"> </span>validate<span class="w"> </span>-c<span class="w"> </span>contracts/financing_book.yaml<span class="w"> </span>--periods<span class="w"> </span><span class="m">2023</span>-12..2024-12<span class="w">   </span><span class="c1"># a range</span>
+akad<span class="w"> </span>validate<span class="w"> </span>-c<span class="w"> </span>contracts/financing_book.yaml<span class="w"> </span>--periods<span class="w"> </span><span class="m">2024</span>-06<span class="w">            </span><span class="c1"># one month</span>
+</code></pre></div>
+<p>Without <code>--periods</code>, the months are every month from the earliest to the latest present in any periodic dataset. Rows of other months are ignored on every side of every rule. Datasets without the period column are never filtered.</p>
+<p>Take care that a month present in one dataset only still counts. If <code>snapshot</code> has February but <code>gl</code> does not, February is checked, and a rule that compares the two will see a ledger total of 0 for it.</p>
+<p>In Python, <code>DataContractValidator(contract_path=..., periods="2023-12..2024-12")</code>. A <code>(first, last)</code> pair also works.</p>
+<h3 id="install">Install<a class="headerlink" href="#install" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">&quot;akad-framework[rules]&quot;</span>
+</code></pre></div>
+<p>The five rule types run as SQL on DuckDB, in the same process as your pipeline. There is no server to run. Without DuckDB, those rules report <code>ERROR</code> with this install hint, and <code>quality</code>, <code>business_rules</code> and the rest keep working.</p>
+<h2 id="the-expression-language">The expression language<a class="headerlink" href="#the-expression-language" title="Permanent link">&para;</a></h2>
+<p>Every <code>where</code>, <code>when</code>, <code>expect</code>, <code>requires</code>, <code>match_where</code> and <code>cond</code> is written in a small language that looks like Python. Akad parses the text and checks every part against a whitelist. <strong>No SQL or Python from a contract is ever executed.</strong> Anything outside the whitelist is refused when the contract loads, so <code>akad check</code> finds it.</p>
+<p>Allowed:</p>
+<ul>
+<li>column names, optionally with a prefix (see below), numbers, strings (<code>'retail'</code>), <code>True</code>, <code>False</code>;</li>
+<li><code>and</code>, <code>or</code>, <code>not</code>;</li>
+<li><code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code>, <code>&gt;=</code>;</li>
+<li><code>in</code> and <code>not in</code> with a list of literals: <code>stage in (1, 2)</code>;</li>
+<li><code>+</code>, <code>-</code>, <code>*</code>, <code>/</code>;</li>
+<li>the functions below.</li>
+</ul>
+<p>Not allowed: any other function, attribute chains such as <code>a.b.c</code>, indexing, lambdas, and <code>None</code> (write <code>isnull(x)</code>).</p>
+<table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Meaning</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>period_of(d)</code></td>
+<td>The month (first day) that contains date <code>d</code></td>
+<td><code>period_of(right.event_date) == left.period</code></td>
+</tr>
+<tr>
+<td><code>period_end(d)</code></td>
+<td>The last calendar day of the month of <code>d</code></td>
+<td><code>right.due_date &lt;= period_end(left.period)</code></td>
+</tr>
+<tr>
+<td><code>days_in_period(d)</code></td>
+<td>The number of days in the month of <code>d</code></td>
+<td><code>accrued &lt;= daily_rate * days_in_period(period)</code></td>
+</tr>
+<tr>
+<td><code>days_between(a, b)</code></td>
+<td>Whole days from date <code>a</code> to date <code>b</code></td>
+<td><code>dpd == days_between(u.oldest_due, period_end(period))</code></td>
+</tr>
+<tr>
+<td><code>isnull(x)</code></td>
+<td>True if <code>x</code> is missing</td>
+<td><code>isnull(paid_date) or paid_date &gt; due_date</code></td>
+</tr>
+<tr>
+<td><code>notnull(x)</code></td>
+<td>True if <code>x</code> is present</td>
+<td><code>notnull(moratorium_start)</code></td>
+</tr>
+<tr>
+<td><code>coalesce(a, b, ...)</code></td>
+<td>The first value that is present</td>
+<td><code>coalesce(u.oldest_due, period_end(period))</code></td>
+</tr>
+<tr>
+<td><code>add_months(d, n)</code></td>
+<td>Date <code>d</code> moved by <code>n</code> calendar months</td>
+<td><code>end_date &gt;= add_months(application_date, 6)</code></td>
+</tr>
+<tr>
+<td><code>min(a, b, ...)</code></td>
+<td>The smallest of the values on one row</td>
+<td><code>min(m.end, period_end(period))</code></td>
+</tr>
+<tr>
+<td><code>max(a, b, ...)</code></td>
+<td>The largest of the values on one row</td>
+<td><code>max(0, days_between(start, end) + 1)</code></td>
+</tr>
+<tr>
+<td><code>round(x, n)</code></td>
+<td><code>x</code> rounded to <code>n</code> decimal places</td>
+<td><code>round(amount_paid, 2) &lt; round(amount_due, 2)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Notes on the last four:</p>
+<ul>
+<li><code>add_months</code> keeps the day of the month where the target month has it, and otherwise uses the last day: <code>add_months</code> of 31 January by one month is the last day of February. <code>n</code> may be negative.</li>
+<li><code>min</code> and <code>max</code> take two or more values of one row. They are not the <code>min:</code> and <code>max:</code> measures, which run over many rows. If any value is NULL the result is NULL, so wrap a value in <code>coalesce</code> to give it a default. They work on numbers and on dates.</li>
+<li><code>round</code> rounds half away from zero. <code>n</code> is written as a whole number from 0 to 10. Use it where a <code>tolerance</code> does not reach, for example in a guard.</li>
+</ul>
+<p><strong>Prefixes</strong> say which row or table a name comes from. A name without a prefix means the default listed here.</p>
+<table>
+<thead>
+<tr>
+<th>Where</th>
+<th>Prefixes</th>
+<th>A bare name means</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>match_where</code> of <code>exists</code>, <code>not_exists</code>, <code>lookup</code>, and of <code>when_exists</code></td>
+<td><code>left.</code> and <code>right.</code></td>
+<td>not allowed: always write the prefix</td>
+</tr>
+<tr>
+<td><code>where</code> on a side or a lookup</td>
+<td>none needed</td>
+<td>that side's or lookup's own row</td>
+</tr>
+<tr>
+<td><code>compare</code> <code>expect</code></td>
+<td><code>&lt;side&gt;.&lt;measure&gt;</code>, for example <code>s.ecl12</code></td>
+<td>a <code>by</code> column</td>
+</tr>
+<tr>
+<td><code>lookup</code> <code>expect</code></td>
+<td><code>&lt;lookup&gt;.&lt;measure&gt;</code>, for example <code>u.oldest_due</code></td>
+<td>a column of the left row</td>
+</tr>
+<tr>
+<td><code>aggregate</code> <code>expect</code></td>
+<td>none</td>
+<td>a measure name or a <code>group_by</code> column</td>
+</tr>
+<tr>
+<td><code>row_rules</code> <code>where</code>, <code>expect</code></td>
+<td>none</td>
+<td>a column of the row</td>
+</tr>
+<tr>
+<td><code>compare_previous</code></td>
+<td><code>cur.</code> and <code>prev.</code></td>
+<td><code>cur</code>, but in <code>previous.where</code> it means <code>prev</code></td>
+</tr>
+<tr>
+<td><code>continuity</code> <code>when_previous</code></td>
+<td>none</td>
+<td>the row of the earlier month</td>
+</tr>
+<tr>
+<td><code>transition</code> <code>when</code>, <code>requires</code></td>
+<td><code>cur.</code> and <code>prev.</code></td>
+<td><code>cur</code></td>
+</tr>
+<tr>
+<td><code>max_run</code> <code>cond</code>, <code>requires_run.cond</code></td>
+<td>none</td>
+<td>the row of the month</td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-null-rule">The NULL rule<a class="headerlink" href="#the-null-rule" title="Permanent link">&para;</a></h3>
+<ul>
+<li>A <strong>guard</strong> (<code>where</code>, <code>when</code>, <code>match_where</code>, <code>when_previous</code>, <code>cond</code>) that evaluates to NULL counts as false: the row is not selected.</li>
+<li>An <strong>assertion</strong> (<code>expect</code>, <code>requires</code>) that evaluates to NULL is a <strong>violation</strong>.</li>
+</ul>
+<p>If NULL is fine for you, say so: <code>isnull(end_date) or end_date &gt;= start_date</code>.</p>
+<p>Row-level <code>business_rules</code> still run on pandas, where a comparison with a missing value is false. The two paths can therefore treat a NULL differently. Rules in the five sections of this page always follow the NULL rule above, so a row-level rule that must follow it belongs in <code>row_rules</code>.</p>
+<h2 id="row-rules">Row rules<a class="headerlink" href="#row-rules" title="Permanent link">&para;</a></h2>
+<p>A row rule states a condition for every row of one dataset, or for the rows a filter selects: <em>on the rows where <code>where</code> is true, <code>expect</code> holds</em>.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">row_rules</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-05</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A facility more than 90 days past due is impaired.</span>
+<span class="w">    </span><span class="nt">where</span><span class="p">:</span><span class="w">  </span><span class="s">&quot;dpd</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">90&quot;</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;impaired_flag&quot;</span>
+
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-02</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The loss allowance is not negative.</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;ecl_amount</span><span class="nv"> </span><span class="s">&gt;=</span><span class="nv"> </span><span class="s">0&quot;</span>
+<span class="w">    </span><span class="nt">tolerance</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">round</span><span class="p">:</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">}</span>
+
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-11</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">More than 30 days past due means stage 2 or 3, unless overridden.</span>
+<span class="w">    </span><span class="nt">where</span><span class="p">:</span><span class="w">  </span><span class="s">&quot;dpd</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">30&quot;</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;stage</span><span class="nv"> </span><span class="s">&gt;=</span><span class="nv"> </span><span class="s">2&quot;</span>
+<span class="w">    </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">soft</span>
+<span class="w">    </span><span class="nt">override_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sicr_override_flag</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dataset</code></td>
+<td>The dataset the rule reads. Default <code>snapshot</code>, the primary dataset.</td>
+</tr>
+<tr>
+<td><code>where</code></td>
+<td>Optional guard. Rows where it is false or NULL are not checked.</td>
+</tr>
+<tr>
+<td><code>expect</code></td>
+<td>The assertion. A row where it is false or NULL is a violation.</td>
+</tr>
+<tr>
+<td><code>key</code></td>
+<td>Optional: the columns that name a violating row in the result.</td>
+</tr>
+</tbody>
+</table>
+<p>Names in <code>where</code> and <code>expect</code> are columns of the row. A rule may use every function of the expression language, for example <code>round(ecl_amount, 2) == 0</code> in a guard or <code>end_date &gt;= add_months(start_date, 6)</code> in an assertion.</p>
+<p><strong>Keys.</strong> A violating row is reported by its key: <code>key</code> if the rule gives one, else the dataset's entry in <code>periods.keys</code> plus the period column. A dataset with neither is reported by row number (<code>{"row": 17}</code>, counted from 1 among the rows checked). Rows with the same key count once.</p>
+<p><em>Worked example.</em> In 2024-06, F1 has <code>dpd</code> 120 and <code>impaired_flag</code> false, F2 has <code>dpd</code> 120 and no value in <code>impaired_flag</code>, and F3 has no value in <code>dpd</code>. RI-05 fails for F1 (the assertion is false) and for F2 (the assertion is NULL). F3 is not checked, because its guard is NULL.</p>
+<h3 id="row_rules-or-business_rules"><code>row_rules</code> or <code>business_rules</code>?<a class="headerlink" href="#row_rules-or-business_rules" title="Permanent link">&para;</a></h3>
+<p>Both state row-level rules. <code>business_rules</code> are the section of release 2.0: pandas evaluates the expression, and existing contracts keep working unchanged. <code>row_rules</code> run as SQL like the other sections on this page.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>business_rules</code></th>
+<th><code>row_rules</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Language</td>
+<td>pandas expression</td>
+<td>the expression language of this page</td>
+</tr>
+<tr>
+<td>A guard that is NULL</td>
+<td>depends on the column type; a NULL truth value under <code>not</code> stops the rule with an error</td>
+<td>the row is not checked</td>
+</tr>
+<tr>
+<td>An assertion that is NULL</td>
+<td>not counted as a violation</td>
+<td>a violation</td>
+</tr>
+<tr>
+<td>Rounding</td>
+<td>none</td>
+<td><code>tolerance</code> and <code>round(x, n)</code></td>
+</tr>
+<tr>
+<td>Calendar months</td>
+<td>none</td>
+<td><code>add_months</code>, <code>period_of</code>, <code>period_end</code></td>
+</tr>
+<tr>
+<td>Result</td>
+<td>number of violating rows</td>
+<td>violating keys, sorted</td>
+</tr>
+<tr>
+<td>Needs DuckDB</td>
+<td>no</td>
+<td>yes</td>
+</tr>
+</tbody>
+</table>
+<p>Use <code>row_rules</code> for new contracts whose columns can be empty, whose amounts need rounding, or whose results should name the rows. Keep <code>business_rules</code> where a contract must run without DuckDB.</p>
+<h2 id="aggregate-rules">Aggregate rules<a class="headerlink" href="#aggregate-rules" title="Permanent link">&para;</a></h2>
+<p>One dataset, grouped by some columns, each group summarised by <strong>measures</strong>, and an <code>expect</code> that must hold for every group. A measure is one of <code>sum</code>, <code>count</code>, <code>min</code>, <code>max</code> over a column, with an optional <code>where</code> filter. <code>count: "*"</code> counts rows.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">aggregate_rules</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-27</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">ECL plus the regulatory reserve cover 1% of the floor base, net of stage 3.</span>
+<span class="w">    </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gl</span><span class="w">                       </span><span class="c1"># default: snapshot</span>
+<span class="w">    </span><span class="nt">group_by</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">period</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">measures</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">ecl12</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">amount</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;account</span><span class="nv"> </span><span class="s">in</span><span class="nv"> </span><span class="s">(&#39;ECL_S1&#39;,</span><span class="nv"> </span><span class="s">&#39;ECL_S2&#39;)&quot;</span><span class="p p-Indicator">}</span><span class="w">   </span><span class="c1"># ECL: expected credit loss allowance</span>
+<span class="w">      </span><span class="nt">rr</span><span class="p">:</span><span class="w">    </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">amount</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;account</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">&#39;REG_RESERVE&#39;&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">base</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">amount</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;account</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">&#39;FLOOR_BASE&#39;&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">ecl3</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">amount</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;account</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">&#39;ECL_S3&#39;&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;ecl12</span><span class="nv"> </span><span class="s">+</span><span class="nv"> </span><span class="s">rr</span><span class="nv"> </span><span class="s">&gt;=</span><span class="nv"> </span><span class="s">0.01</span><span class="nv"> </span><span class="s">*</span><span class="nv"> </span><span class="s">(base</span><span class="nv"> </span><span class="s">-</span><span class="nv"> </span><span class="s">ecl3)&quot;</span>
+</code></pre></div>
+<p><em>Worked example.</em> In 2024-05 the ledger holds ECL_S1 and ECL_S2 of 700 and 300, a reserve of 100, a floor base of 200,000 and ECL_S3 of 10,000. Then <code>ecl12</code> is 1,000 and <code>rr</code> is 100, so the left side is 1,100. The right side is 0.01 x (200,000 - 10,000) = 1,900. The rule fails for <code>{period: 2024-05}</code>.</p>
+<p>An empty group has <code>sum</code> and <code>count</code> of 0. <code>min</code> and <code>max</code> of nothing are NULL, so an <code>expect</code> that uses them is violated unless it applies <code>coalesce</code>.</p>
+<p><strong><code>unique</code></strong> reports compound keys that occur more than once. It cannot be mixed with <code>measures</code>, <code>expect</code> or <code>group_by</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-24</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A facility has one row per month.</span>
+<span class="w">    </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">snapshot</span>
+<span class="w">    </span><span class="nt">unique</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">facility_id</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">period</span><span class="p p-Indicator">]</span>
+</code></pre></div>
+<p><em>Worked example.</em> Facility F1 appears twice in 2024-03. The rule fails for <code>{facility_id: F1, period: 2024-03}</code>.</p>
+<h2 id="reconciliation-rules">Reconciliation rules<a class="headerlink" href="#reconciliation-rules" title="Permanent link">&para;</a></h2>
+<p>These relate two or more datasets. All five kinds take <code>source</code>, <code>severity</code> and the other <a href="#fields-every-rule-accepts">common fields</a>.</p>
+<h3 id="equal"><code>equal</code><a class="headerlink" href="#equal" title="Permanent link">&para;</a></h3>
+<p>One measure on each side, equal for every <code>by</code> key. <code>by</code> lists columns that exist on both sides.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">reconciliation_rules</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-28</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The snapshot balance equals gross financing in the ledger, month by month.</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">equal</span>
+<span class="w">    </span><span class="nt">left</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="nv">snapshot</span><span class="p p-Indicator">,</span><span class="nt"> measure</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">outstanding_balance</span><span class="p p-Indicator">}}</span>
+<span class="w">    </span><span class="nt">right</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="nv">gl</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;account</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">&#39;GROSS_FINANCING&#39;&quot;</span><span class="p p-Indicator">,</span><span class="nt"> measure</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">amount</span><span class="p p-Indicator">}}</span>
+<span class="w">    </span><span class="nt">by</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">period</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">tolerance</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">abs</span><span class="p">:</span><span class="w"> </span><span class="nv">0.00</span><span class="p p-Indicator">,</span><span class="nt"> round</span><span class="p">:</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p><em>Worked example.</em> In 2024-02 the snapshot sums to 10,000,000.00 and the ledger says 9,990,000.00. Different, so <code>{period: 2024-02}</code> is reported.</p>
+<h3 id="compare"><code>compare</code><a class="headerlink" href="#compare" title="Permanent link">&para;</a></h3>
+<p>Named measures on each side, and a free <code>expect</code> over them. Name each side (<code>s</code> and <code>g</code> below) and write <code>&lt;side&gt;.&lt;measure&gt;</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-29</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Book-level ECL and reserve cover 1% of the floor base.</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">compare</span>
+<span class="w">    </span><span class="nt">by</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">period</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">sides</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">s</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">snapshot</span>
+<span class="w">        </span><span class="nt">measures</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">ecl12</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">ecl_amount</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;stage</span><span class="nv"> </span><span class="s">in</span><span class="nv"> </span><span class="s">(1,</span><span class="nv"> </span><span class="s">2)&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">          </span><span class="nt">base</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">outstanding_balance</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;not</span><span class="nv"> </span><span class="s">floor_excluded&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">          </span><span class="nt">ecl3</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">ecl_amount</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;stage</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">3&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">      </span><span class="nt">g</span><span class="p">:</span>
+<span class="w">        </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">gl</span>
+<span class="w">        </span><span class="nt">measures</span><span class="p">:</span>
+<span class="w">          </span><span class="nt">rr</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">sum</span><span class="p">:</span><span class="w"> </span><span class="nv">amount</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;account</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">&#39;REG_RESERVE&#39;&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;s.ecl12</span><span class="nv"> </span><span class="s">+</span><span class="nv"> </span><span class="s">g.rr</span><span class="nv"> </span><span class="s">&gt;=</span><span class="nv"> </span><span class="s">0.01</span><span class="nv"> </span><span class="s">*</span><span class="nv"> </span><span class="s">(s.base</span><span class="nv"> </span><span class="s">-</span><span class="nv"> </span><span class="s">s.ecl3)&quot;</span>
+</code></pre></div>
+<p><em>Worked example.</em> In 2024-04, <code>s.ecl12</code> is 40,000, <code>g.rr</code> is 5,000, <code>s.base</code> is 5,000,000 and <code>s.ecl3</code> is 20,000. Left: 45,000. Right: 0.01 x 4,980,000 = 49,800. Violated for <code>{period: 2024-04}</code>.</p>
+<h3 id="exists-and-not_exists"><code>exists</code> and <code>not_exists</code><a class="headerlink" href="#exists-and-not_exists" title="Permanent link">&para;</a></h3>
+<p><code>exists</code>: every selected left row has at least one right row with equal <code>on</code> keys <strong>and</strong> a true <code>match_where</code>. <code>not_exists</code>: no selected left row has one. The condition is tested inside the match, not afterwards, so a right row that fails <code>match_where</code> does not count as a partner.</p>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-33</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A facility flagged as restructured has a restructuring event on record.</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">exists</span>
+<span class="w">    </span><span class="nt">left</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="nv">snapshot</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;rr_flag&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">right</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="nv">restructuring</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">facility_id</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">match_where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;right.event_date</span><span class="nv"> </span><span class="s">&lt;=</span><span class="nv"> </span><span class="s">period_end(left.period)&quot;</span>
+
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-34</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A qualifying restructuring event sets the CCRIS flag on a stage 2 or 3 facility.</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">not_exists</span>
+<span class="w">    </span><span class="nt">left</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="nv">snapshot</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;stage</span><span class="nv"> </span><span class="s">&gt;=</span><span class="nv"> </span><span class="s">2</span><span class="nv"> </span><span class="s">and</span><span class="nv"> </span><span class="s">(isnull(ccris_rr_flag)</span><span class="nv"> </span><span class="s">or</span><span class="nv"> </span><span class="s">not</span><span class="nv"> </span><span class="s">ccris_rr_flag)&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">right</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="nv">restructuring</span><span class="p p-Indicator">,</span><span class="nt"> where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;not</span><span class="nv"> </span><span class="s">moratorium_only</span><span class="nv"> </span><span class="s">and</span><span class="nv"> </span><span class="s">not</span><span class="nv"> </span><span class="s">akpk_flag&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">facility_id</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">match_where</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<span class="w">      </span><span class="no">period_of(right.event_date) == left.period</span>
+<span class="w">      </span><span class="no">and not (left.segment == &#39;retail&#39; and right.retail_rate_increase_rm &lt; 50)</span>
+</code></pre></div>
+<div class="admonition note">
+<p class="admonition-title">The <code>on</code> key</p>
+<p>YAML 1.1 reads a bare <code>on:</code> as the boolean <code>true</code>. Akad recognises this and treats it as <code>on</code>, so both <code>on: [facility_id]</code> and <code>"on": [facility_id]</code> work.</p>
+</div>
+<p>The guard of RI-34 spells out the empty flag. <code>not ccris_rr_flag</code> alone is NULL when the flag is empty, and a NULL guard selects nothing, so a facility with a qualifying event and no flag at all would be skipped.</p>
+<p><em>Worked example (<code>exists</code>).</em> Facility F7 has <code>rr_flag</code> true in 2024-05 but <code>restructuring</code> has no event for F7 dated up to 2024-05-31. The rule fails for <code>{facility_id: F7, period: 2024-05}</code>. <em>(<code>not_exists</code>)</em>: F9 is in stage 2 without the CCRIS flag, and <code>restructuring</code> holds a qualifying event for F9 in that month. Failing.</p>
+<h3 id="lookup"><code>lookup</code><a class="headerlink" href="#lookup" title="Permanent link">&para;</a></h3>
+<p>For each selected left row, compute measures from matching rows of other datasets, then assert <code>expect</code> on the row. Each lookup has a <code>name</code>, a <code>dataset</code>, the <code>on</code> keys, an optional <code>where</code> and <code>match_where</code>, and <code>measures</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-36</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">Days past due equal the age of the oldest unpaid instalment, unless a moratorium is on record.</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">lookup</span>
+<span class="w">    </span><span class="nt">left</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="nv">snapshot</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">lookups</span><span class="p">:</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">u</span>
+<span class="w">        </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">repayment</span>
+<span class="w">        </span><span class="nt">on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">facility_id</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="nt">match_where</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">&gt;-</span>
+<span class="w">          </span><span class="no">right.due_date &lt;= period_end(left.period)</span>
+<span class="w">          </span><span class="no">and (isnull(right.paid_date) or right.paid_date &gt; period_end(left.period)</span>
+<span class="w">               </span><span class="no">or right.amount_paid &lt; right.amount_due)</span>
+<span class="w">        </span><span class="nt">measures</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">oldest_due</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">min</span><span class="p">:</span><span class="w"> </span><span class="nv">due_date</span><span class="p p-Indicator">}}</span>
+<span class="w">      </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">mor</span>
+<span class="w">        </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">restructuring</span>
+<span class="w">        </span><span class="nt">on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">facility_id</span><span class="p p-Indicator">]</span>
+<span class="w">        </span><span class="nt">match_where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;notnull(right.moratorium_start)&quot;</span>
+<span class="w">        </span><span class="nt">measures</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">n</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">count</span><span class="p">:</span><span class="w"> </span><span class="nv">event_id</span><span class="p p-Indicator">}}</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;mor.n</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">0</span><span class="nv"> </span><span class="s">or</span><span class="nv"> </span><span class="s">dpd</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">coalesce(days_between(u.oldest_due,</span><span class="nv"> </span><span class="s">period_end(period)),</span><span class="nv"> </span><span class="s">0)&quot;</span>
+</code></pre></div>
+<p><em>Worked example.</em> Facility F3 in 2024-06 has <code>dpd</code> 45. Its oldest unpaid instalment fell due on 2024-05-15, and <code>days_between(2024-05-15, 2024-06-30)</code> is 46. No moratorium, so <code>mor.n</code> is 0 and the rule fails for F3.</p>
+<p><strong>Lookups are independent.</strong> One lookup cannot use the result of another. A rule that needs a chained lookup (the moratorium days between the oldest due date and the month end, for instance) cannot be written. A lookup measure that finds no rows is 0 for <code>sum</code> and <code>count</code>, NULL for <code>min</code> and <code>max</code>.</p>
+<h3 id="by-and-on-one-sided-keys-and-missing"><code>by</code> and <code>on</code>, one-sided keys and <code>missing</code><a class="headerlink" href="#by-and-on-one-sided-keys-and-missing" title="Permanent link">&para;</a></h3>
+<ul>
+<li><code>by</code> (<code>equal</code>, <code>compare</code>) lists <strong>grouping columns</strong>: each side is totalled per <code>by</code> value, then the sides are compared. They must exist on both sides.</li>
+<li><code>on</code> (<code>exists</code>, <code>not_exists</code>, lookups) lists <strong>matching columns</strong>: a left row and a right row match when all of them are equal.</li>
+</ul>
+<p>The <code>by</code> keys of <code>equal</code> and <code>compare</code> are all keys present on <strong>either</strong> side. A side with no rows for a key counts as 0 for <code>sum</code> and <code>count</code> and as NULL for <code>min</code> and <code>max</code>. So a month with no stage 3 facilities and a ledger value of 0.00 is not a violation, but a truncated extract still is (its total is lower). Set <code>missing: violation</code> to flag every key that is absent on one side as well. The default is <code>missing: zero</code>.</p>
+<h2 id="temporal-rules">Temporal rules<a class="headerlink" href="#temporal-rules" title="Permanent link">&para;</a></h2>
+<p>Rules over the months of one entity. The previous month is <strong>found by key</strong>: the row of the same entity whose month is exactly one earlier. It is never "the previous row", so a missing month is not bridged.</p>
+<h3 id="continuity"><code>continuity</code><a class="headerlink" href="#continuity" title="Permanent link">&para;</a></h3>
+<p>An entity whose row in month t-1 satisfies <code>when_previous</code> must have a row in month t.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">temporal_rules</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-38</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A live facility in one month has a row in the next.</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">continuity</span>
+<span class="w">    </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">snapshot</span>
+<span class="w">    </span><span class="nt">when_previous</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;outstanding_balance</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">0</span><span class="nv"> </span><span class="s">and</span><span class="nv"> </span><span class="s">status</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">&#39;active&#39;&quot;</span>
+</code></pre></div>
+<p><em>Worked example.</em> F5 is active with a balance in 2024-03, but has no row in 2024-04. The rule reports <code>{facility_id: F5, period: 2024-04}</code>, the month that is missing. A facility that ends should say so in its last row (<code>status: derecognised</code>), then stop.</p>
+<p>Two blind spots: the month after the last month of the batch is never checked, and an entity that is absent from the whole batch, or whose previous row lies before the first month, is not seen.</p>
+<h3 id="compare_previous"><code>compare_previous</code><a class="headerlink" href="#compare_previous" title="Permanent link">&para;</a></h3>
+<p><code>expect</code> over the current row (<code>cur.</code>) and the row of the same key one month earlier (<code>prev.</code>). <code>key</code> picks the entity key (default: <code>periods.keys</code> of the dataset). <code>current</code> and <code>previous</code> filter the two rows.</p>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-39</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">The opening balance of a stage equals its closing balance a month earlier.</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">compare_previous</span>
+<span class="w">    </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">movement</span>
+<span class="w">    </span><span class="nt">key</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">stage</span><span class="p p-Indicator">]</span>
+<span class="w">    </span><span class="nt">current</span><span class="p">:</span><span class="w">  </span><span class="p p-Indicator">{</span><span class="nt">where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;line</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">&#39;opening&#39;&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">previous</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;line</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">&#39;closing&#39;&quot;</span><span class="p p-Indicator">}</span>
+<span class="w">    </span><span class="nt">expect</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;cur.amount</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">prev.amount&quot;</span>
+</code></pre></div>
+<p><em>Worked example.</em> Stage 2 closes 2024-01 at 5,000, and opens 2024-02 at 4,900. Reported: <code>{stage: 2, period: 2024-02}</code>. If stage 2 has no row at all for 2024-01, the rule is <strong>not checked</strong> for 2024-02, since there is nothing to compare with. A first month, or a gap, is <code>continuity</code>'s business. If the filter leaves two rows for the same key and month, the rule reports <code>ERROR</code>: narrow <code>key</code> or <code>previous.where</code>.</p>
+<h3 id="max_run"><code>max_run</code><a class="headerlink" href="#max_run" title="Permanent link">&para;</a></h3>
+<p><code>cond</code> may hold for at most <code>max</code> consecutive months. Every month beyond the limit is reported.</p>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-45</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A moratorium lasts at most six months in a row.</span>
+<span class="w">    </span><span class="nt">kind</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">max_run</span>
+<span class="w">    </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">snapshot</span>
+<span class="w">    </span><span class="nt">cond</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;moratorium_flag&quot;</span>
+<span class="w">    </span><span class="nt">max</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">6</span>
+</code></pre></div>
+<p><em>Worked example.</em> F2 has <code>moratorium_flag</code> true from 2024-01 to 2024-08. Months 2024-07 and 2024-08 are the 7th and 8th in a row: both are reported. A missing month, or a month where <code>cond</code> is NULL, ends a run. Runs are counted inside the batch only (see <a href="#limits">Limits</a>).</p>
+<h2 id="transition-rules">Transition rules<a class="headerlink" href="#transition-rules" title="Permanent link">&para;</a></h2>
+<p>A <strong>state column</strong> (a flag, a stage, a status) changes from <code>from</code> to <code>to</code> between month t-1 and month t. Akad matches the two rows by key and checks the change. The dataset needs <code>periods.keys</code>. Use <code>cur.</code> and <code>prev.</code> for the two rows.</p>
+<p>A change is selected when <code>state</code> was <code>from</code> last month and is <code>to</code> this month, <code>when</code> is true, and <code>when_exists</code> (if given) finds a partner row. Then one or more of these must hold:</p>
+<ul>
+<li><code>forbid: true</code>: the change is never allowed.</li>
+<li><code>requires</code>: this expression must be true on the later row.</li>
+<li><code>requires_run</code>: <code>cond</code> must have held for at least <code>min</code> consecutive months, ending in the month of the change.</li>
+</ul>
+<h3 id="forbid-with-when_exists"><code>forbid</code>, with <code>when_exists</code><a class="headerlink" href="#forbid-with-when_exists" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">transition_rules</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-41</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">An impaired facility that is restructured in the month stays impaired.</span>
+<span class="w">    </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">snapshot</span>
+<span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">impaired_flag</span>
+<span class="w">    </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">    </span><span class="nt">to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+<span class="w">    </span><span class="nt">when_exists</span><span class="p">:</span>
+<span class="w">      </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">restructuring</span>
+<span class="w">      </span><span class="nt">on</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">facility_id</span><span class="p p-Indicator">]</span>
+<span class="w">      </span><span class="nt">match_where</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;period_of(right.event_date)</span><span class="nv"> </span><span class="s">==</span><span class="nv"> </span><span class="s">left.period&quot;</span><span class="w">   </span><span class="c1"># left = the later row</span>
+<span class="w">    </span><span class="nt">forbid</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+</code></pre></div>
+<p><em>Worked example.</em> F4 is impaired in 2024-02, not impaired in 2024-03, and <code>restructuring</code> has an event for F4 dated 2024-03-12. The change is forbidden. Reported: <code>{facility_id: F4, period: 2024-03}</code>.</p>
+<h3 id="requires-and-requires_run"><code>requires</code> and <code>requires_run</code><a class="headerlink" href="#requires-and-requires_run" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-42</span>
+<span class="w">    </span><span class="nt">description</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">A restructured facility leaves impairment only after six months of full repayment on revised terms.</span>
+<span class="w">    </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">snapshot</span>
+<span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">impaired_flag</span>
+<span class="w">    </span><span class="nt">from</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">true</span>
+<span class="w">    </span><span class="nt">to</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">false</span>
+<span class="w">    </span><span class="nt">when</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;rr_flag&quot;</span>
+<span class="w">    </span><span class="nt">requires_run</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">cond</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;period_paid_in_full</span><span class="nv"> </span><span class="s">and</span><span class="nv"> </span><span class="s">on_revised_terms&quot;</span><span class="p p-Indicator">,</span><span class="nt"> min</span><span class="p">:</span><span class="w"> </span><span class="nv">6</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<p><em>Worked example.</em> F6 leaves impairment in 2024-09. <code>cond</code> held in 2024-05, 06, 07, 08 and 09, and was false in 2024-04. The run ending in 2024-09 is 5 months, less than 6, so F6 is reported for 2024-09. A missing month or a NULL <code>cond</code> ends the run.</p>
+<p><strong>Which months can be checked.</strong> A run of <code>min</code> months ending in month t can only be seen if t is at least <code>min - 1</code> months after the first month of the batch. Changes in earlier months are not checked. With a batch from 2024-01 and <code>min: 6</code>, the first month checked is 2024-06. Use a batch that starts early enough.</p>
+<p>A rule may use <code>requires</code> and <code>requires_run</code> together: both must hold. <code>forbid</code> is for changes that are never allowed.</p>
+<h3 id="allowed_transitions"><code>allowed_transitions</code><a class="headerlink" href="#allowed_transitions" title="Permanent link">&para;</a></h3>
+<p>Instead of <code>from</code> and <code>to</code>, list every permitted change as <code>[from, to]</code> pairs. Any other change of the state column is a violation. An empty list makes the column immutable. <code>when</code> and <code>when_exists</code> still narrow which rows are checked. It cannot be combined with <code>from</code>, <code>to</code>, <code>forbid</code>, <code>requires</code> or <code>requires_run</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stage_moves</span>
+<span class="w">    </span><span class="nt">dataset</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">snapshot</span>
+<span class="w">    </span><span class="nt">state</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">stage</span>
+<span class="w">    </span><span class="nt">allowed_transitions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[[</span><span class="nv">1</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">],</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">2</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">1</span><span class="p p-Indicator">],</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">2</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">3</span><span class="p p-Indicator">],</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">3</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">]]</span><span class="w">     </span><span class="c1"># 1 -&gt; 3 and 3 -&gt; 1 are not allowed</span>
+</code></pre></div>
+<h2 id="fields-every-rule-accepts">Fields every rule accepts<a class="headerlink" href="#fields-every-rule-accepts" title="Permanent link">&para;</a></h2>
+<p>Every rule in the five sections, and every entry of <code>business_rules</code>, accepts these.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code></td>
+<td>Required, and unique across all rule sections.</td>
+</tr>
+<tr>
+<td><code>description</code></td>
+<td>Free text.</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>The clause the rule enforces: one mapping or a list. See below.</td>
+</tr>
+<tr>
+<td><code>severity</code></td>
+<td><code>hard</code> (default) or <code>soft</code>.</td>
+</tr>
+<tr>
+<td><code>override_column</code></td>
+<td>A boolean column. Rows where it is true are skipped. Needs <code>severity: soft</code>.</td>
+</tr>
+<tr>
+<td><code>effective_from</code>, <code>effective_to</code></td>
+<td>The dates between which the rule is in force.</td>
+</tr>
+<tr>
+<td><code>tolerance</code></td>
+<td><code>round</code> and <code>abs</code> for the comparisons of the rule.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="source"><code>source</code><a class="headerlink" href="#source" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">source</span><span class="p">:</span>
+<span class="w">  </span><span class="nt">doc</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">bnm2022financialreporting</span><span class="w">      </span><span class="c1"># required</span>
+<span class="w">  </span><span class="nt">ref</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;BNM/RH/PD</span><span class="nv"> </span><span class="s">032-13&quot;</span>
+<span class="w">  </span><span class="nt">clause</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">FR22-S10.6(a)</span>
+<span class="w">  </span><span class="nt">status</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">VERIFIED</span><span class="w">                    </span><span class="c1"># required</span>
+<span class="w">  </span><span class="nt">version_date</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">2022-06-01</span><span class="w">            </span><span class="c1"># optional</span>
+<span class="w">  </span><span class="nt">quote_sha256</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;ab12...&quot;</span><span class="w">             </span><span class="c1"># optional: hash of the clause text</span>
+</code></pre></div>
+<p><code>status</code> says how well the clause is evidenced:</p>
+<table>
+<thead>
+<tr>
+<th>Status</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>VERIFIED</code></td>
+<td>The clause text was read in the primary document.</td>
+</tr>
+<tr>
+<td><code>SECONDARY</code></td>
+<td>It was read in a secondary source.</td>
+</tr>
+<tr>
+<td><code>UNVERIFIED-NUM</code></td>
+<td>The clause exists, but its number is unconfirmed.</td>
+</tr>
+<tr>
+<td><code>INFERRED</code></td>
+<td>No clause: the rule is a precondition or a consequence.</td>
+</tr>
+</tbody>
+</table>
+<p>The source is copied into the rule's result and into <code>akad trace</code>.</p>
+<h3 id="severity-and-override_column"><code>severity</code> and <code>override_column</code><a class="headerlink" href="#severity-and-override_column" title="Permanent link">&para;</a></h3>
+<p>A <code>soft</code> rule is a rebuttable presumption: an analyst may override it row by row. Rows where <code>override_column</code> is true are not checked. Only a true value overrides: a NULL counts as <strong>not</strong> overridden. <code>override_column</code> is accepted by every rule except the <code>equal</code> and <code>compare</code> kinds of reconciliation, whose results are totals, not rows. In an <code>aggregate</code> rule the flagged rows are left out before the measures are computed. The column must exist in the rule's dataset. <code>severity</code> itself does not change how a failure is reported.</p>
+<div class="highlight"><pre><span></span><code><span class="nt">business_rules</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">RI-11</span>
+<span class="w">    </span><span class="nt">expression</span><span class="p">:</span><span class="w"> </span><span class="s">&quot;not</span><span class="nv"> </span><span class="s">(dpd</span><span class="nv"> </span><span class="s">&gt;</span><span class="nv"> </span><span class="s">30)</span><span class="nv"> </span><span class="s">or</span><span class="nv"> </span><span class="s">stage</span><span class="nv"> </span><span class="s">&gt;=</span><span class="nv"> </span><span class="s">2&quot;</span>
+<span class="w">    </span><span class="nt">severity</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">soft</span>
+<span class="w">    </span><span class="nt">override_column</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">sicr_override_flag</span><span class="w">      </span><span class="c1"># an analyst&#39;s reason to keep a facility in stage 1</span>
+</code></pre></div>
+<h3 id="effective_from-and-effective_to"><code>effective_from</code> and <code>effective_to</code><a class="headerlink" href="#effective_from-and-effective_to" title="Permanent link">&para;</a></h3>
+<p>A rule applies to month t if <code>effective_from</code> is not after the <strong>last</strong> day of t and <code>effective_to</code> is not before the <strong>first</strong> day of t. The test is exact for the whole month. A rule effective from 2024-12-05 applies to December 2024 and later.</p>
+<p>Months outside that window are not checked. For a rule on a dataset without the period column, the dates have no effect. For a <code>business_rules</code> entry the dates need the <code>periods</code> section and its column, or the rule reports <code>ERROR</code>.</p>
+<h3 id="tolerance"><code>tolerance</code><a class="headerlink" href="#tolerance" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><span class="nt">tolerance</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">abs</span><span class="p">:</span><span class="w"> </span><span class="nv">0.01</span><span class="p p-Indicator">,</span><span class="nt"> round</span><span class="p">:</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">}</span>
+</code></pre></div>
+<ul>
+<li><code>round</code>: both sides of each comparison are rounded to this many decimal places first.</li>
+<li><code>abs</code>: the largest difference that still counts as equal. It also gives <code>&lt;=</code> and <code>&gt;=</code> that much slack. <code>&lt;</code> and <code>&gt;</code> get none.</li>
+</ul>
+<p>It applies to <strong>every comparison of numbers in the rule's assertion</strong> (<code>expect</code>, <code>requires</code>). A comparison of text, truth values or dates is left as written, so <code>segment == 'retail' or ecl &lt;= cap</code> rounds only the second comparison. It does not apply to guards and not to <code>in</code>; in a guard, write <code>round(x, n)</code>. Rules without an assertion (<code>unique</code>, <code>exists</code>, <code>not_exists</code>, <code>continuity</code>, <code>max_run</code>, <code>forbid</code>) ignore it, and so do <code>business_rules</code>.</p>
+<h2 id="results">Results<a class="headerlink" href="#results" title="Permanent link">&para;</a></h2>
+<p>Each rule gives one clause result, as before, plus these fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rule_id</code></td>
+<td>The rule's <code>name</code>.</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>The rule's source clause(s), as a list.</td>
+</tr>
+<tr>
+<td><code>violating_keys</code></td>
+<td>The keys that break the rule.</td>
+</tr>
+</tbody>
+</table>
+<p><code>violating_keys</code> is <strong>sorted</strong> and capped at <code>--max-keys</code> (default 20; <code>0</code> = all). The count in <code>observed</code> ("37 violating key(s)") is always the full count. Fields appear only when set, so results of older contracts are unchanged.</p>
+<p>A rule that cannot run, because of a missing column, dataset, period or DuckDB, gives <code>ERROR</code>, with the reason in <code>message</code>. An <code>ERROR</code> never counts as a pass, and the run as a whole is <code>ERROR</code> (exit code 2) if nothing else failed.</p>
+<p>What the keys are:</p>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Key columns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>row</td>
+<td><code>key</code>, else the dataset's <code>periods.keys</code> plus its period column, else the row number (<code>row</code>)</td>
+</tr>
+<tr>
+<td>aggregate, <code>unique</code></td>
+<td>the <code>unique</code> columns</td>
+</tr>
+<tr>
+<td>aggregate, measures</td>
+<td>the <code>group_by</code> columns (<code>violated: true</code> if there are none)</td>
+</tr>
+<tr>
+<td><code>equal</code>, <code>compare</code></td>
+<td>the <code>by</code> columns</td>
+</tr>
+<tr>
+<td><code>exists</code>, <code>not_exists</code>, <code>lookup</code></td>
+<td>the left dataset's <code>periods.keys</code>, plus its period column; the <code>on</code> columns if it has no keys</td>
+</tr>
+<tr>
+<td><code>continuity</code></td>
+<td>the entity key, and the month that is missing</td>
+</tr>
+<tr>
+<td><code>compare_previous</code>, <code>max_run</code></td>
+<td>the entity key and the month of the violation</td>
+</tr>
+<tr>
+<td>transition</td>
+<td>the entity key and the month of the change</td>
+</tr>
+</tbody>
+</table>
+<p>Months in keys are written <code>2024-06</code>.</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;clause_type&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;transition_rule&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;clause_target&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;RI-41&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;status&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;FAIL&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;expected&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;impaired_flag True -&gt; False: never&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;observed&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1 violating key(s)&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;message&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Rule \&quot;RI-41\&quot; violated by 1 key(s) [FR22-S10.7]&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;rule_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;RI-41&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;source&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;doc&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;bnm2022financialreporting&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;ref&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;BNM/RH/PD 032-13&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;clause&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;FR22-S10.7&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;status&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;VERIFIED&quot;</span><span class="p">}],</span>
+<span class="w">  </span><span class="nt">&quot;violating_keys&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;facility_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;F4&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;period&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;2024-03&quot;</span><span class="p">}]</span>
+<span class="p">}</span>
+</code></pre></div>
+<h2 id="akad-trace"><code>akad trace</code><a class="headerlink" href="#akad-trace" title="Permanent link">&para;</a></h2>
+<p><code>akad trace</code> lists which clause each rule enforces, with one line per clause and rule. A rule without a source is listed as <code>NO-SOURCE</code>, so gaps are visible. It needs no data.</p>
+<div class="highlight"><pre><span></span><code>akad<span class="w"> </span>trace<span class="w"> </span>-c<span class="w"> </span>contracts/example_financing_book.yaml<span class="w">            </span><span class="c1"># CSV on stdout</span>
+akad<span class="w"> </span>trace<span class="w"> </span>-c<span class="w"> </span>contracts/example_financing_book.yaml<span class="w"> </span>-f<span class="w"> </span>md<span class="w"> </span>-o<span class="w"> </span>trace.md
+</code></pre></div>
+<div class="highlight"><pre><span></span><code>clause,doc,ref,status,rule,rule_type,severity,effective_from,effective_to
+CR19-App1-2(d),bnm2019creditrisk,BNM/RH/PD 029-22,VERIFIED,RI-33,reconciliation,hard,,
+FR22-S10.5,bnm2022financialreporting,BNM/RH/PD 032-13,VERIFIED,RI-27,aggregate,hard,,
+FR22-S10.6(a),bnm2022financialreporting,BNM/RH/PD 032-13,VERIFIED,RI-05,business,hard,,
+MFRS9-5.5.11,ifrs2014ifrs9,MFRS 9,SECONDARY,RI-11,business,soft,,
+,,,NO-SOURCE,RI-24,aggregate,hard,,
+</code></pre></div>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Months only.</strong> The grain is a calendar month. No weeks, days or quarters.</li>
+<li><strong>A run that began before the batch is under-counted.</strong> <code>max_run</code> and <code>requires_run</code> count months inside the batch. A moratorium that started in the month before the batch looks one month shorter.</li>
+<li><strong>No chained lookups.</strong> A lookup cannot use another lookup's result.</li>
+<li><strong>No average.</strong> Measures are <code>sum</code>, <code>count</code>, <code>min</code> and <code>max</code>.</li>
+<li><strong>Datasets are read fully into memory.</strong> A pandas frame per dataset, so size your machine to your largest month range.</li>
+<li><strong><code>business_rules</code> keep the behaviour of release 2.0.</strong> They run on pandas: no rounding, no calendar-month arithmetic, and their own reading of NULL. <code>row_rules</code> state the same kind of rule without these limits.</li>
+<li><strong>The primary dataset is always <code>snapshot</code>.</strong> A further dataset cannot use that alias; passing one under it is refused with an error.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.top", "content.code.copy", "search.suggest"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.79ae519e.min.js"></script>
+      
+    
+  </body>
+</html>
