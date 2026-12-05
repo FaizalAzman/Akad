@@ -19,6 +19,7 @@ pip install akad-framework
 - [Quick Start](#quick-start)
 - [Workflow](#workflow)
 - [Contract YAML Reference](#contract-yaml-reference)
+- [Rules across rows, tables and months](#rules-across-rows-tables-and-months)
 - [CLI Reference](#cli-reference)
 - [Python SDK Reference](#python-sdk-reference)
 - [Development Setup](#development-setup)
@@ -361,6 +362,29 @@ notifications:
 
 ---
 
+## Rules across rows, tables and months
+
+Beyond row-level rules, a contract can check totals, other tables, and how data changes month to month. This needs `pip install "akad-framework[rules]"`.
+
+```yaml
+reconciliation_rules:
+  - name: balance_matches_ledger
+    kind: equal
+    left:  {dataset: snapshot, measure: {sum: outstanding_balance}}
+    right: {dataset: gl, where: "account == 'GROSS_FINANCING'", measure: {sum: amount}}
+    by: [period]
+transition_rules:
+  - name: no_cure_on_restructure
+    dataset: snapshot
+    state: impaired_flag
+    from: true
+    to: false
+    when_exists: {dataset: restructuring, on: [facility_id], match_where: "period_of(right.event_date) == left.period"}
+    forbid: true
+```
+
+See [Rules across rows, tables and months](https://parmenidessartre.github.io/Akad/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
+
 ## CLI Reference
 
 ```
@@ -568,4 +592,4 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ---
 
-*akad-framework v2.0.0*
+*akad-framework v2.1.0*

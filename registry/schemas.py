@@ -46,6 +46,10 @@ class ClauseResultSchema(BaseModel):
     expected:      str
     observed:      str
     message:       str
+    # Sent only by rules that carry a source or report violating keys.
+    rule_id:        str | None                  = None
+    source:         list[dict[str, Any]] | None = None
+    violating_keys: list[dict[str, Any]] | None = None
 
 
 class ValidationResultRequest(BaseModel):

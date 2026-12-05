@@ -44,6 +44,8 @@ def validate(
     registry_url: str | None = typer.Option(None, "--registry-url", "-r", help="Registry URL"),
     output:       str  = typer.Option("text", "--output", "-o", help="Output format: text|json"),
     token:        str | None = typer.Option(None, "--token", envvar=TOKEN_ENV, help=f"Registry API token (default: ${TOKEN_ENV})"),
+    periods:      str | None = typer.Option(None, "--periods", help="Months to check, e.g. 2023-12..2024-12 (contracts with a `periods` section)"),
+    max_keys:     int  = typer.Option(20, "--max-keys", help="Violating keys reported per rule (0 = all)"),
 ) -> None:
     """Validate a dataset against its contract.
 
@@ -59,6 +61,8 @@ def validate(
                 registry_url=registry_url,
                 registry_token=token,
                 notifiers=[],  # CLI never sends notifications
+                periods=periods,
+                max_keys=max_keys,
             )
         _echo_unknown_key_warnings(str(w.message) for w in caught)
         result = validator.validate()
@@ -273,6 +277,37 @@ def diff(
 
 
 @app.command()
+def trace(
+    contract: Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
+    fmt:      str  = typer.Option("csv", "--format", "-f", help="Output format: csv|md"),
+    output:   Path | None = typer.Option(None, "--output", "-o", help="Write to this path instead of stdout"),
+) -> None:
+    """Write the trace matrix of a contract: source clause -> rule -> status.
+
+    Rules without a source are listed with status NO-SOURCE.
+    """
+    from akad.trace import to_csv, to_markdown, trace_rows
+
+    if fmt not in ("csv", "md"):
+        typer.echo(f"Error: unsupported format '{fmt}' (use csv or md)", err=True)
+        raise typer.Exit(code=2)
+    try:
+        c, unknown_keys = _load_contract_with_warnings(contract)
+    except Exception as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    _echo_unknown_key_warnings(unknown_keys)
+
+    rows = trace_rows(c)
+    text = to_csv(rows) if fmt == "csv" else to_markdown(rows)
+    if output:
+        output.write_text(text, encoding="utf-8")
+        typer.echo(f"Wrote {len(rows)} trace line(s) to {output}")
+    else:
+        typer.echo(text, nl=False)
+
+
+@app.command()
 def history(
     name:         str = typer.Option(..., "--name", "-n", help="Contract name"),
     registry_url: str = typer.Option(..., "--registry-url", "-r", help="Registry URL"),
@@ -311,6 +346,12 @@ def _print_result(result: ValidationResult, output: str) -> None:
                 for c in clauses:
                     target = f" [{c.clause_target}]" if c.clause_target else ""
                     typer.echo(f"  - [{c.clause_type}]{target} {c.message}")
+                    if c.violating_keys:
+                        shown = ", ".join(
+                            "(" + ", ".join(f"{k}={v}" for k, v in key.items()) + ")" for key in c.violating_keys[:5]
+                        )
+                        more = " ..." if len(c.violating_keys) > 5 else ""
+                        typer.echo(f"      keys: {shown}{more}")
 
 
 if __name__ == "__main__":

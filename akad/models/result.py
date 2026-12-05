@@ -27,10 +27,15 @@ class ClauseResult:
     expected:      Any
     observed:      Any
     message:       str
+    # Set for rules that carry them (see akad.rules.runner). They stay out of
+    # to_dict() when unset, so results of 2.0.0 contracts are unchanged.
+    rule_id:        str | None = None
+    source:         list[dict[str, Any]] | None = None   # the rule's source clause(s)
+    violating_keys: list[dict[str, Any]] | None = None   # sorted, at most max_keys
 
     def to_dict(self) -> dict:
         """JSON-safe dict matching the registry's ClauseResultSchema."""
-        return {
+        data = {
             "clause_type":   self.clause_type,
             "clause_target": self.clause_target,
             "status":        self.status.value,
@@ -38,6 +43,11 @@ class ClauseResult:
             "observed":      str(self.observed),
             "message":       self.message,
         }
+        for name in ("rule_id", "source", "violating_keys"):
+            value = getattr(self, name)
+            if value is not None:
+                data[name] = value
+        return data
 
     @classmethod
     def check(

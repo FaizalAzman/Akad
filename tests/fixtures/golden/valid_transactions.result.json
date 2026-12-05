@@ -1,0 +1,155 @@
+{
+  "clause_results": [
+    {
+      "clause_target": "transaction_id",
+      "clause_type": "schema.column_type",
+      "expected": "string",
+      "message": "",
+      "observed": "str",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "transaction_id",
+      "clause_type": "schema.column_nullable",
+      "expected": "non-nullable (0 nulls)",
+      "message": "",
+      "observed": "0 nulls found",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "amount",
+      "clause_type": "schema.column_type",
+      "expected": "float",
+      "message": "",
+      "observed": "float64",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "amount",
+      "clause_type": "schema.column_nullable",
+      "expected": "non-nullable (0 nulls)",
+      "message": "Column \"amount\" has 1 null value(s) but is declared non-nullable",
+      "observed": "1 nulls found",
+      "status": "FAIL"
+    },
+    {
+      "clause_target": "currency_code",
+      "clause_type": "schema.column_type",
+      "expected": "string",
+      "message": "",
+      "observed": "str",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "currency_code",
+      "clause_type": "schema.column_nullable",
+      "expected": "non-nullable (0 nulls)",
+      "message": "",
+      "observed": "0 nulls found",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "currency_code",
+      "clause_type": "schema.allowed_values",
+      "expected": "values in ['MYR', 'USD', 'SGD']",
+      "message": "Column \"currency_code\" contains values not in allowed list: ['JPY']",
+      "observed": "unexpected values: ['JPY']",
+      "status": "FAIL"
+    },
+    {
+      "clause_target": "status",
+      "clause_type": "schema.column_type",
+      "expected": "string",
+      "message": "",
+      "observed": "str",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "status",
+      "clause_type": "schema.allowed_values",
+      "expected": "values in ['COMPLETED', 'PENDING', 'FAILED']",
+      "message": "",
+      "observed": "unexpected values: []",
+      "status": "PASS"
+    },
+    {
+      "clause_target": null,
+      "clause_type": "volume.min_rows",
+      "expected": ">= 2 rows",
+      "message": "",
+      "observed": "4 rows",
+      "status": "PASS"
+    },
+    {
+      "clause_target": null,
+      "clause_type": "volume.max_rows",
+      "expected": "<= 1000000 rows",
+      "message": "",
+      "observed": "4 rows",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "transaction_id",
+      "clause_type": "quality.null_percentage",
+      "expected": "<= 0.0%",
+      "message": "",
+      "observed": "0.00%",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "transaction_id",
+      "clause_type": "quality.duplicate_percentage",
+      "expected": "<= 0.0%",
+      "message": "Column \"transaction_id\" duplicate rate 25.00% exceeds 0.0%",
+      "observed": "25.00%",
+      "status": "FAIL"
+    },
+    {
+      "clause_target": "amount",
+      "clause_type": "quality.null_percentage",
+      "expected": "<= 0.0%",
+      "message": "Column \"amount\" null rate 25.00% exceeds 0.0%",
+      "observed": "25.00%",
+      "status": "FAIL"
+    },
+    {
+      "clause_target": "amount",
+      "clause_type": "quality.min_value",
+      "expected": ">= 0.01",
+      "message": "",
+      "observed": "100.0",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "amount",
+      "clause_type": "quality.max_value",
+      "expected": "<= 10000000.0",
+      "message": "",
+      "observed": "400.0",
+      "status": "PASS"
+    },
+    {
+      "clause_target": "completed_has_amount",
+      "clause_type": "business_rule",
+      "expected": "0 violating rows",
+      "message": "Business rule \"completed_has_amount\" violated by 2 row(s) \u2014 completed transactions are above 150",
+      "observed": "2 violating row(s)",
+      "status": "FAIL"
+    },
+    {
+      "clause_target": "broken_rule",
+      "clause_type": "business_rule.error",
+      "expected": "expression to evaluate against every row",
+      "message": "Business rule \"broken_rule\" failed to evaluate: name 'no_such_column' is not defined",
+      "observed": "evaluation failed: name 'no_such_column' is not defined",
+      "status": "ERROR"
+    }
+  ],
+  "contract_name": "daily_transactions",
+  "contract_version": "1.0.0",
+  "dataset_location": "tests/fixtures/datasets/transactions.parquet",
+  "error_message": null,
+  "overall_status": "BREACH",
+  "row_count": 4,
+  "validated_at": "2026-01-01T00:00:00+00:00"
+}

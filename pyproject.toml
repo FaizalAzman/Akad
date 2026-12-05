@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name            = "akad-framework"
-version         = "2.0.0"
+version         = "2.1.0"
 description     = "Akad — a lightweight data contract framework for automated data quality enforcement in lakehouse pipelines"
 readme          = "README.md"
 license         = "MIT"
@@ -56,6 +56,12 @@ dashboard = [
 all = [
     "akad-framework[registry]",
     "akad-framework[dashboard]",
+    "akad-framework[rules]",
+]
+# pip install akad-framework[rules]  — aggregate, reconciliation, temporal and
+# transition rules (they run on an in-process DuckDB)
+rules = [
+    "duckdb>=1.1",
 ]
 
 [project.scripts]
@@ -75,6 +81,8 @@ dev = [
     "uvicorn[standard]>=0.29",
     # dashboard extras
     "jinja2>=3.1",
+    # rules extra
+    "duckdb>=1.1",
 ]
 docs = [
     "mkdocs-material>=9.5",
@@ -117,6 +125,14 @@ ignore = [
 # through naming and type hints, not a docstring on every test/model/function.
 
 [tool.ruff.lint.per-file-ignores]
+# These modules compile rules to SQL text. Nothing from a contract reaches the
+# query unchecked: names pass akad.rules.expr.quote() (plain identifiers only),
+# literals pass literal(), and expressions pass the whitelist compiler.
+"akad/rules/*" = ["S608"]
+"akad/validators/aggregate_validator.py" = ["S608"]
+"akad/validators/reconciliation_validator.py" = ["S608"]
+"akad/validators/temporal_validator.py" = ["S608"]
+"akad/validators/transition_validator.py" = ["S608"]
 "tests/*" = [
     "S101",  # bare `assert` is pytest's own idiom, not a stripped-in-prod risk
     "S108",  # hardcoded /tmp paths are just placeholder field values, never written to

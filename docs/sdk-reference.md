@@ -12,6 +12,8 @@ validator = DataContractValidator(
     registry_token=None,                    # optional — defaults to $AKAD_API_TOKEN
     extra_validators=[MyValidator()],       # optional plugins
     notifiers=[],                           # [] disables notifications
+    periods="2023-12..2024-12",             # optional: months to check (default: all present)
+    max_keys=20,                            # optional: violating keys per rule (0 = all)
 )
 
 # Option B — from registry by name (Airflow / remote workers)
@@ -59,6 +61,21 @@ for c in result.failed_clauses:
     print(c.message)       # human-readable explanation
 ```
 
+### Months and violating keys
+
+`periods` takes a range string (`"2023-12..2024-12"`), a single month (`"2024-06"`) or a `(first, last)` pair, and applies to contracts with a `periods` section. `max_keys` caps the `violating_keys` listed per rule; `0` lists all. See [Rules across rows, tables and months](rule-types.md#setup).
+
+## `ClauseResult` fields for multi-row rules
+
+Results of aggregate, reconciliation, temporal and transition rules carry three more fields. `business_rules` that declare a `source` carry `rule_id` and `source`. All three are `None` otherwise, and are left out of `to_dict()` and of the published JSON when unset.
+
+```python
+for c in result.failed_clauses:
+    print(c.rule_id)          # str | None: the rule's name
+    print(c.source)           # list[dict] | None: the clause(s) the rule enforces
+    print(c.violating_keys)   # list[dict] | None: sorted, at most max_keys, e.g. [{"facility_id": "F4", "period": "2024-03"}]
+```
+
 ## `validate_dataframe()` — for unit testing
 
 ```python
@@ -67,6 +84,9 @@ import pandas as pd
 
 df = pd.DataFrame({"sale_id": ["A", "B"], "amount": [10.0, 20.0]})
 result = validate_dataframe(df, contract)
+
+# Contracts with further datasets: pass them by alias.
+result = validate_dataframe(df, contract, datasets={"gl": gl_df}, periods="2024-01..2024-12", max_keys=0)
 ```
 
 ## Custom validator plugin

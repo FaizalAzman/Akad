@@ -35,6 +35,8 @@ class DataContractValidator:
         extra_validators: list | None = None,
         notifiers: list | None = None,
         _registry_client: RegistryClient | None = None,  # injectable — used in tests
+        periods: str | tuple | None = None,   # months to check, e.g. "2023-12..2024-12"
+        max_keys: int = 20,                   # violating keys reported per rule; 0 = all
     ):
         if contract_path is not None and contract_name is not None:
             raise ValueError("Provide either contract_path or contract_name, not both.")
@@ -55,6 +57,8 @@ class DataContractValidator:
 
         self.extra_validators = extra_validators or []
         self._notifiers       = notifiers  # None → use defaults; [] → disable
+        self.periods          = periods
+        self.max_keys         = max_keys
 
     def validate(self) -> ValidationResult:
         """Run validation.
@@ -65,7 +69,12 @@ class DataContractValidator:
           couldn't be evaluated at all (unreadable dataset, erroring rule) —
           a gate that can't see the data must not let the pipeline through.
         """
-        result = eng.validate(self.contract, self.extra_validators)
+        if self.periods is None and self.max_keys == 20:
+            result = eng.validate(self.contract, self.extra_validators)
+        else:
+            result = eng.validate(
+                self.contract, self.extra_validators, periods=self.periods, max_keys=self.max_keys,
+            )
 
         if result.is_breach or result.overall_status == OverallStatus.ERROR:
             dispatch_notifications(self.contract, result, self._notifiers)

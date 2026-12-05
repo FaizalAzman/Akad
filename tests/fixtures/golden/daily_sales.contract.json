@@ -1,0 +1,90 @@
+{
+  "apiVersion": "datacontract/v1",
+  "business_rules": [],
+  "consumers": [],
+  "dataset": {
+    "connection_string": null,
+    "format": "parquet",
+    "location": "/data/daily_sales.parquet",
+    "partition_column": null,
+    "table_name": null
+  },
+  "freshness": null,
+  "kind": "DataContract",
+  "metadata": {
+    "description": "Demo contract used by the Akad end-to-end test lab",
+    "name": "daily_sales",
+    "owner": {
+      "email": "demo@example.com",
+      "team": "Demo Team"
+    },
+    "tags": [
+      "demo",
+      "finance"
+    ],
+    "version": "1.0.0"
+  },
+  "notifications": null,
+  "on_breach": "warn",
+  "quality": [
+    {
+      "column": "sale_id",
+      "max_duplicate_percentage": 0.0,
+      "max_null_percentage": 0.0,
+      "max_value": null,
+      "min_value": null
+    },
+    {
+      "column": "amount",
+      "max_duplicate_percentage": null,
+      "max_null_percentage": null,
+      "max_value": 999999.99,
+      "min_value": 0.01
+    }
+  ],
+  "schema": {
+    "columns": [
+      {
+        "allowed_values": null,
+        "description": null,
+        "name": "sale_id",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "allowed_values": null,
+        "description": null,
+        "name": "amount",
+        "nullable": false,
+        "type": "float"
+      },
+      {
+        "allowed_values": [
+          "MYR",
+          "USD",
+          "SGD"
+        ],
+        "description": null,
+        "name": "currency_code",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "allowed_values": [
+          "COMPLETED",
+          "PENDING",
+          "FAILED"
+        ],
+        "description": null,
+        "name": "status",
+        "nullable": true,
+        "type": "string"
+      }
+    ],
+    "enforce_no_extra_columns": false
+  },
+  "volume": {
+    "max_rows": 10000,
+    "min_rows": 10
+  }
+}

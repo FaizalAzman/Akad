@@ -1,17 +1,24 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 import pandas as pd
 
-from akad.models.contract import DataContract
+from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.readers.parquet_reader import ParquetReader
 from akad.readers.sql_reader import SQLReader
+from akad.rules.context import RuleContext, parse_periods, to_month_start
+from akad.validators.aggregate_validator import AggregateValidator
+from akad.validators.base import ContextValidator
 from akad.validators.business_rule_validator import BusinessRuleValidator
 from akad.validators.freshness_validator import FreshnessValidator
 from akad.validators.quality_validator import QualityValidator
+from akad.validators.reconciliation_validator import ReconciliationValidator
 from akad.validators.schema_validator import SchemaValidator
+from akad.validators.temporal_validator import TemporalValidator
+from akad.validators.transition_validator import TransitionValidator
 from akad.validators.volume_validator import VolumeValidator
 
 _READERS = {
@@ -26,6 +33,17 @@ _DEFAULT_VALIDATORS = [
     QualityValidator(),
     BusinessRuleValidator(),
 ]
+
+# Rules that span rows, datasets or months. They run after the validators
+# above, always in this order, so the result list is deterministic.
+_CONTEXT_VALIDATORS: list[ContextValidator] = [
+    AggregateValidator(),
+    ReconciliationValidator(),
+    TemporalValidator(),
+    TransitionValidator(),
+]
+
+Periods = str | tuple[Any, Any] | None
 
 
 def _error_result(contract: DataContract, location: str, now: datetime, message: str) -> ValidationResult:
@@ -42,11 +60,18 @@ def _error_result(contract: DataContract, location: str, now: datetime, message:
 def validate(
     contract: DataContract,
     extra_validators: list | None = None,
+    *,
+    periods: Periods = None,
+    max_keys: int = 20,
 ) -> ValidationResult:
     """Run all validators against the dataset described in *contract*.
 
     Reads data from storage. Use validate_dataframe() for unit-test-friendly validation
     that skips the read step.
+
+    *periods* names the months to check (``"2023-12..2024-12"``) for a contract
+    with a ``periods`` section; by default every month present is checked.
+    *max_keys* caps the violating keys reported per rule (0 = no cap).
     """
     now = datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")
@@ -67,7 +92,24 @@ def validate(
     except Exception:
         last_modified = None
 
-    return validate_dataframe(df, contract, extra_validators, last_modified, _now=now)
+    # Further datasets are read only if a rule can use them. One that cannot
+    # be read does not stop the run: the rules that need it report ERROR.
+    datasets: dict[str, pd.DataFrame] = {}
+    load_errors: dict[str, str] = {}
+    if contract.context_rules:
+        for alias, spec in contract.datasets.items():
+            other_cls = _READERS.get(spec.format)
+            try:
+                if other_cls is None:
+                    raise ValueError(f"Unsupported dataset format: {spec.format}")
+                datasets[alias] = other_cls().read(spec)
+            except Exception as exc:
+                load_errors[alias] = str(exc)
+
+    return validate_dataframe(
+        df, contract, extra_validators, last_modified, _now=now,
+        datasets=datasets, periods=periods, max_keys=max_keys, _load_errors=load_errors,
+    )
 
 
 def validate_dataframe(
@@ -76,14 +118,25 @@ def validate_dataframe(
     extra_validators: list | None = None,
     reader_last_modified: float | None = None,
     _now: datetime | None = None,
+    *,
+    datasets: dict[str, pd.DataFrame] | None = None,
+    periods: Periods = None,
+    max_keys: int = 20,
+    _load_errors: dict[str, str] | None = None,
 ) -> ValidationResult:
     """Run all validators against a pre-loaded DataFrame.
 
     Designed for unit and integration tests — callers supply the DataFrame directly,
-    no storage access needed.
+    no storage access needed. *datasets* supplies the frames of the contract's
+    further ``datasets`` by alias; *df* is the primary one ("snapshot").
     """
     now = _now or datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")
+
+    try:
+        df = _restrict_to_batch(df, contract, periods)
+    except Exception as exc:
+        return _error_result(contract, location, now, f"Cannot apply periods {periods!r}: {exc}")
 
     all_validators = _DEFAULT_VALIDATORS + (extra_validators or [])
     all_clause_results: list[ClauseResult] = []
@@ -101,6 +154,11 @@ def validate_dataframe(
                 observed="validator raised exception",
                 message=str(exc),
             ))
+
+    if contract.context_rules:
+        all_clause_results.extend(
+            _run_context_validators(df, contract, datasets or {}, periods, max_keys, _load_errors or {})
+        )
 
     has_fail  = any(r.status == ClauseStatus.FAIL  for r in all_clause_results)
     has_error = any(r.status == ClauseStatus.ERROR for r in all_clause_results)
@@ -121,3 +179,54 @@ def validate_dataframe(
         clause_results=all_clause_results,
         row_count=len(df),
     )
+
+
+def _restrict_to_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) -> pd.DataFrame:
+    """Keep the rows of the months being checked, when months were given."""
+    batch = parse_periods(periods)
+    column = contract.periods.column if contract.periods else None
+    if batch is None or column is None or column not in df.columns:
+        return df
+    months = to_month_start(df[column])
+    return df[(months >= pd.Timestamp(batch[0])) & (months <= pd.Timestamp(batch[1]))]
+
+
+def _run_context_validators(
+    df: pd.DataFrame,
+    contract: DataContract,
+    datasets: dict[str, pd.DataFrame],
+    periods: Periods,
+    max_keys: int,
+    load_errors: dict[str, str],
+) -> list[ClauseResult]:
+    results: list[ClauseResult] = []
+    try:
+        ctx = RuleContext.build(
+            contract, {PRIMARY_ALIAS: df, **datasets},
+            periods=periods, max_keys=max_keys, load_errors=load_errors,
+        )
+    except Exception as exc:
+        return [ClauseResult(
+            clause_type="RuleContext",
+            clause_target=None,
+            status=ClauseStatus.ERROR,
+            expected="datasets to load into the rule context",
+            observed="context could not be built",
+            message=str(exc),
+        )]
+    try:
+        for cv in _CONTEXT_VALIDATORS:
+            try:
+                results.extend(cv.validate(ctx, contract))
+            except Exception as exc:
+                results.append(ClauseResult(
+                    clause_type=type(cv).__name__,
+                    clause_target=None,
+                    status=ClauseStatus.ERROR,
+                    expected="validator to complete",
+                    observed="validator raised exception",
+                    message=str(exc),
+                ))
+    finally:
+        ctx.close()
+    return results

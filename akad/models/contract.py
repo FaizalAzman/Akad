@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import datetime as dt
+import re
 import warnings
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+
+from akad.rules.expr import check_expression
 
 
 class UnknownContractKeyWarning(UserWarning):
@@ -23,6 +27,10 @@ class _ContractModel(BaseModel):
     def _warn_on_unknown_keys(cls, data: Any) -> Any:
         if isinstance(data, dict):
             known = set(cls.model_fields) | {f.alias for f in cls.model_fields.values() if f.alias}
+            # YAML 1.1 reads a bare `on:` key as the boolean true. Rules use
+            # `on` for join keys, so give the key its name back.
+            if True in data and "on" in known and "on" not in data:
+                data = {("on" if k is True else k): v for k, v in data.items()}
             # A key set to null declares nothing, so there's no rule to lose. Contracts
             # published by earlier versions store removed fields that way.
             unknown = sorted(str(k) for k, v in data.items() if k not in known and v is not None)
@@ -78,10 +86,401 @@ class QualityRule(_ContractModel):
     max_value:                float | None = None
 
 
-class BusinessRule(_ContractModel):
-    name:        str
+class _OmitUnsetExtras(_ContractModel):
+    """Serialises without the keys named in ``_omit_when_default`` while they
+    still hold their default value.
+
+    The registry treats a published version as immutable and compares its
+    stored JSON with what a client sends. Fields added after 2.0.0 must
+    therefore not appear in the dump of a contract that does not use them,
+    or re-publishing an unchanged 2.0.0 contract would be rejected.
+    """
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = ()
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_extras(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for name in self._omit_when_default:
+            field = type(self).model_fields[name]
+            key = field.alias if field.alias in data else name
+            if key in data and getattr(self, name) == field.get_default(call_default_factory=True):
+                del data[key]
+        return data
+
+
+# ─── Rule metadata shared by every rule type ─────────────────────────────────
+
+_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _check_identifiers(names: list[str], what: str) -> None:
+    for name in names:
+        if not _IDENTIFIER.match(name):
+            raise ValueError(f"{what}: {name!r} is not a valid column or dataset name")
+
+
+class SourceStatus(StrEnum):
+    """How well the link between a rule and its source clause is evidenced."""
+
+    VERIFIED       = "VERIFIED"        # clause text read in the primary document
+    SECONDARY      = "SECONDARY"       # read in a secondary source
+    UNVERIFIED_NUM = "UNVERIFIED-NUM"  # clause exists, its number is unconfirmed
+    INFERRED       = "INFERRED"        # no clause: a precondition or consequence
+
+
+class RuleSource(_ContractModel):
+    """The regulatory clause a rule enforces. Copied into the clause result."""
+
+    doc:          str
+    ref:          str | None = None
+    clause:       str | None = None
+    status:       SourceStatus
+    version_date: dt.date | None = None
+    quote_sha256: str | None = None
+
+
+class ToleranceSpec(_ContractModel):
+    """How strictly the comparisons of a rule are read.
+
+    ``round``: both sides of each comparison are rounded to this many decimal
+    places first. ``abs``: the largest difference that still counts as equal
+    (and the slack given to ``<=`` and ``>=``).
+    """
+
+    abs:   float = Field(0.0, ge=0)
+    round: int | None = Field(None, ge=0, le=10)
+
+
+class RuleMeta(_OmitUnsetExtras):
+    """Fields every rule type accepts."""
+
+    name:            str
+    description:     str | None = None
+    source:          RuleSource | list[RuleSource] | None = None
+    severity:        Literal["hard", "soft"] = "hard"
+    override_column: str | None = None
+    effective_from:  dt.date | None = None
+    effective_to:    dt.date | None = None
+    tolerance:       ToleranceSpec | None = None
+
+    @model_validator(mode="after")
+    def _check_meta(self) -> RuleMeta:
+        if self.override_column is not None:
+            _check_identifiers([self.override_column], f"rule {self.name!r}: override_column")
+            if self.severity != "soft":
+                raise ValueError(f"rule {self.name!r}: override_column needs severity: soft")
+        if self.effective_from and self.effective_to and self.effective_to < self.effective_from:
+            raise ValueError(f"rule {self.name!r}: effective_to is before effective_from")
+        return self
+
+    @property
+    def sources(self) -> list[RuleSource]:
+        if self.source is None:
+            return []
+        return self.source if isinstance(self.source, list) else [self.source]
+
+
+def _expr(rule: str, field: str, text: str | None) -> None:
+    """Reject an expression outside the whitelist grammar when the contract loads."""
+    if text is None:
+        return
+    try:
+        check_expression(text)
+    except ValueError as exc:
+        raise ValueError(f"rule {rule!r}: {field}: {exc}") from exc
+
+
+class BusinessRule(RuleMeta):
+    """A row-level rule, evaluated by pandas (the 2.0.0 behaviour)."""
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = (
+        "source", "severity", "override_column", "effective_from", "effective_to", "tolerance",
+    )
+
     expression:  str
-    description: str | None = None
+
+
+# ─── Multi-row, multi-table and multi-period rules ───────────────────────────
+
+class MeasureSpec(_ContractModel):
+    """One aggregate over a column, with an optional row filter.
+
+    Exactly one of sum / count / min / max names the column, for example
+    ``{sum: amount, where: "account == 'ECL_S3'"}``. ``count: "*"`` counts rows.
+    """
+
+    sum:   str | None = None
+    count: str | None = None
+    min:   str | None = None
+    max:   str | None = None
+    where: str | None = None
+
+    @model_validator(mode="after")
+    def _one_function(self) -> MeasureSpec:
+        given = [f for f in ("sum", "count", "min", "max") if getattr(self, f) is not None]
+        if len(given) != 1:
+            raise ValueError("a measure needs exactly one of sum, count, min, max")
+        if not (self.function == "count" and self.column == "*"):
+            _check_identifiers([self.column], "measure column")
+        _expr("measure", "where", self.where)
+        return self
+
+    @property
+    def function(self) -> str:
+        return next(f for f in ("sum", "count", "min", "max") if getattr(self, f) is not None)
+
+    @property
+    def column(self) -> str:
+        return str(getattr(self, self.function))
+
+
+def _check_measure_names(rule: str, measures: dict[str, MeasureSpec]) -> None:
+    _check_identifiers(list(measures), f"rule {rule!r}: measure name")
+
+
+class AggregateRule(RuleMeta):
+    """A rule over groups of rows of one dataset.
+
+    Either ``measures`` plus ``expect`` (an assertion over the named measures
+    of each group), or ``unique`` (a compound key that must not repeat).
+    """
+
+    dataset:  str = "snapshot"
+    group_by: list[str] = []
+    measures: dict[str, MeasureSpec] = {}
+    expect:   str | None = None
+    unique:   list[str] | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> AggregateRule:
+        if self.unique is not None:
+            if self.measures or self.expect or self.group_by:
+                raise ValueError(f"rule {self.name!r}: unique cannot be combined with measures, expect or group_by")
+            if not self.unique:
+                raise ValueError(f"rule {self.name!r}: unique needs at least one column")
+            _check_identifiers(self.unique, f"rule {self.name!r}: unique")
+        elif not (self.measures and self.expect):
+            raise ValueError(f"rule {self.name!r}: give measures and expect, or unique")
+        _check_identifiers([self.dataset, *self.group_by], f"rule {self.name!r}")
+        _check_measure_names(self.name, self.measures)
+        _expr(self.name, "expect", self.expect)
+        return self
+
+
+class ReconciliationSide(_ContractModel):
+    """One dataset taking part in a reconciliation rule."""
+
+    dataset:  str
+    where:    str | None = None
+    measure:  MeasureSpec | None = None        # kind: equal
+    measures: dict[str, MeasureSpec] = {}      # kind: compare
+
+    @model_validator(mode="after")
+    def _check(self) -> ReconciliationSide:
+        _check_identifiers([self.dataset], "dataset")
+        _check_identifiers(list(self.measures), "measure name")
+        _expr("side", "where", self.where)
+        return self
+
+
+class LookupSpec(_ContractModel):
+    """Measures computed for each left row from the matching rows of another dataset."""
+
+    name:        str
+    dataset:     str
+    on:          list[str]
+    where:       str | None = None
+    match_where: str | None = None
+    measures:    dict[str, MeasureSpec]
+
+    @model_validator(mode="after")
+    def _check(self) -> LookupSpec:
+        _check_identifiers([self.name, self.dataset, *self.on, *self.measures], f"lookup {self.name!r}")
+        if not self.on or not self.measures:
+            raise ValueError(f"lookup {self.name!r}: on and measures are required")
+        _expr(f"lookup {self.name}", "where", self.where)
+        _expr(f"lookup {self.name}", "match_where", self.match_where)
+        return self
+
+
+class ReconciliationRule(RuleMeta):
+    """A rule that relates two or more datasets.
+
+    - ``equal``: one measure on each side, equal for every ``by`` key.
+    - ``compare``: named measures on each side and a free ``expect`` over them.
+    - ``exists``: every selected left row has a matching right row.
+    - ``not_exists``: no selected left row has a matching right row.
+    - ``lookup``: per-row measures from other datasets, used in ``expect``.
+    """
+
+    kind:        Literal["equal", "compare", "exists", "not_exists", "lookup"]
+    left:        ReconciliationSide | None = None
+    right:       ReconciliationSide | None = None
+    sides:       dict[str, ReconciliationSide] = {}
+    by:          list[str] = []
+    on:          list[str] = []
+    match_where: str | None = None
+    lookups:     list[LookupSpec] = []
+    expect:      str | None = None
+    missing:     Literal["zero", "violation"] = "zero"
+
+    def _missing_fields(self) -> str | None:
+        """What this kind of rule still needs, or None if it is complete."""
+        if self.kind == "equal":
+            if not (self.left and self.right and self.left.measure and self.right.measure):
+                return "needs left and right, each with one measure"
+        elif self.kind == "compare":
+            if len(self.sides) < 2 or not self.expect:
+                return "needs at least two sides and expect"
+            if any(not side.measures for side in self.sides.values()):
+                return "every side needs measures"
+        elif self.kind in ("exists", "not_exists"):
+            if not (self.left and self.right and self.on):
+                return "needs left, right and on"
+        elif not (self.left and self.lookups and self.expect):
+            return "needs left, lookups and expect"
+        return None
+
+    @model_validator(mode="after")
+    def _check(self) -> ReconciliationRule:
+        who = f"rule {self.name!r} (kind: {self.kind})"
+        problem = self._missing_fields()
+        if problem:
+            raise ValueError(f"{who}: {problem}")
+        if self.kind in ("equal", "compare") and self.override_column:
+            raise ValueError(f"{who}: override_column applies to rows, not to totals")
+        if len({lk.name for lk in self.lookups}) != len(self.lookups):
+            raise ValueError(f"{who}: lookup names must be unique")
+        _check_identifiers([*self.by, *self.on, *self.sides], who)
+        _expr(self.name, "match_where", self.match_where)
+        _expr(self.name, "expect", self.expect)
+        return self
+
+
+class RowFilter(_ContractModel):
+    where: str | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> RowFilter:
+        _expr("filter", "where", self.where)
+        return self
+
+
+class TemporalRule(RuleMeta):
+    """A rule over the months of one entity.
+
+    - ``continuity``: an entity whose row in month t-1 satisfies
+      ``when_previous`` has a row in month t.
+    - ``compare_previous``: ``expect`` over the current row (``cur.``) and the
+      row of the same key one month earlier (``prev.``).
+    - ``max_run``: ``cond`` holds for at most ``max`` consecutive months.
+    """
+
+    kind:          Literal["continuity", "compare_previous", "max_run"]
+    dataset:       str = "snapshot"
+    key:           list[str] | None = None   # default: periods.keys[dataset]
+    when_previous: str | None = None
+    current:       RowFilter | None = None
+    previous:      RowFilter | None = None
+    expect:        str | None = None
+    cond:          str | None = None
+    max:           int | None = Field(None, ge=0)
+
+    @model_validator(mode="after")
+    def _check(self) -> TemporalRule:
+        who = f"rule {self.name!r} (kind: {self.kind})"
+        if self.kind == "compare_previous" and not self.expect:
+            raise ValueError(f"{who}: needs expect")
+        if self.kind == "max_run" and (self.cond is None or self.max is None):
+            raise ValueError(f"{who}: needs cond and max")
+        _check_identifiers([self.dataset, *(self.key or [])], who)
+        for field in ("when_previous", "expect", "cond"):
+            _expr(self.name, field, getattr(self, field))
+        return self
+
+
+class ExistsSpec(_ContractModel):
+    """A matching row in another dataset (used as a guard of a transition)."""
+
+    dataset:     str
+    on:          list[str]
+    where:       str | None = None
+    match_where: str | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> ExistsSpec:
+        _check_identifiers([self.dataset, *self.on], "when_exists")
+        if not self.on:
+            raise ValueError("when_exists: on is required")
+        _expr("when_exists", "where", self.where)
+        _expr("when_exists", "match_where", self.match_where)
+        return self
+
+
+class RunSpec(_ContractModel):
+    cond: str
+    min:  int = Field(ge=1)
+
+    @model_validator(mode="after")
+    def _check(self) -> RunSpec:
+        _expr("requires_run", "cond", self.cond)
+        return self
+
+
+class TransitionRule(RuleMeta):
+    """A rule on the change of a state column between consecutive months.
+
+    The change ``from`` -> ``to`` (guarded by ``when`` and ``when_exists``) is
+    forbidden (``forbid``), or allowed only if ``requires`` holds on the later
+    row and/or ``requires_run.cond`` has held for ``min`` consecutive months
+    ending in the month of the change. ``allowed_transitions`` instead lists
+    every permitted change; an empty list makes the column immutable.
+    """
+
+    dataset:             str = "snapshot"
+    state:               str
+    from_:               bool | int | str | None = Field(None, alias="from")
+    to:                  bool | int | str | None = None
+    when:                str | None = None
+    when_exists:         ExistsSpec | None = None
+    forbid:              bool = False
+    requires:            str | None = None
+    requires_run:        RunSpec | None = None
+    allowed_transitions: list[tuple[bool | int | str, bool | int | str]] | None = None
+
+    model_config = {"populate_by_name": True}
+
+    @model_validator(mode="after")
+    def _check(self) -> TransitionRule:
+        who = f"rule {self.name!r}"
+        asserts = self.forbid or self.requires is not None or self.requires_run is not None
+        if self.allowed_transitions is not None:
+            if asserts or self.from_ is not None or self.to is not None:
+                raise ValueError(f"{who}: allowed_transitions cannot be combined with from/to conditions")
+        else:
+            if self.from_ is None or self.to is None:
+                raise ValueError(f"{who}: needs from and to (or allowed_transitions)")
+            if not asserts:
+                raise ValueError(f"{who}: needs forbid, requires or requires_run")
+        _check_identifiers([self.dataset, self.state], who)
+        _expr(self.name, "when", self.when)
+        _expr(self.name, "requires", self.requires)
+        return self
+
+
+class PeriodsSpec(_ContractModel):
+    """Which column holds the reporting month, and the entity key of each
+    dataset that has one. The months of a run are given at run time."""
+
+    column: str = "period"
+    grain:  Literal["month"] = "month"
+    keys:   dict[str, list[str]] = {}
+
+    @model_validator(mode="after")
+    def _check(self) -> PeriodsSpec:
+        _check_identifiers([self.column, *self.keys, *(c for cols in self.keys.values() for c in cols)], "periods")
+        return self
 
 
 class ConsumerSpec(_ContractModel):
@@ -128,7 +527,15 @@ class NotificationsSpec(_ContractModel):
     email:   EmailSpec | None   = None
 
 
-class DataContract(_ContractModel):
+PRIMARY_ALIAS = "snapshot"
+
+
+class DataContract(_OmitUnsetExtras):
+    _omit_when_default: ClassVar[tuple[str, ...]] = (
+        "datasets", "periods",
+        "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules",
+    )
+
     api_version:    Literal["datacontract/v1"]    = Field(alias="apiVersion")
     kind:           Literal["DataContract"]
     metadata:       MetadataSpec
@@ -142,4 +549,40 @@ class DataContract(_ContractModel):
     business_rules: list[BusinessRule]            = []
     notifications:  NotificationsSpec | None      = None
 
+    # `dataset` is the primary dataset, known to rules as "snapshot".
+    # `datasets` names any further ones.
+    datasets:             dict[str, DatasetSpec]   = {}
+    periods:              PeriodsSpec | None       = None
+    aggregate_rules:      list[AggregateRule]      = []
+    reconciliation_rules: list[ReconciliationRule] = []
+    temporal_rules:       list[TemporalRule]       = []
+    transition_rules:     list[TransitionRule]     = []
+
     model_config = {"populate_by_name": True}
+
+    @model_validator(mode="after")
+    def _check_rule_sections(self) -> DataContract:
+        _check_identifiers(list(self.datasets), "datasets")
+        if PRIMARY_ALIAS in self.datasets:
+            raise ValueError(f"datasets: {PRIMARY_ALIAS!r} is the name of the primary dataset")
+        names = [r.name for r in self.context_rules]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            raise ValueError(f"rule names must be unique, repeated: {repeated}")
+        return self
+
+    @property
+    def context_rules(self) -> list[RuleMeta]:
+        """The rules that need more than the primary frame, in evaluation order."""
+        return [*self.aggregate_rules, *self.reconciliation_rules, *self.temporal_rules, *self.transition_rules]
+
+    @property
+    def all_rules(self) -> list[tuple[str, RuleMeta]]:
+        """Every rule with the name of its contract section."""
+        return [
+            *(("business_rules", r) for r in self.business_rules),
+            *(("aggregate_rules", r) for r in self.aggregate_rules),
+            *(("reconciliation_rules", r) for r in self.reconciliation_rules),
+            *(("temporal_rules", r) for r in self.temporal_rules),
+            *(("transition_rules", r) for r in self.transition_rules),
+        ]

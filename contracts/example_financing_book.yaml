@@ -1,0 +1,269 @@
+# A financing book checked against credit-quality rules. One rule of every
+# kind from docs/rule-types.md. The clause references follow the generic
+# banking examples of that page; replace them with your own sources.
+#
+#   akad check    -c contracts/example_financing_book.yaml --strict
+#   akad trace    -c contracts/example_financing_book.yaml
+#   akad validate -c contracts/example_financing_book.yaml --periods 2023-12..2024-12
+#
+# YAML reads a bare `on:` as the boolean true, so the key is written on: below.
+#
+# The rules in the last five sections need DuckDB:
+#   pip install "akad-framework[rules]"
+apiVersion: datacontract/v1
+kind: DataContract
+
+metadata:
+  name: financing_book
+  version: "1.0.0"
+  description: >
+    Monthly snapshot of a financing book with its general ledger totals,
+    stage movement schedule, restructuring events and repayments.
+  owner:
+    team: Credit Risk Data
+    email: credit-risk-data@example.com
+  tags: [credit-risk, monthly]
+
+on_breach: warn
+
+# The primary dataset. Rules know it by the alias "snapshot".
+dataset:
+  format: parquet
+  location: data/snapshot/
+
+# Further datasets, read only when a rule needs them.
+datasets:
+  gl:            {format: parquet, location: data/gl/}
+  movement:      {format: parquet, location: data/movement/}
+  restructuring: {format: parquet, location: data/restructuring/}
+  repayment:     {format: parquet, location: data/repayment/}
+
+# Which column holds the reporting month, and what identifies one entity
+# of each dataset across months. The months to check are given at run time.
+periods:
+  column: period
+  grain: month
+  keys:
+    snapshot: [facility_id]
+    movement: [stage, line]
+    gl:       [account]
+
+schema:
+  columns:
+    - {name: facility_id,          type: string,  nullable: false, description: One financing facility}
+    - {name: period,               type: string,  nullable: false, description: "Reporting month, e.g. 2024-06"}
+    - {name: segment,              type: string,  nullable: false, allowed_values: [retail, sme, corporate]}
+    - {name: outstanding_balance,  type: float,   nullable: false}
+    - {name: dpd,                  type: integer, nullable: false, description: Days past due}
+    - {name: stage,                type: integer, nullable: false, description: "IFRS 9 / MFRS 9 stage: 1, 2 or 3"}
+    - {name: impaired_flag,        type: boolean, nullable: false}
+    - {name: ecl_amount,           type: float,   nullable: false, description: Expected credit loss allowance}
+    - {name: floor_excluded,       type: boolean, nullable: false, description: Excluded from the 1% reserve floor}
+    - {name: sicr_override_flag,   type: boolean, nullable: true,  description: Analyst override of the stage 2 trigger}
+    - {name: rr_flag,              type: boolean, nullable: false, description: Rescheduled or restructured}
+    - {name: ccris_rr_flag,        type: boolean, nullable: false}
+    - {name: moratorium_flag,      type: boolean, nullable: false}
+    - {name: period_paid_in_full,  type: boolean, nullable: false}
+    - {name: on_revised_terms,     type: boolean, nullable: false}
+    - {name: status,               type: string,  nullable: false, allowed_values: [active, derecognised]}
+
+# Row-level rules, evaluated by pandas as before. They may now carry a source,
+# a severity and an override column.
+business_rules:
+  - name: RI-05
+    description: A facility more than 90 days past due is impaired.
+    expression: "not (dpd > 90) or impaired_flag"
+    source:
+      doc: bnm2022financialreporting
+      ref: "BNM/RH/PD 032-13"
+      clause: FR22-S10.6(a)
+      status: VERIFIED
+  - name: RI-11
+    description: Over 30 days past due moves a facility to stage 2, unless overridden.
+    expression: "not (dpd > 30) or stage >= 2"
+    severity: soft
+    override_column: sicr_override_flag
+    source:
+      doc: ifrs2014ifrs9
+      ref: MFRS 9
+      clause: MFRS9-5.5.11
+      status: SECONDARY
+
+# Rules over groups of rows of one dataset.
+aggregate_rules:
+  - name: RI-27
+    description: ECL plus the regulatory reserve cover 1% of the floor base, net of stage 3.
+    dataset: gl
+    group_by: [period]
+    measures:
+      ecl12: {sum: amount, where: "account in ('ECL_S1', 'ECL_S2')"}
+      rr:    {sum: amount, where: "account == 'REG_RESERVE'"}
+      base:  {sum: amount, where: "account == 'FLOOR_BASE'"}
+      ecl3:  {sum: amount, where: "account == 'ECL_S3'"}
+    expect: "ecl12 + rr >= 0.01 * (base - ecl3)"
+    tolerance: {round: 2}
+    source:
+      doc: bnm2022financialreporting
+      ref: "BNM/RH/PD 032-13"
+      clause: FR22-S10.5
+      status: VERIFIED
+  - name: RI-24
+    description: A facility has one row per month.
+    dataset: snapshot
+    unique: [facility_id, period]
+
+# Rules that relate two or more datasets.
+reconciliation_rules:
+  - name: RI-28
+    description: The snapshot balance equals gross financing in the ledger, month by month.
+    kind: equal
+    left:  {dataset: snapshot, measure: {sum: outstanding_balance}}
+    right: {dataset: gl, where: "account == 'GROSS_FINANCING'", measure: {sum: amount}}
+    by: [period]
+    tolerance: {abs: 0.00, round: 2}
+    source:
+      doc: bnm2019creditrisk
+      ref: "BNM/RH/PD 029-22"
+      clause: CR19-S8.4
+      status: VERIFIED
+  - name: RI-29
+    description: Book-level ECL and reserve cover 1% of the floor base.
+    kind: compare
+    by: [period]
+    sides:
+      s:
+        dataset: snapshot
+        measures:
+          ecl12: {sum: ecl_amount, where: "stage in (1, 2)"}
+          base:  {sum: outstanding_balance, where: "not floor_excluded"}
+          ecl3:  {sum: ecl_amount, where: "stage == 3"}
+      g:
+        dataset: gl
+        measures:
+          rr: {sum: amount, where: "account == 'REG_RESERVE'"}
+    expect: "s.ecl12 + g.rr >= 0.01 * (s.base - s.ecl3)"
+    tolerance: {round: 2}
+    source:
+      doc: bnm2022financialreporting
+      ref: "BNM/RH/PD 032-13"
+      clause: FR22-S10.5
+      status: VERIFIED
+  - name: RI-33
+    description: A facility flagged as rescheduled or restructured has a restructuring event on record.
+    kind: exists
+    left:  {dataset: snapshot, where: "rr_flag"}
+    right: {dataset: restructuring}
+    on: [facility_id]
+    match_where: "right.event_date <= period_end(left.period)"
+    source:
+      doc: bnm2019creditrisk
+      ref: "BNM/RH/PD 029-22"
+      clause: CR19-App1-2(d)
+      status: VERIFIED
+  - name: RI-34
+    description: A qualifying restructuring event in a month sets the CCRIS flag on a stage 2 or 3 facility.
+    kind: not_exists
+    left:  {dataset: snapshot, where: "stage >= 2 and not ccris_rr_flag"}
+    right: {dataset: restructuring, where: "not moratorium_only and not akpk_flag"}
+    on: [facility_id]
+    match_where: >-
+      period_of(right.event_date) == left.period
+      and not (left.segment == 'retail' and right.retail_rate_increase_rm < 50)
+    source:
+      doc: bnm2019creditrisk
+      ref: "BNM/RH/PD 029-22"
+      clause: CR19-App1-5
+      status: VERIFIED
+  - name: RI-36
+    description: Days past due equal the age of the oldest unpaid instalment, unless a moratorium is on record.
+    kind: lookup
+    left: {dataset: snapshot}
+    lookups:
+      - name: u
+        dataset: repayment
+        on: [facility_id]
+        match_where: >-
+          right.due_date <= period_end(left.period)
+          and (isnull(right.paid_date) or right.paid_date > period_end(left.period)
+               or right.amount_paid < right.amount_due)
+        measures: {oldest_due: {min: due_date}}
+      - name: mor
+        dataset: restructuring
+        on: [facility_id]
+        match_where: "notnull(right.moratorium_start)"
+        measures: {n: {count: event_id}}
+    expect: "mor.n > 0 or dpd == coalesce(days_between(u.oldest_due, period_end(period)), 0)"
+    source:
+      doc: bnm2022financialreporting
+      ref: "BNM/RH/PD 032-13"
+      clause: FR22-S10.8(a)
+      status: VERIFIED
+
+# Rules over the months of one entity.
+temporal_rules:
+  - name: RI-38
+    description: A live facility in one month has a row in the next.
+    kind: continuity
+    dataset: snapshot
+    when_previous: "outstanding_balance > 0 and status == 'active'"
+    source:
+      doc: bnm2019creditrisk
+      ref: "BNM/RH/PD 029-22"
+      clause: CR19-S8.4
+      status: VERIFIED
+  - name: RI-39
+    description: The opening balance of a stage equals its closing balance a month earlier.
+    kind: compare_previous
+    dataset: movement
+    key: [stage]
+    current:  {where: "line == 'opening'"}
+    previous: {where: "line == 'closing'"}
+    expect: "cur.amount == prev.amount"
+    source:
+      doc: bnm2022financialreporting
+      ref: "BNM/RH/PD 032-13"
+      clause: FR22-S11.x
+      status: UNVERIFIED-NUM
+  - name: RI-45
+    description: A moratorium lasts at most six months in a row.
+    kind: max_run
+    dataset: snapshot
+    cond: "moratorium_flag"
+    max: 6
+    source:
+      doc: bnm2019creditrisk
+      ref: "BNM/RH/PD 029-22"
+      clause: CR19-App1-3
+      status: VERIFIED
+
+# Rules on the change of a state column between consecutive months.
+transition_rules:
+  - name: RI-41
+    description: An impaired facility that is restructured in the month stays impaired.
+    dataset: snapshot
+    state: impaired_flag
+    from: true
+    to: false
+    when_exists:
+      dataset: restructuring
+      on: [facility_id]
+      match_where: "period_of(right.event_date) == left.period"
+    forbid: true
+    source:
+      doc: bnm2022financialreporting
+      ref: "BNM/RH/PD 032-13"
+      clause: FR22-S10.7
+      status: VERIFIED
+  - name: RI-42
+    description: A restructured facility leaves impairment only after six months of full repayment on revised terms.
+    dataset: snapshot
+    state: impaired_flag
+    from: true
+    to: false
+    when: "rr_flag"
+    requires_run: {cond: "period_paid_in_full and on_revised_terms", min: 6}
+    source:
+      doc: bnm2022financialreporting
+      ref: "BNM/RH/PD 032-13"
+      clause: FR22-S10.7
+      status: VERIFIED

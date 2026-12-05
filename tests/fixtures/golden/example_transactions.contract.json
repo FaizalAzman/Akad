@@ -1,0 +1,118 @@
+{
+  "apiVersion": "datacontract/v1",
+  "business_rules": [],
+  "consumers": [
+    {
+      "email": "fraud@example.com",
+      "team": "Fraud Detection Team"
+    },
+    {
+      "email": "reporting@example.com",
+      "team": "Regulatory Reporting Team"
+    }
+  ],
+  "dataset": {
+    "connection_string": null,
+    "format": "parquet",
+    "location": "data/daily_transactions/",
+    "partition_column": null,
+    "table_name": null
+  },
+  "freshness": {
+    "check_column": "transaction_date",
+    "max_age_hours": 25.0
+  },
+  "kind": "DataContract",
+  "metadata": {
+    "description": "Daily cleaned transaction records produced by the Core Banking Pipeline. Updated every night. Used by Fraud Detection and Regulatory Reporting.\n",
+    "name": "daily_transactions",
+    "owner": {
+      "email": "corebanking@example.com",
+      "team": "Core Banking Pipeline Team"
+    },
+    "tags": [
+      "finance",
+      "transactions",
+      "daily"
+    ],
+    "version": "1.0.0"
+  },
+  "notifications": null,
+  "on_breach": "warn",
+  "quality": [
+    {
+      "column": "transaction_id",
+      "max_duplicate_percentage": 0.0,
+      "max_null_percentage": 0.0,
+      "max_value": null,
+      "min_value": null
+    },
+    {
+      "column": "amount",
+      "max_duplicate_percentage": null,
+      "max_null_percentage": 0.0,
+      "max_value": 10000000.0,
+      "min_value": 0.01
+    },
+    {
+      "column": "currency_code",
+      "max_duplicate_percentage": null,
+      "max_null_percentage": 0.5,
+      "max_value": null,
+      "min_value": null
+    }
+  ],
+  "schema": {
+    "columns": [
+      {
+        "allowed_values": null,
+        "description": "Unique transaction identifier",
+        "name": "transaction_id",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "allowed_values": null,
+        "description": null,
+        "name": "transaction_date",
+        "nullable": false,
+        "type": "date"
+      },
+      {
+        "allowed_values": null,
+        "description": null,
+        "name": "amount",
+        "nullable": false,
+        "type": "float"
+      },
+      {
+        "allowed_values": [
+          "MYR",
+          "USD",
+          "SGD"
+        ],
+        "description": null,
+        "name": "currency_code",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "allowed_values": [
+          "COMPLETED",
+          "PENDING",
+          "FAILED",
+          "REVERSED"
+        ],
+        "description": null,
+        "name": "status",
+        "nullable": true,
+        "type": "string"
+      }
+    ],
+    "enforce_no_extra_columns": false
+  },
+  "volume": {
+    "max_rows": 5000000,
+    "min_rows": 10000
+  }
+}

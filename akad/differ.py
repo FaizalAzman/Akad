@@ -6,7 +6,10 @@ non-breaking for a consumer relying on the OLD contract's guarantees.
 The rule applied throughout: loosening a producer guarantee is breaking
 (a consumer that relied on the old, stricter guarantee may now fail);
 tightening one is non-breaking (anything that satisfied the new, stricter
-guarantee also satisfied the old, looser one).
+guarantee also satisfied the old, looser one). Any change to the definition
+of an aggregate, reconciliation, temporal or transition rule, or to the
+periods, is conservatively breaking, because strictness cannot be judged
+statically.
 """
 from __future__ import annotations
 
@@ -188,15 +191,89 @@ def _diff_business_rules(old: DataContract, new: DataContract) -> list[DiffEntry
     # An expression's strictness can't be inferred statically, so any change
     # to an existing rule's logic is conservatively flagged as breaking —
     # better a false alarm a human dismisses than a silent gap in coverage.
-    changed = [
-        DiffEntry(
-            DiffSeverity.BREAKING, f"business_rules.{name}",
-            f"expression changed from {old_rules[name].expression!r} to {new_rules[name].expression!r}",
+    changed: list[DiffEntry] = []
+    for name in sorted(old_rules.keys() & new_rules.keys()):
+        o, n = old_rules[name], new_rules[name]
+        path = f"business_rules.{name}"
+        if o.expression != n.expression:
+            changed.append(DiffEntry(
+                DiffSeverity.BREAKING, path,
+                f"expression changed from {o.expression!r} to {n.expression!r}",
+            ))
+            continue
+        enforcement = sorted(
+            f for f in _ENFORCEMENT_FIELDS if getattr(o, f) != getattr(n, f)
         )
-        for name in sorted(old_rules.keys() & new_rules.keys())
-        if old_rules[name].expression != new_rules[name].expression
-    ]
+        if enforcement:
+            changed.append(DiffEntry(
+                DiffSeverity.BREAKING, path, f"enforcement changed: {', '.join(enforcement)}",
+            ))
+        elif o.source != n.source:
+            changed.append(DiffEntry(DiffSeverity.NON_BREAKING, path, "source changed"))
     return [*removed, *added, *changed]
+
+
+_ENFORCEMENT_FIELDS = ("severity", "override_column", "effective_from", "effective_to")
+
+_RULE_SECTIONS = ("aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules")
+
+
+def _diff_rule_sections(old: DataContract, new: DataContract) -> list[DiffEntry]:
+    entries: list[DiffEntry] = []
+    for section in _RULE_SECTIONS:
+        old_rules = {r.name: r for r in getattr(old, section)}
+        new_rules = {r.name: r for r in getattr(new, section)}
+        entries.extend(
+            DiffEntry(DiffSeverity.BREAKING, f"{section}.{name}", "rule removed")
+            for name in sorted(old_rules.keys() - new_rules.keys())
+        )
+        entries.extend(
+            DiffEntry(DiffSeverity.NON_BREAKING, f"{section}.{name}", "rule added")
+            for name in sorted(new_rules.keys() - old_rules.keys())
+        )
+        for name in sorted(old_rules.keys() & new_rules.keys()):
+            o = old_rules[name].model_dump(mode="json", by_alias=True)
+            n = new_rules[name].model_dump(mode="json", by_alias=True)
+            for d in (o, n):
+                d.pop("description", None)
+                d.pop("source", None)
+            path = f"{section}.{name}"
+            # As with business-rule expressions, whether a changed expression,
+            # measure, threshold, tolerance, key or effective date is looser or
+            # stricter can't be judged statically, so any change is breaking.
+            differing = sorted(k for k in o.keys() | n.keys() if o.get(k) != n.get(k))
+            if differing:
+                entries.append(DiffEntry(
+                    DiffSeverity.BREAKING, path, f"definition changed: {', '.join(differing)}",
+                ))
+            elif (
+                old_rules[name].model_dump(mode="json", by_alias=True)
+                != new_rules[name].model_dump(mode="json", by_alias=True)
+            ):
+                entries.append(DiffEntry(
+                    DiffSeverity.NON_BREAKING, path, "source or description changed",
+                ))
+    return entries
+
+
+def _diff_datasets_and_periods(old: DataContract, new: DataContract) -> list[DiffEntry]:
+    entries = [
+        DiffEntry(DiffSeverity.BREAKING, f"datasets.{alias}", "dataset removed")
+        for alias in sorted(old.datasets.keys() - new.datasets.keys())
+    ]
+    entries += [
+        DiffEntry(DiffSeverity.NON_BREAKING, f"datasets.{alias}", "dataset added")
+        for alias in sorted(new.datasets.keys() - old.datasets.keys())
+    ]
+    old_p = old.periods.model_dump(mode="json", by_alias=True) if old.periods else None
+    new_p = new.periods.model_dump(mode="json", by_alias=True) if new.periods else None
+    if old_p is None and new_p is not None:
+        entries.append(DiffEntry(DiffSeverity.NON_BREAKING, "periods", "period definition added"))
+    elif old_p is not None and new_p is None:
+        entries.append(DiffEntry(DiffSeverity.BREAKING, "periods", "period definition removed"))
+    elif old_p != new_p:
+        entries.append(DiffEntry(DiffSeverity.BREAKING, "periods", "period definition changed"))
+    return entries
 
 
 def diff_contracts(old: DataContract, new: DataContract) -> list[DiffEntry]:
@@ -213,4 +290,6 @@ def diff_contracts(old: DataContract, new: DataContract) -> list[DiffEntry]:
         *_diff_freshness(old, new),
         *_diff_quality(old, new),
         *_diff_business_rules(old, new),
+        *_diff_rule_sections(old, new),
+        *_diff_datasets_and_periods(old, new),
     ]

@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.1.0] - Unreleased
+
+### Added
+- **Aggregate rules** (`aggregate_rules`): `sum`, `count`, `min` and `max` measures per group with an `expect` assertion, and `unique` for compound keys.
+- **Reconciliation rules** (`reconciliation_rules`): `equal` and `compare` totals across datasets, `exists` and `not_exists` row matching, and per-row `lookup` measures from other datasets.
+- **Temporal rules** (`temporal_rules`): `continuity`, `compare_previous` (current row against the same key one month earlier) and `max_run`.
+- **Transition rules** (`transition_rules`): forbidden or conditional changes of a state column between months (`forbid`, `requires`, `requires_run`, `when_exists`), and `allowed_transitions`.
+- **Multi-dataset contracts and reporting periods**: `datasets` names further datasets, `periods` names the month column and the entity key of each dataset.
+- **Rule sources**: `source` on every rule (including `business_rules`) records the clause it enforces and how well that is evidenced (`VERIFIED`, `SECONDARY`, `UNVERIFIED-NUM`, `INFERRED`). Rules also accept `severity: soft` with `override_column`, `effective_from`/`effective_to` and `tolerance`.
+- **Expression language** for the new rules: a whitelist of operators and seven functions (`period_of`, `period_end`, `days_in_period`, `days_between`, `isnull`, `notnull`, `coalesce`), compiled to SQL. Contract text is never executed.
+- **`akad trace`** writes the clause-to-rule matrix as CSV or Markdown; rules without a source are listed as `NO-SOURCE`.
+- **`akad validate --periods` and `--max-keys`**, and `periods` and `max_keys` on `DataContractValidator`, choose the months to check and cap the violating keys reported per rule.
+- `ClauseResult` has optional `rule_id`, `source` and `violating_keys` (sorted, capped by `max_keys`).
+- `akad diff` and `akad.differ` compare the new sections, `datasets` and `periods`, and the enforcement fields of business rules.
+- New docs page "Rules across tables and months" and the example contract `contracts/example_financing_book.yaml`.
+- Optional extra `akad-framework[rules]` (DuckDB).
+
+### Changed
+- The registry stores the optional clause-result fields (`rule_id`, `source`, `violating_keys`) as part of the validation result.
+- `akad validate` reads the further `datasets` only when the contract has a rule that needs them.
+
+### Compatibility
+Contracts without the new sections follow the previous code path. Their validation results and their published JSON are unchanged. DuckDB is only needed for the new rule sections.
+
 ## [Unreleased]
 
 ### Fixed

@@ -56,6 +56,7 @@ nav:
   - Quick Start: quickstart.md
   - Workflow: workflow.md
   - Contract Reference: contract-reference.md
+  - Rules Across Tables and Months: rule-types.md
   - CLI Reference: cli-reference.md
   - Real-World Example: examples.md
   - SDK Reference: sdk-reference.md

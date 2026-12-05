@@ -68,3 +68,29 @@ notifications:
     recipients:
       - data-team@example.com
 ```
+
+## Rules across rows, tables and months
+
+These keys are optional. A contract without them works as before. Details, examples and limits are on [Rules across rows, tables and months](rule-types.md).
+
+| Key | Purpose |
+|---|---|
+| `datasets` | Further datasets by alias (`gl`, `repayment`, ...), for rules that relate tables. The primary `dataset` is `snapshot`. |
+| `periods` | The reporting-month column, and the entity key of each dataset. Needed by temporal and transition rules. |
+| `aggregate_rules` | Totals, counts and uniqueness over groups of rows. |
+| `reconciliation_rules` | Totals or rows compared across datasets: `equal`, `compare`, `exists`, `not_exists`, `lookup`. |
+| `temporal_rules` | Rules over the months of one entity: `continuity`, `compare_previous`, `max_run`. |
+| `transition_rules` | Allowed and forbidden changes of a state column between months. |
+
+`business_rules` entries also accept `source` (the clause the rule enforces), `severity` (`hard` or `soft`), `override_column` (soft rules only), `effective_from` and `effective_to`. Every rule in the sections above accepts the same fields, plus `tolerance`.
+
+```yaml
+reconciliation_rules:
+  - name: balance_matches_ledger
+    kind: equal
+    left:  {dataset: snapshot, measure: {sum: outstanding_balance}}
+    right: {dataset: gl, where: "account == 'GROSS_FINANCING'", measure: {sum: amount}}
+    by: [period]
+```
+
+Install DuckDB for these sections: `pip install "akad-framework[rules]"`. See also the full [example contract](https://github.com/ParmenidesSartre/Akad/blob/main/contracts/example_financing_book.yaml).

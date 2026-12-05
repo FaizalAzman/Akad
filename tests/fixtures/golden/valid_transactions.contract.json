@@ -1,0 +1,95 @@
+{
+  "apiVersion": "datacontract/v1",
+  "business_rules": [],
+  "consumers": [
+    {
+      "email": "fraud@example.com",
+      "team": "Fraud Detection Team"
+    }
+  ],
+  "dataset": {
+    "connection_string": null,
+    "format": "parquet",
+    "location": "tests/fixtures/datasets/transactions.parquet",
+    "partition_column": null,
+    "table_name": null
+  },
+  "freshness": null,
+  "kind": "DataContract",
+  "metadata": {
+    "description": "Daily cleaned transaction records \u2014 test fixture",
+    "name": "daily_transactions",
+    "owner": {
+      "email": "corebanking@example.com",
+      "team": "Core Banking Pipeline Team"
+    },
+    "tags": [
+      "finance",
+      "transactions"
+    ],
+    "version": "1.0.0"
+  },
+  "notifications": null,
+  "on_breach": "warn",
+  "quality": [
+    {
+      "column": "transaction_id",
+      "max_duplicate_percentage": 0.0,
+      "max_null_percentage": 0.0,
+      "max_value": null,
+      "min_value": null
+    },
+    {
+      "column": "amount",
+      "max_duplicate_percentage": null,
+      "max_null_percentage": 0.0,
+      "max_value": 10000000.0,
+      "min_value": 0.01
+    }
+  ],
+  "schema": {
+    "columns": [
+      {
+        "allowed_values": null,
+        "description": null,
+        "name": "transaction_id",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "allowed_values": null,
+        "description": null,
+        "name": "amount",
+        "nullable": false,
+        "type": "float"
+      },
+      {
+        "allowed_values": [
+          "MYR",
+          "USD",
+          "SGD"
+        ],
+        "description": null,
+        "name": "currency_code",
+        "nullable": false,
+        "type": "string"
+      },
+      {
+        "allowed_values": [
+          "COMPLETED",
+          "PENDING",
+          "FAILED"
+        ],
+        "description": null,
+        "name": "status",
+        "nullable": true,
+        "type": "string"
+      }
+    ],
+    "enforce_no_extra_columns": false
+  },
+  "volume": {
+    "max_rows": 1000000,
+    "min_rows": 2
+  }
+}
