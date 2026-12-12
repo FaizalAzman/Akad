@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.3.0] - 2026-12-13
+
+### Added
+- **Optional `timezone_aware` constraint on `ColumnSpec` (#19):** `timestamp` columns can now declare `timezone_aware: true` or `timezone_aware: false` to enforce timezone-aware vs. naive `datetime64` dtypes (omitted from dumps when unset for backward compatibility).
+
+### Fixed
+- **Tightened schema type checks & nullable boolean support (#19):**
+  - `string` now validates that `object`-dtype columns contain actual `str` values (rejecting dicts, lists, Decimals, etc.).
+  - `boolean` now accepts Parquet nullable boolean columns that `pyarrow.to_pandas()` converts to `object` dtype of `bool`/`None` (while rejecting integer objects).
+  - `integer` only accepts `float64` whole-number columns when nulls are present (pandas null-promotion); non-null `float64([1.0, 2.0])` now fails.
+  - `decimal` no longer accepts binary `float64` columns (requires `Decimal` objects or Arrow `decimal*` dtype).
+
 ## [2.2.2] - 2026-12-13
 
 ### Security

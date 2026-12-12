@@ -12,49 +12,68 @@ from akad.validators.base import Validator
 
 
 def is_integer_like(s: pd.Series) -> bool:
-    """True for real integer dtypes, and for float columns where every
-    non-null value is a whole number — pandas promotes an otherwise-integer
-    column to float64 as soon as it contains a single null."""
+    """True for real integer dtypes, and for nullable float columns where
+    pandas promoted an integer column to float64 solely because of nulls and
+    every non-null value is a finite whole number.
+
+    A non-null float64 column (even with whole numbers like ``[1.0, 2.0]``) is
+    a genuine float column and returns False.
+    """
     if pd.api.types.is_integer_dtype(s):
         return True
-    if pd.api.types.is_float_dtype(s):
+    if pd.api.types.is_float_dtype(s) and bool(s.isna().any()):
         non_null = s.dropna()
-        return non_null.empty or bool((non_null % 1 == 0).all())
+        return non_null.empty or bool(((non_null % 1) == 0).all())
     return False
 
 
 def object_values_are(s: pd.Series, types: type | tuple[type, ...]) -> bool:
     """True for an object-dtype column whose every non-null value is an
-    instance of *types*. This is how pandas holds Parquet decimal128 and date32
-    columns after pyarrow's to_pandas(): as Python Decimal / date objects,
+    instance of *types*. This is how pandas holds Parquet decimal128, date32,
+    and nullable bool columns after pyarrow's to_pandas(): as Python objects,
     not a native dtype."""
     if s.dtype != object:
         return False
     return all(isinstance(v, types) for v in s.dropna())
 
 
+def _is_string_like(s: pd.Series) -> bool:
+    if s.dtype == object:
+        return object_values_are(s, str)
+    return str(s.dtype) in ("string", "str") or bool(pd.api.types.is_string_dtype(s))
+
+
+def _is_boolean_like(s: pd.Series) -> bool:
+    return bool(pd.api.types.is_bool_dtype(s)) or object_values_are(s, bool)
+
+
 def _is_decimal_like(s: pd.Series) -> bool:
-    if pd.api.types.is_float_dtype(s) or object_values_are(s, Decimal):
+    if object_values_are(s, Decimal):
         return True
     return isinstance(s.dtype, pd.ArrowDtype) and pa.types.is_decimal(s.dtype.pyarrow_dtype)
 
 
 def _is_date_like(s: pd.Series) -> bool:
-    return pd.api.types.is_datetime64_any_dtype(s) or object_values_are(s, date)
+    return bool(pd.api.types.is_datetime64_any_dtype(s)) or object_values_are(s, date)
+
+
+def _is_timestamp_like(s: pd.Series, *, timezone_aware: bool | None = None) -> bool:
+    if not pd.api.types.is_datetime64_any_dtype(s):
+        return False
+    if timezone_aware is None:
+        return True
+    is_tz = isinstance(s.dtype, pd.DatetimeTZDtype)
+    return is_tz if timezone_aware else not is_tz
 
 
 _TYPE_CHECKS = {
     # pandas 3.x uses StringDtype (str(dtype)=="str"); older uses object dtype
-    ColumnType.STRING:    lambda s: (
-        s.dtype == object
-        or str(s.dtype) in ("string", "str")
-        or pd.api.types.is_string_dtype(s)
-    ),
+    ColumnType.STRING:    _is_string_like,
     ColumnType.INTEGER:   is_integer_like,
-    ColumnType.FLOAT:     lambda s: pd.api.types.is_float_dtype(s),
-    ColumnType.BOOLEAN:   lambda s: pd.api.types.is_bool_dtype(s),
+    ColumnType.FLOAT:     lambda s: bool(pd.api.types.is_float_dtype(s)),
+    ColumnType.BOOLEAN:   _is_boolean_like,
     ColumnType.DATE:      _is_date_like,
-    ColumnType.TIMESTAMP: lambda s: pd.api.types.is_datetime64_any_dtype(s),
+    ColumnType.TIMESTAMP: lambda s: _is_timestamp_like(s),
     ColumnType.DECIMAL:   _is_decimal_like,
 }
 
@@ -86,11 +105,21 @@ class SchemaValidator(Validator):
 
             series = df[col.name]
 
-            type_ok = _TYPE_CHECKS[col.type](series)
+            if col.type == ColumnType.TIMESTAMP:
+                type_ok = _is_timestamp_like(series, timezone_aware=col.timezone_aware)
+                tz_hint = ""
+                if col.timezone_aware is True:
+                    tz_hint = " (timezone-aware)"
+                elif col.timezone_aware is False:
+                    tz_hint = " (timezone-naive)"
+                expected_label = f"{col.type.value}{tz_hint}"
+            else:
+                type_ok = _TYPE_CHECKS[col.type](series)
+                expected_label = col.type.value
             results.append(ClauseResult.check(
                 "schema.column_type", col.name, type_ok,
-                expected=col.type.value, observed=str(series.dtype),
-                fail_message=f'Column "{col.name}" type mismatch: expected {col.type.value}, got {series.dtype}',
+                expected=expected_label, observed=str(series.dtype),
+                fail_message=f'Column "{col.name}" type mismatch: expected {expected_label}, got {series.dtype}',
             ))
 
             if not col.nullable:

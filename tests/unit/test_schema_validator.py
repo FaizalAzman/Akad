@@ -167,8 +167,8 @@ class TestParquetDecimalAndDateTypes:
         s = pd.Series(pa.array([Decimal("1.10"), None], pa.decimal128(10, 2)), dtype=dtype)
         assert _type_status(s, "decimal") == ClauseStatus.PASS
 
-    def test_float_still_matches_decimal(self):
-        assert _type_status(pd.Series([1.5, 2.25]), "decimal") == ClauseStatus.PASS
+    def test_float_does_not_match_decimal(self):
+        assert _type_status(pd.Series([1.5, 2.25]), "decimal") == ClauseStatus.FAIL
 
     @pytest.mark.parametrize(("values", "declared"), [
         (["10.50", "3.00"], "decimal"),                 # numeric-looking strings
@@ -179,3 +179,39 @@ class TestParquetDecimalAndDateTypes:
     ])
     def test_other_object_values_do_not_match(self, values, declared):
         assert _type_status(pd.Series(values, dtype=object), declared) == ClauseStatus.FAIL
+
+
+class TestStrictSchemaTypesAndNullableBooleans:
+    """Issue #19: tighten STRING/INTEGER/DECIMAL/TIMESTAMP checks & fix nullable BOOLEAN."""
+
+    def test_string_rejects_non_string_object_columns(self):
+        assert _type_status(pd.Series([{"a": 1}, [1, 2]], dtype=object), "string") == ClauseStatus.FAIL
+        assert _type_status(pd.Series([Decimal("1.0"), Decimal("2.0")], dtype=object), "string") == ClauseStatus.FAIL
+        assert _type_status(pd.Series(["a", None, "b"], dtype=object), "string") == ClauseStatus.PASS
+
+    def test_nullable_boolean_from_parquet_passes(self):
+        df = pa.table({"col": pa.array([True, False, None], type=pa.bool_())}).to_pandas()
+        assert df["col"].dtype == object
+        assert _type_status(df["col"], "boolean") == ClauseStatus.PASS
+
+    def test_boolean_rejects_integer_objects(self):
+        assert _type_status(pd.Series([0, 1, None], dtype=object), "boolean") == ClauseStatus.FAIL
+
+    def test_integer_rejects_non_null_whole_number_float64(self):
+        assert _type_status(pd.Series([1.0, 2.0], dtype="float64"), "integer") == ClauseStatus.FAIL
+
+    def test_timestamp_timezone_aware_constraint(self):
+        naive = pd.Series(pd.to_datetime(["2026-01-01", "2026-01-02"]))
+        aware = pd.Series(pd.to_datetime(["2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"]))
+
+        c_aware = make_contract(schema_columns=[
+            {"name": "col", "type": "timestamp", "timezone_aware": True},
+        ])
+        c_naive = make_contract(schema_columns=[
+            {"name": "col", "type": "timestamp", "timezone_aware": False},
+        ])
+
+        assert SchemaValidator().validate(pd.DataFrame({"col": aware}), c_aware, None)[0].status == ClauseStatus.PASS
+        assert SchemaValidator().validate(pd.DataFrame({"col": naive}), c_aware, None)[0].status == ClauseStatus.FAIL
+        assert SchemaValidator().validate(pd.DataFrame({"col": naive}), c_naive, None)[0].status == ClauseStatus.PASS
+        assert SchemaValidator().validate(pd.DataFrame({"col": aware}), c_naive, None)[0].status == ClauseStatus.FAIL

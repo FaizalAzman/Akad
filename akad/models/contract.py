@@ -55,12 +55,38 @@ class ColumnType(StrEnum):
     DECIMAL   = "decimal"
 
 
-class ColumnSpec(_ContractModel):
+class _OmitUnsetExtras(_ContractModel):
+    """Serialises without the keys named in ``_omit_when_default`` while they
+    still hold their default value.
+
+    The registry treats a published version as immutable and compares its
+    stored JSON with what a client sends. Fields added after 2.0.0 must
+    therefore not appear in the dump of a contract that does not use them,
+    or re-publishing an unchanged 2.0.0 contract would be rejected.
+    """
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = ()
+
+    @model_serializer(mode="wrap")
+    def _drop_unset_extras(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for name in self._omit_when_default:
+            field = type(self).model_fields[name]
+            key = field.alias if field.alias in data else name
+            if key in data and getattr(self, name) == field.get_default(call_default_factory=True):
+                del data[key]
+        return data
+
+
+class ColumnSpec(_OmitUnsetExtras):
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone_aware",)
+
     name:           str
     type:           ColumnType
     nullable:       bool = True
     description:    str | None = None
     allowed_values: list[str] | None = None
+    timezone_aware: bool | None = None
 
 
 class SchemaSpec(_ContractModel):
@@ -84,29 +110,6 @@ class QualityRule(_ContractModel):
     max_duplicate_percentage: float | None = None
     min_value:                float | None = None
     max_value:                float | None = None
-
-
-class _OmitUnsetExtras(_ContractModel):
-    """Serialises without the keys named in ``_omit_when_default`` while they
-    still hold their default value.
-
-    The registry treats a published version as immutable and compares its
-    stored JSON with what a client sends. Fields added after 2.0.0 must
-    therefore not appear in the dump of a contract that does not use them,
-    or re-publishing an unchanged 2.0.0 contract would be rejected.
-    """
-
-    _omit_when_default: ClassVar[tuple[str, ...]] = ()
-
-    @model_serializer(mode="wrap")
-    def _drop_unset_extras(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
-        data: dict[str, Any] = handler(self)
-        for name in self._omit_when_default:
-            field = type(self).model_fields[name]
-            key = field.alias if field.alias in data else name
-            if key in data and getattr(self, name) == field.get_default(call_default_factory=True):
-                del data[key]
-        return data
 
 
 # ─── Rule metadata shared by every rule type ─────────────────────────────────
