@@ -81,6 +81,8 @@ class ValidationResult:
     clause_results:   list[ClauseResult] = field(default_factory=list)
     row_count:        int | None = None
     error_message:    str | None = None
+    run_id:           str | None = None
+    duration_ms:      float | None = None
 
     @property
     def is_breach(self) -> bool:
@@ -96,7 +98,7 @@ class ValidationResult:
 
     def to_dict(self) -> dict:
         """JSON-safe dict matching the registry's ValidationResultRequest payload."""
-        return {
+        data: dict[str, Any] = {
             "contract_name":    self.contract_name,
             "contract_version": self.contract_version,
             "dataset_location": self.dataset_location,
@@ -106,3 +108,8 @@ class ValidationResult:
             "clause_results":   [c.to_dict() for c in self.clause_results],
             "error_message":    self.error_message,
         }
+        if self.run_id is not None:
+            data["run_id"] = self.run_id
+        if self.duration_ms is not None:
+            data["duration_ms"] = self.duration_ms
+        return data

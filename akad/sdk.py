@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+import time
+import uuid
 from pathlib import Path
 from typing import Literal
 
@@ -9,6 +12,8 @@ from akad.models.result import OverallStatus, ValidationResult
 from akad.notifier import dispatch_notifications
 from akad.registry_client import RegistryClient
 from akad.secrets import redact_result, should_redact
+
+log = logging.getLogger(__name__)
 
 
 class DataContractValidator:
@@ -80,6 +85,7 @@ class DataContractValidator:
           couldn't be evaluated at all (unreadable dataset, erroring rule) —
           a gate that can't see the data must not let the pipeline through.
         """
+        t0 = time.perf_counter()
         if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
             result = eng.validate(self.contract, self.extra_validators)
         else:
@@ -90,6 +96,15 @@ class DataContractValidator:
                 max_keys=self.max_keys,
                 fail_on_skipped=self.fail_on_skipped,
             )
+        result.run_id = uuid.uuid4().hex
+        result.duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        log.info(
+            "Validation run_id=%s contract=%s status=%s duration_ms=%.2f",
+            result.run_id,
+            result.contract_name,
+            result.overall_status.value,
+            result.duration_ms,
+        )
 
         outbound = (
             redact_result(result)

@@ -51,3 +51,10 @@ _read_access = [Depends(require_read_access)]  # no-op unless reads require auth
 app.include_router(contracts.router, prefix="/contracts",          tags=["Contracts"],          dependencies=_read_access)
 app.include_router(results.router,   prefix="/validation-results", tags=["Validation Results"], dependencies=_read_access)
 app.include_router(health.router,    prefix="/health",             tags=["Health"])
+
+
+@app.get("/metrics", tags=["Health"], dependencies=_read_access)
+def get_metrics():
+    from akad import metrics
+
+    return {"counters": metrics.snapshot()}

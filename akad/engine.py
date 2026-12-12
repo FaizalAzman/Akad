@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
 
+from akad import metrics
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.readers.parquet_reader import ParquetReader
@@ -21,6 +23,8 @@ from akad.validators.schema_validator import SchemaValidator
 from akad.validators.temporal_validator import TemporalValidator
 from akad.validators.transition_validator import TransitionValidator
 from akad.validators.volume_validator import VolumeValidator
+
+log = logging.getLogger(__name__)
 
 _READERS = {
     "parquet": ParquetReader,
@@ -50,6 +54,13 @@ Periods = str | tuple[Any, Any] | None
 
 
 def _error_result(contract: DataContract, location: str, now: datetime, message: str) -> ValidationResult:
+    metrics.increment("validation.error")
+    log.error(
+        "Validation error contract=%s version=%s message=%s",
+        contract.metadata.name,
+        contract.metadata.version,
+        message,
+    )
     return ValidationResult(
         contract_name=contract.metadata.name,
         contract_version=contract.metadata.version,
@@ -184,6 +195,17 @@ def validate_dataframe(
         overall = OverallStatus.ERROR
     else:
         overall = OverallStatus.COMPLIANT
+
+    metrics.increment(f"validation.{overall.value.lower()}")
+    log.info(
+        "Validated contract=%s version=%s status=%s rows=%d failed=%d errored=%d",
+        contract.metadata.name,
+        contract.metadata.version,
+        overall.value,
+        len(df),
+        sum(1 for r in all_clause_results if r.status == ClauseStatus.FAIL),
+        sum(1 for r in all_clause_results if r.status == ClauseStatus.ERROR),
+    )
 
     return ValidationResult(
         contract_name=contract.metadata.name,

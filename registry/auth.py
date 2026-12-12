@@ -9,9 +9,14 @@ closed rather than accepting anonymous publishes.
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 
 from fastapi import Header, HTTPException
+
+from akad import metrics
+
+log = logging.getLogger(__name__)
 
 TOKENS_ENV = "AKAD_API_TOKENS"
 READS_REQUIRE_AUTH_ENV = "AKAD_REGISTRY_READS_REQUIRE_AUTH"
@@ -22,6 +27,8 @@ def _configured_tokens() -> list[str]:
 
 
 def _reject(detail: str) -> HTTPException:
+    metrics.increment("registry.auth_failures")
+    log.warning("Registry authentication failed: %s", detail)
     return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
 
 

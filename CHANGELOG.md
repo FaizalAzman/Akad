@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.10.0] - 2026-12-13
+
+### Added
+- **Observability (#26):**
+  - Added structured logging across `akad.engine` and `akad.sdk`, `run_id` and `duration_ms` on `ValidationResult`, and lightweight operational counters in `akad.metrics` exposed via `GET /metrics` in the Registry.
+  - Registry authentication failures are now logged at `WARNING` level and counted under `registry.auth_failures`.
+
+### Fixed
+- **SQLReader engine disposal & schema-qualified tables (#26):** `SQLReader.read()` and `get_last_modified()` now dispose SQLAlchemy engines in `finally:` blocks and properly handle schema-qualified table names (`schema.table`).
+
 ## [2.9.0] - 2026-12-13
 
 ### Added
