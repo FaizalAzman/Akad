@@ -10,8 +10,7 @@ import pyarrow as pa
 from akad import metrics
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
-from akad.readers.parquet_reader import ParquetReader
-from akad.readers.sql_reader import SQLReader
+from akad.readers.registry import get_reader
 from akad.rules.context import RuleContext, parse_periods, to_month_start
 from akad.validators.aggregate_validator import AggregateValidator
 from akad.validators.base import ContextValidator
@@ -26,11 +25,6 @@ from akad.validators.transition_validator import TransitionValidator
 from akad.validators.volume_validator import VolumeValidator
 
 log = logging.getLogger(__name__)
-
-_READERS = {
-    "parquet": ParquetReader,
-    "sql":     SQLReader,
-}
 
 _DEFAULT_VALIDATORS = [
     SchemaValidator(),
@@ -103,7 +97,7 @@ def validate(
     now = datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")
 
-    reader_cls = _READERS.get(contract.dataset.format)
+    reader_cls = get_reader(contract.dataset.format)
     if not reader_cls:
         return _error_result(contract, location, now, f"Unsupported dataset format: {contract.dataset.format}")
 
@@ -125,7 +119,7 @@ def validate(
     load_errors: dict[str, str] = {}
     if contract.context_rules:
         for alias, spec in contract.datasets.items():
-            other_cls = _READERS.get(spec.format)
+            other_cls = get_reader(spec.format)
             try:
                 if other_cls is None:
                     raise ValueError(f"Unsupported dataset format: {spec.format}")

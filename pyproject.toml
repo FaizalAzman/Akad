@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name            = "akad-framework"
-version         = "2.12.0"
+version         = "2.13.0"
 description     = "Akad — a lightweight data contract framework for automated data quality enforcement in lakehouse pipelines"
 readme          = "README.md"
 license         = "MIT"
@@ -62,6 +62,10 @@ all = [
 # transition rules (they run on an in-process DuckDB)
 rules = [
     "duckdb>=1.1",
+]
+# pip install akad-framework[iceberg]  — Apache Iceberg table reader
+iceberg = [
+    "pyiceberg>=0.7",
 ]
 
 [project.scripts]

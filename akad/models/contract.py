@@ -567,12 +567,27 @@ class MetadataSpec(_ContractModel):
     tags:        list[str] = []
 
 
-class DatasetSpec(_ContractModel):
-    format:            Literal["parquet", "sql"]
-    location:          str | None = None
-    table_name:        str | None = None
-    connection_string: str | None = None
-    partition_column:  str | None = None
+class DatasetSpec(_OmitUnsetExtras):
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("catalog_name", "catalog_properties")
+
+    format:             str
+    location:           str | None = None
+    table_name:         str | None = None
+    connection_string:  str | None = None
+    partition_column:   str | None = None
+    catalog_name:       str | None = None
+    catalog_properties: dict[str, Any] | None = None
+
+    @field_validator("format")
+    @classmethod
+    def _validate_format(cls, v: str) -> str:
+        from akad.readers.registry import registered_formats
+
+        if v not in registered_formats():
+            raise ValueError(
+                f"Unsupported dataset format {v!r}; registered formats: {', '.join(registered_formats())}"
+            )
+        return v
 
 
 class WebhookSpec(_ContractModel):

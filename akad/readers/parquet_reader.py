@@ -16,9 +16,26 @@ def _fs_from_uri(uri: str) -> tuple[pafs.FileSystem, str]:
 
 
 class ParquetReader(DataReader):
-    def read(self, spec: DatasetSpec) -> pd.DataFrame:
+    def read(
+        self,
+        spec: DatasetSpec,
+        *,
+        columns: list[str] | None = None,
+        filters: list | None = None,
+    ) -> pd.DataFrame:
+        if spec.location is None:
+            raise DataReadError("Parquet dataset spec is missing 'location'")
         try:
-            table = pq.read_table(spec.location)
+            kwargs: dict = {}
+            if columns is not None:
+                kwargs["columns"] = columns
+            if filters is not None:
+                kwargs["filters"] = filters
+            if "://" in spec.location:
+                fs, rel_path = _fs_from_uri(spec.location)
+                table = pq.read_table(rel_path, filesystem=fs, **kwargs)
+            else:
+                table = pq.read_table(spec.location, **kwargs)
             return table.to_pandas()
         except Exception as exc:
             raise DataReadError(f"Cannot read Parquet at '{spec.location}': {exc}") from exc

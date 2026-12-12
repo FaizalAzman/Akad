@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.13.0] - 2026-12-13
+
+### Added
+- **Pluggable reader registry, S3-native Parquet, and Apache Iceberg reader (#14):**
+  - Added `akad.readers.registry` (`register_reader`, `unregister_reader`, `get_reader`, `registered_formats`) so custom dataset formats plug into `DatasetSpec` and `engine.validate()` without core edits.
+  - Updated `ParquetReader.read()` to resolve remote URIs (`s3://`, `gs://`, `abfs://`) via `pyarrow.fs.FileSystem.from_uri()` with optional `columns` and `filters` pushdown.
+  - Added `IcebergReader` (`format: iceberg`, optional `pip install akad-framework[iceberg]`) with `catalog_name`/`catalog_properties` on `DatasetSpec` and snapshot-timestamp freshness.
+
 ## [2.12.0] - 2026-12-13
 
 ### Added
