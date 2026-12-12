@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.12.0] - 2026-12-13
+
+### Added
+- **Gated in-memory validation & PyArrow support (#15):**
+  - `DataContractValidator.validate_dataframe()` runs the full production gate lifecycle (notifications, registry posting, redaction, `run_id`, and `on_breach`/`on_error` exceptions) on in-memory tables.
+  - Both `engine.validate_dataframe()` and `DataContractValidator.validate_dataframe()` now accept `pyarrow.Table` and `pyarrow.RecordBatch` in addition to pandas DataFrames.
+
 ## [2.11.0] - 2026-12-13
 
 ### Added

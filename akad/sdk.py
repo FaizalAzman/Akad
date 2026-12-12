@@ -77,14 +77,7 @@ class DataContractValidator:
         self._redact_values   = redact_values
 
     def validate(self) -> ValidationResult:
-        """Run validation.
-
-        - ``on_breach='warn'``: logs, notifies, returns result.
-        - ``on_breach='fail'``: logs, notifies, raises :exc:`DataContractBreachError`
-          on a breach, or :exc:`DataContractEvaluationError` if the contract
-          couldn't be evaluated at all (unreadable dataset, erroring rule) —
-          a gate that can't see the data must not let the pipeline through.
-        """
+        """Run validation against storage with full notifications, registry posting, and breach gating."""
         t0 = time.perf_counter()
         if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
             result = eng.validate(self.contract, self.extra_validators)
@@ -96,6 +89,34 @@ class DataContractValidator:
                 max_keys=self.max_keys,
                 fail_on_skipped=self.fail_on_skipped,
             )
+        return self._finalize(result, t0)
+
+    def validate_dataframe(
+        self,
+        df: eng.TabularInput,
+        *,
+        datasets: dict[str, eng.TabularInput] | None = None,
+        reader_last_modified: float | None = None,
+    ) -> ValidationResult:
+        """Run the full gated validation lifecycle on an in-memory DataFrame or PyArrow Table/RecordBatch.
+
+        Unlike ``akad.engine.validate_dataframe()``, this dispatches notifications,
+        posts results to the registry (if configured), and enforces ``on_breach`` / ``on_error``.
+        """
+        t0 = time.perf_counter()
+        result = eng.validate_dataframe(
+            df,
+            self.contract,
+            self.extra_validators,
+            reader_last_modified=reader_last_modified,
+            datasets=datasets,
+            periods=self.periods,
+            max_keys=self.max_keys,
+            fail_on_skipped=self.fail_on_skipped,
+        )
+        return self._finalize(result, t0)
+
+    def _finalize(self, result: ValidationResult, t0: float) -> ValidationResult:
         result.run_id = uuid.uuid4().hex
         result.duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         log.info(

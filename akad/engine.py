@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import pandas as pd
+import pyarrow as pa
 
 from akad import metrics
 from akad.models.contract import PRIMARY_ALIAS, DataContract
@@ -51,6 +52,17 @@ _CONTEXT_VALIDATORS: list[ContextValidator] = [
 ]
 
 Periods = str | tuple[Any, Any] | None
+type TabularInput = pd.DataFrame | pa.Table | pa.RecordBatch
+
+
+def _to_dataframe(data: TabularInput) -> pd.DataFrame:
+    if isinstance(data, pd.DataFrame):
+        return data
+    if isinstance(data, pa.Table):
+        return data.to_pandas()
+    if isinstance(data, pa.RecordBatch):
+        return pa.Table.from_batches([data]).to_pandas()
+    raise TypeError(f"Expected pandas DataFrame, pyarrow Table, or RecordBatch, got {type(data).__name__}")
 
 
 def _error_result(contract: DataContract, location: str, now: datetime, message: str) -> ValidationResult:
@@ -129,26 +141,28 @@ def validate(
 
 
 def validate_dataframe(
-    df: pd.DataFrame,
+    df: TabularInput,
     contract: DataContract,
     extra_validators: list | None = None,
     reader_last_modified: float | None = None,
     _now: datetime | None = None,
     *,
-    datasets: dict[str, pd.DataFrame] | None = None,
+    datasets: dict[str, TabularInput] | None = None,
     periods: Periods = None,
     max_keys: int = 20,
     _load_errors: dict[str, str] | None = None,
     fail_on_skipped: bool = False,
 ) -> ValidationResult:
-    """Run all validators against a pre-loaded DataFrame.
+    """Run all validators against a pre-loaded DataFrame or PyArrow Table/RecordBatch.
 
-    Designed for unit and integration tests — callers supply the DataFrame directly,
-    no storage access needed. *datasets* supplies the frames of the contract's
-    further ``datasets`` by alias; *df* is the primary one ("snapshot").
+    Designed for unit and integration tests and in-memory pipelines — callers supply
+    the table directly, no storage access needed. *datasets* supplies the frames of
+    the contract's further ``datasets`` by alias; *df* is the primary one ("snapshot").
     """
     now = _now or datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")
+    df = _to_dataframe(df)
+    normalized_datasets = {k: _to_dataframe(v) for k, v in (datasets or {}).items()}
 
     full_df = df
     try:
@@ -182,7 +196,7 @@ def validate_dataframe(
 
     if contract.context_rules:
         all_clause_results.extend(
-            _run_context_validators(df, contract, datasets or {}, periods, max_keys, _load_errors or {})
+            _run_context_validators(df, contract, normalized_datasets, periods, max_keys, _load_errors or {})
         )
 
     has_fail    = any(r.status == ClauseStatus.FAIL    for r in all_clause_results)
