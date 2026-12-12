@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 import httpx
 
@@ -31,6 +32,11 @@ def _build_payload(contract: DataContract, result: ValidationResult) -> dict:
 
 
 class WebhookNotifier(Notifier):
+    def __init__(self, *, timeout: float = 10.0, max_retries: int = 2, backoff_base: float = 0.05):
+        self._timeout = timeout
+        self._max_retries = max(0, max_retries)
+        self._backoff_base = max(0.0, backoff_base)
+
     def notify(self, contract: DataContract, result: ValidationResult) -> None:
         if not (contract.notifications and contract.notifications.webhook):
             return
@@ -41,12 +47,18 @@ class WebhookNotifier(Notifier):
             url = resolve_env_vars(cfg.url)
             validate_webhook_url(url)
             headers = {k: resolve_env_vars(v) for k, v in cfg.headers.items()}
-            resp = httpx.post(
-                url,
-                json=payload,
-                headers=headers,
-                timeout=10,
-            )
-            resp.raise_for_status()
         except Exception as exc:
             log.warning("Webhook notification failed: %s", exc)
+            return
+
+        for attempt in range(self._max_retries + 1):
+            try:
+                resp = httpx.post(url, json=payload, headers=headers, timeout=self._timeout)
+                resp.raise_for_status()
+                return
+            except Exception as exc:
+                if attempt < self._max_retries:
+                    if self._backoff_base > 0:
+                        time.sleep(self._backoff_base * (2 ** attempt))
+                    continue
+                log.warning("Webhook notification failed: %s", exc)

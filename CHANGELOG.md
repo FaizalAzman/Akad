@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.8.0] - 2026-12-13
+
+### Added
+- **Registry client resilience & non-silent result posting (#24):** `RegistryClient` now retries transient transport/429/5xx errors with exponential backoff (`max_retries`, `backoff_base`), supports an optional in-memory TTL contract cache (`cache_ttl_seconds`), and returns `bool` from `post_validation_result()` with opt-in `strict_results` / `raise_on_error=True`.
+- **Alert retry & deduplication (#24):** `WebhookNotifier` retries transient delivery failures with backoff, and `dispatch_notifications()` supports cooldown-based alert deduplication (`dedup_window_seconds` / `AKAD_ALERT_DEDUP_SECONDS`).
+
 ## [2.7.0] - 2026-12-13
 
 ### Security
