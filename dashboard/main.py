@@ -7,6 +7,8 @@ contract discovery/search. Server-rendered HTML styled with Tailwind
 """
 from __future__ import annotations
 
+import base64
+import hmac
 import json
 import logging
 import os
@@ -15,7 +17,7 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from akad.registry_client import auth_headers
@@ -25,6 +27,31 @@ REGISTRY_URL = os.environ.get("REGISTRY_URL", "http://localhost:8000")
 
 app = FastAPI(title="Akad Dashboard")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+
+@app.middleware("http")
+async def _dashboard_auth(request: Request, call_next):
+    expected_basic = os.environ.get("AKAD_DASHBOARD_AUTH", "").strip()
+    expected_bearer = os.environ.get("AKAD_DASHBOARD_TOKEN", "").strip()
+    if expected_basic or expected_bearer:
+        auth = request.headers.get("authorization", "")
+        authorized = False
+        if expected_bearer and auth.lower().startswith("bearer "):
+            presented = auth.split(" ", 1)[1].strip()
+            authorized = hmac.compare_digest(presented.encode(), expected_bearer.encode())
+        elif expected_basic and auth.lower().startswith("basic "):
+            try:
+                decoded = base64.b64decode(auth.split(" ", 1)[1].strip()).decode("utf-8")
+                authorized = hmac.compare_digest(decoded.encode(), expected_basic.encode())
+            except Exception:
+                authorized = False
+        if not authorized:
+            return Response(
+                status_code=401,
+                content="Authentication required",
+                headers={"WWW-Authenticate": 'Basic realm="Akad Dashboard"'},
+            )
+    return await call_next(request)
 
 
 @app.middleware("http")

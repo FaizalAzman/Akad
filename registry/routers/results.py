@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
-from registry.auth import require_write_token
+from registry.auth import AuthIdentity, require_admin_token, require_report_token
 from registry.database import get_db
 from registry.models import ValidationResultRecord
 from registry.schemas import ValidationResultDetail, ValidationResultRequest, ValidationResultSummary
@@ -27,7 +27,7 @@ def _clause_dict(clause) -> dict:
 
 
 @router.post("/", status_code=201, response_model=ValidationResultSummary,
-             dependencies=[Depends(require_write_token)])
+             dependencies=[Depends(require_report_token)])
 def store_result(req: ValidationResultRequest, response: Response, db: Session = Depends(get_db)):
     # Idempotency on retries: if an identical run was already persisted, return it (200).
     existing = (
@@ -74,9 +74,10 @@ def list_results(
     return q.order_by(ValidationResultRecord.validated_at.desc()).offset(offset).limit(limit).all()
 
 
-@router.delete("/purge", dependencies=[Depends(require_write_token)])
+@router.delete("/purge")
 def purge_results(
     older_than_days: int = Query(90, ge=1),
+    actor: AuthIdentity = Depends(require_admin_token),
     db: Session = Depends(get_db),
 ):
     cutoff = datetime.now(UTC) - timedelta(days=older_than_days)
@@ -86,7 +87,7 @@ def purge_results(
         .delete(synchronize_session=False)
     )
     db.commit()
-    return {"deleted": deleted, "older_than_days": older_than_days}
+    return {"deleted": deleted, "older_than_days": older_than_days, "actor": actor.token_id}
 
 
 @router.get("/{result_id}", response_model=ValidationResultDetail)

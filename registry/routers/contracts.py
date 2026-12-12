@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any
 
@@ -8,11 +9,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from registry.auth import require_write_token
+from registry.auth import AuthIdentity, require_publish_token
 from registry.database import get_db
 from registry.models import ContractRecord
-from registry.schemas import ContractDetail, ContractPublishRequest, ContractSummary
+from registry.schemas import (
+    ContractDetail,
+    ContractPublishRequest,
+    ContractSummary,
+    canonical_content_hash,
+)
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 
 _SEMVER_CORE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(.*)$")
@@ -36,13 +43,13 @@ def _get_or_404(db: Session, *filters: Any, detail: str) -> ContractRecord:
 
 
 @router.post("/", status_code=201, response_model=ContractSummary,
-             dependencies=[Depends(require_write_token)],
              responses={200: {"description": "Identical version already published (no-op)"},
                         409: {"description": "Version already published with different content"}})
 def publish_contract(
     req: ContractPublishRequest,
     response: Response,
     promote: bool = Query(False, description="Force this version to become current even if older"),
+    actor: AuthIdentity = Depends(require_publish_token),
     db: Session = Depends(get_db),
 ):
     """Publish a new contract version and update ``current`` when it is >= the
@@ -107,6 +114,16 @@ def publish_contract(
             detail=f'Contract "{req.name}" was published concurrently by another request; retry.',
         ) from exc
     db.refresh(record)
+    digest = canonical_content_hash(req.content)
+    response.headers["X-Contract-SHA256"] = digest
+    log.info(
+        "AUDIT actor=%s role=%s action=publish_contract contract=%s version=%s sha256=%s",
+        actor.token_id,
+        actor.role,
+        req.name,
+        req.version,
+        digest,
+    )
     return record
 
 
@@ -127,11 +144,13 @@ def list_contracts(
 
 
 @router.get("/{name}", response_model=ContractDetail)
-def get_contract(name: str, db: Session = Depends(get_db)):
-    return _get_or_404(
+def get_contract(name: str, response: Response, db: Session = Depends(get_db)):
+    record = _get_or_404(
         db, ContractRecord.name == name, ContractRecord.is_current.is_(True),
         detail=f'Contract "{name}" not found',
     )
+    response.headers["X-Contract-SHA256"] = canonical_content_hash(json.loads(record.content))
+    return record
 
 
 @router.get("/{name}/versions", response_model=list[ContractSummary])

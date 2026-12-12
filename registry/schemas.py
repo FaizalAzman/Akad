@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, computed_field, field_validator
 
 # MAJOR.MINOR.PATCH with optional pre-release and build metadata (semver.org).
 SEMVER_PATTERN = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$"
@@ -31,12 +32,23 @@ def _parse_json_column(value: Any) -> Any:
     return json.loads(value) if isinstance(value, str) else value
 
 
+def canonical_content_hash(content: dict[str, Any]) -> str:
+    """Deterministic SHA-256 hex digest of a contract JSON document."""
+    canonical = json.dumps(content, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 class ContractDetail(ContractSummary):
     content: dict[str, Any]
 
     model_config = {"from_attributes": True}
 
     _parse_content = field_validator("content", mode="before")(_parse_json_column)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def content_sha256(self) -> str:
+        return canonical_content_hash(self.content)
 
 
 class ClauseResultSchema(BaseModel):

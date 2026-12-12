@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.11.0] - 2026-12-13
+
+### Added
+- **RBAC, scoped tokens, Dashboard auth, and contract SHA-256 hashes (#22):**
+  - `AKAD_API_TOKENS_JSON` supports named identities with cumulative roles (`reader` < `reporter` < `publisher` < `admin`), per-token revocation (`revoked: true`), and structured `AUDIT` logs on publish/purge.
+  - Added Bearer (`AKAD_DASHBOARD_TOKEN`) and Basic (`AKAD_DASHBOARD_AUTH`) authentication middleware to the Dashboard.
+  - Exposed canonical `content_sha256` on `ContractDetail` and `X-Contract-SHA256` response headers on publish/get for tamper detection.
+
 ## [2.10.0] - 2026-12-13
 
 ### Added
