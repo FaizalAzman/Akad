@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name            = "akad-framework"
-version         = "2.16.0"
+version         = "3.0.0"
 description     = "Akad — a lightweight data contract framework for automated data quality enforcement in lakehouse pipelines"
 readme          = "README.md"
 license         = "MIT"
@@ -24,7 +24,6 @@ classifiers     = [
 
 # Core: what Airflow workers (and any pipeline) need to run validation
 dependencies = [
-    "httpx>=0.28,<1",
     "pandas>=2.0,<4",
     "pyarrow>=14.0,<25",
     "pydantic>=2.0,<3",
@@ -39,26 +38,6 @@ dependencies = [
 "Documentation" = "https://faizalazman.github.io/Akad/"
 
 [project.optional-dependencies]
-# pip install akad-framework[registry]  — run the registry server
-registry = [
-    "alembic>=1.18",
-    "fastapi>=0.136",
-    "psycopg2-binary>=2.9",
-    "uvicorn[standard]>=0.29",
-]
-# pip install akad-framework[dashboard]  — run the observability dashboard
-dashboard = [
-    "fastapi>=0.136",
-    "jinja2>=3.1",
-    "uvicorn[standard]>=0.29",
-    "httpx>=0.28",
-]
-# pip install akad-framework[all]  — everything
-all = [
-    "akad-framework[registry]",
-    "akad-framework[dashboard]",
-    "akad-framework[rules]",
-]
 # pip install akad-framework[rules]  — aggregate, reconciliation, temporal and
 # transition rules (they run on an in-process DuckDB)
 rules = [
@@ -68,6 +47,11 @@ rules = [
 iceberg = [
     "pyiceberg>=0.7",
 ]
+# pip install akad-framework[all]  — everything
+all = [
+    "akad-framework[rules]",
+    "akad-framework[iceberg]",
+]
 
 [project.scripts]
 akad = "akad.cli:app"
@@ -75,17 +59,9 @@ akad = "akad.cli:app"
 [dependency-groups]
 dev = [
     "faker>=37.0",
-    "httpx>=0.28",
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "pytest-cov>=5.0",
-    # registry extras needed to run integration tests
-    "alembic>=1.18",
-    "fastapi>=0.136",
-    "psycopg2-binary>=2.9",
-    "uvicorn[standard]>=0.29",
-    # dashboard extras
-    "jinja2>=3.1",
     # rules extra
     "duckdb>=1.1",
 ]
@@ -110,12 +86,10 @@ omit     = ["akad/cli.py", "tests/*"]
 
 [tool.setuptools.packages.find]
 where   = ["."]
-include = ["akad*", "registry*", "dashboard*"]
+include = ["akad*"]
 
 [tool.setuptools.package-data]
-akad      = ["py.typed"]
-dashboard = ["templates/*.html"]
-registry  = ["migrations/script.py.mako"]
+akad = ["py.typed"]
 
 [tool.ruff]
 target-version = "py311"

@@ -6,13 +6,11 @@ import warnings
 from collections.abc import Iterable
 from pathlib import Path
 
-import httpx
 import typer
 
 from akad.contract_loader import load_contract
 from akad.models.contract import DataContract, UnknownContractKeyWarning
 from akad.models.result import OverallStatus, ValidationResult
-from akad.registry_client import TOKEN_ENV, RegistryClient
 
 # Force UTF-8 output so the ✓/✗ icons below don't crash on a non-UTF-8
 # console (e.g. the cp1252 default on many Windows setups) — without this,
@@ -40,12 +38,10 @@ def _echo_unknown_key_warnings(messages: Iterable[str]) -> None:
 
 @app.command()
 def validate(
-    contract:     Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
-    registry_url: str | None = typer.Option(None, "--registry-url", "-r", help="Registry URL"),
-    output:       str  = typer.Option("text", "--output", "-o", help="Output format: text|json"),
-    token:        str | None = typer.Option(None, "--token", envvar=TOKEN_ENV, help=f"Registry API token (default: ${TOKEN_ENV})"),
-    periods:      str | None = typer.Option(None, "--periods", help="Months to check, e.g. 2023-12..2024-12 (contracts with a `periods` section)"),
-    max_keys:     int  = typer.Option(20, "--max-keys", help="Violating keys reported per rule (0 = all)"),
+    contract: Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
+    output:   str  = typer.Option("text", "--output", "-o", help="Output format: text|json"),
+    periods:  str | None = typer.Option(None, "--periods", help="Months to check, e.g. 2023-12..2024-12 (contracts with a `periods` section)"),
+    max_keys: int  = typer.Option(20, "--max-keys", help="Violating keys reported per rule (0 = all)"),
 ) -> None:
     """Validate a dataset against its contract.
 
@@ -58,9 +54,6 @@ def validate(
             warnings.simplefilter("always", UnknownContractKeyWarning)
             validator = DataContractValidator(
                 contract_path=contract,
-                registry_url=registry_url,
-                registry_token=token,
-                notifiers=[],  # CLI never sends notifications
                 periods=periods,
                 max_keys=max_keys,
             )
@@ -77,30 +70,6 @@ def validate(
         raise typer.Exit(code=1)
     if result.overall_status == OverallStatus.ERROR:
         raise typer.Exit(code=2)
-
-
-@app.command()
-def publish(
-    contract:     Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
-    registry_url: str  = typer.Option(..., "--registry-url", "-r", help="Registry URL"),
-    token:        str | None = typer.Option(None, "--token", envvar=TOKEN_ENV, help=f"Registry API token (default: ${TOKEN_ENV})"),
-) -> None:
-    """Publish a contract to the registry. Exits 1 if the registry can't be
-    reached or rejects the contract."""
-    c, unknown_keys = _load_contract_with_warnings(contract)
-    _echo_unknown_key_warnings(unknown_keys)
-    try:
-        created = RegistryClient(registry_url, api_token=token).publish_contract(c)
-    except Exception as exc:
-        detail = str(exc)
-        if isinstance(exc, httpx.HTTPStatusError):
-            detail = f"registry returned {exc.response.status_code}: {exc.response.text}"
-        typer.echo(f"Error: could not publish {c.metadata.name} v{c.metadata.version} — {detail}", err=True)
-        raise typer.Exit(code=1) from exc
-    if created:
-        typer.echo(f"Published {c.metadata.name} v{c.metadata.version}")
-    else:
-        typer.echo(f"Already published {c.metadata.name} v{c.metadata.version} (identical content, nothing changed)")
 
 
 @app.command()
@@ -122,21 +91,6 @@ def check(
     typer.echo(f"OK  {c.metadata.name} v{c.metadata.version} — contract is valid")
 
 
-@app.command(name="list")
-def list_contracts(
-    registry_url: str = typer.Option(..., "--registry-url", "-r", help="Registry URL"),
-    token:        str | None = typer.Option(None, "--token", envvar=TOKEN_ENV, help=f"Registry API token (default: ${TOKEN_ENV})"),
-) -> None:
-    """List all contracts in the registry."""
-    try:
-        contracts = RegistryClient(registry_url, api_token=token).list_contracts()
-    except Exception as exc:
-        typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(code=1) from exc
-    for c in contracts:
-        typer.echo(f"  {c['name']:40s}  v{c['version']}")
-
-
 @app.command()
 def infer(
     name:              str = typer.Option(..., "--name", "-n", help="Contract name"),
@@ -148,12 +102,7 @@ def infer(
     owner_email:       str = typer.Option("TODO@example.com", "--owner-email", help="Owner email — fill in before publishing"),
     output:            Path | None = typer.Option(None, "--output", "-o", help="Write YAML to this path instead of stdout"),
 ) -> None:
-    """Profile a dataset and scaffold a starter contract YAML.
-
-    This is a STARTING POINT, not a finished contract — every inferred rule
-    reflects only what today's data looks like. Review and tighten it
-    (especially allowed_values and volume bounds) before relying on it.
-    """
+    """Profile a dataset and scaffold a starter contract YAML."""
     import yaml
 
     from akad.models.contract import DatasetSpec
@@ -203,58 +152,21 @@ def infer(
         typer.echo(text)
 
 
-def _load_diff_contracts(
-    old_contract: Path | None,
-    new_contract: Path | None,
-    name: str | None,
-    old_version: str | None,
-    new_version: str | None,
-    registry_url: str | None,
-    token: str | None = None,
-) -> tuple[DataContract, DataContract]:
-    """Resolve `akad diff`'s two loading modes into a pair of contracts."""
+@app.command()
+def diff(
+    old_contract: Path = typer.Option(..., "--old", help="Old contract YAML path"),
+    new_contract: Path = typer.Option(..., "--new", help="New contract YAML path"),
+    output:       str  = typer.Option("text", "--output", "-o", help="Output format: text|json"),
+) -> None:
+    """Compare two contract YAML files and flag breaking vs non-breaking changes."""
+    from akad.differ import DiffSeverity, diff_contracts
+
     try:
-        if name:
-            if not (old_version and new_version and registry_url):
-                typer.echo("Error: --name requires --old-version, --new-version, and --registry-url", err=True)
-                raise typer.Exit(code=2)
-            client = RegistryClient(registry_url, api_token=token)
-            return client.get_contract_version(name, old_version), client.get_contract_version(name, new_version)
-        if not (old_contract and new_contract):
-            typer.echo(
-                "Error: provide --old/--new file paths, or --name with "
-                "--old-version/--new-version/--registry-url",
-                err=True,
-            )
-            raise typer.Exit(code=2)
-        return load_contract(old_contract), load_contract(new_contract)
-    except typer.Exit:
-        raise
+        old, new = load_contract(old_contract), load_contract(new_contract)
     except Exception as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=2) from exc
 
-
-@app.command()
-def diff(
-    old_contract: Path | None = typer.Option(None, "--old", help="Old contract YAML path"),
-    new_contract: Path | None = typer.Option(None, "--new", help="New contract YAML path"),
-    name:         str | None = typer.Option(None, "--name", "-n", help="Contract name (compare two registry versions instead of files)"),
-    old_version:  str | None = typer.Option(None, "--old-version", help="Old version (with --name)"),
-    new_version:  str | None = typer.Option(None, "--new-version", help="New version (with --name)"),
-    registry_url: str | None = typer.Option(None, "--registry-url", "-r", help="Registry URL (with --name)"),
-    output:       str = typer.Option("text", "--output", "-o", help="Output format: text|json"),
-    token:        str | None = typer.Option(None, "--token", envvar=TOKEN_ENV, help=f"Registry API token (default: ${TOKEN_ENV})"),
-) -> None:
-    """Compare two contract versions and flag breaking vs non-breaking changes.
-
-    Either pass two local files (--old/--new), or compare two versions
-    already published to the registry (--name with --old-version,
-    --new-version, and --registry-url).
-    """
-    from akad.differ import DiffSeverity, diff_contracts
-
-    old, new = _load_diff_contracts(old_contract, new_contract, name, old_version, new_version, registry_url, token)
     entries = diff_contracts(old, new)
     breaking = [e for e in entries if e.severity == DiffSeverity.BREAKING]
 
@@ -282,10 +194,7 @@ def trace(
     fmt:      str  = typer.Option("csv", "--format", "-f", help="Output format: csv|md"),
     output:   Path | None = typer.Option(None, "--output", "-o", help="Write to this path instead of stdout"),
 ) -> None:
-    """Write the trace matrix of a contract: source clause -> rule -> status.
-
-    Rules without a source are listed with status NO-SOURCE.
-    """
+    """Write the trace matrix of a contract: source clause -> rule -> status."""
     from akad.trace import to_csv, to_markdown, trace_rows
 
     if fmt not in ("csv", "md"):
@@ -305,24 +214,6 @@ def trace(
         typer.echo(f"Wrote {len(rows)} trace line(s) to {output}")
     else:
         typer.echo(text, nl=False)
-
-
-@app.command()
-def history(
-    name:         str = typer.Option(..., "--name", "-n", help="Contract name"),
-    registry_url: str = typer.Option(..., "--registry-url", "-r", help="Registry URL"),
-    limit:        int = typer.Option(20, "--limit", "-l", help="Number of results"),
-    token:        str | None = typer.Option(None, "--token", envvar=TOKEN_ENV, help=f"Registry API token (default: ${TOKEN_ENV})"),
-) -> None:
-    """Show breach history for a contract."""
-    try:
-        runs = RegistryClient(registry_url, api_token=token).list_validation_results(name, limit=limit)
-    except Exception as exc:
-        typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(code=1) from exc
-    for r in runs:
-        icon = "✓" if r["overall_status"] == "COMPLIANT" else "✗"
-        typer.echo(f"  {icon} {r['validated_at']}  {r['overall_status']}")
 
 
 def _print_result(result: ValidationResult, output: str) -> None:

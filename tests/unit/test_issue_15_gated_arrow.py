@@ -8,19 +8,7 @@ import pytest
 from akad import DataContractBreachError, DataContractValidator
 from akad.engine import validate_dataframe
 from akad.models.result import OverallStatus
-from tests.conftest import RecordingNotifier, make_contract
-
-
-class FakeRegistry:
-    def __init__(self, contract):
-        self.contract = contract
-        self.posted = []
-
-    def get_contract(self, _name):
-        return self.contract
-
-    def post_validation_result(self, result):
-        self.posted.append(result)
+from tests.conftest import make_contract
 
 
 class TestArrowInMemorySupport:
@@ -37,12 +25,12 @@ class TestArrowInMemorySupport:
 
 
 class TestGatedValidateDataFrame:
-    def test_sdk_validate_dataframe_notifies_posts_and_raises_on_breach(self):
+    def test_sdk_validate_dataframe_invokes_callback_and_raises_on_breach(self):
         c = make_contract(on_breach="fail", volume={"min_rows": 10})
-        reg = FakeRegistry(c)
-        notifier = RecordingNotifier()
+        seen = []
         validator = DataContractValidator(
-            contract_name="t", _registry_client=reg, notifiers=[notifier],
+            contract=c,
+            on_breach_callback=lambda contract, res: seen.append((contract, res)),
         )
 
         tbl = pa.table({"id": [1, 2]})
@@ -50,20 +38,18 @@ class TestGatedValidateDataFrame:
             validator.validate_dataframe(tbl)
 
         assert exc_info.value.result.run_id is not None
-        assert len(notifier.calls) == 1
-        assert len(reg.posted) == 1
-        assert reg.posted[0].overall_status == OverallStatus.BREACH
+        assert len(seen) == 1
+        assert seen[0][1].overall_status == OverallStatus.BREACH
 
-    def test_sdk_validate_dataframe_compliant_posts_and_returns(self):
+    def test_sdk_validate_dataframe_compliant_returns_without_callback(self):
         c = make_contract(on_breach="fail", volume={"min_rows": 2})
-        reg = FakeRegistry(c)
-        notifier = RecordingNotifier()
+        seen = []
         validator = DataContractValidator(
-            contract_name="t", _registry_client=reg, notifiers=[notifier],
+            contract=c,
+            on_breach_callback=lambda contract, res: seen.append((contract, res)),
         )
 
         res = validator.validate_dataframe(pd.DataFrame({"id": [1, 2, 3]}))
         assert res.overall_status == OverallStatus.COMPLIANT
         assert res.run_id is not None
-        assert notifier.calls == []
-        assert len(reg.posted) == 1
+        assert seen == []

@@ -31,7 +31,6 @@ NEW_RULE_KEYS = ("source", "severity", "override_column", "effective_from", "eff
 CONTRACT_GOLDEN = [
     ("tests/fixtures/contracts/valid_transactions.yaml", "valid_transactions.contract.json"),
     ("contracts/example_transactions.yaml", "example_transactions.contract.json"),
-    ("lab/contracts/daily_sales.yaml", "daily_sales.contract.json"),
 ]
 
 

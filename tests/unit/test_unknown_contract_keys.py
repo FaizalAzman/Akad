@@ -48,7 +48,6 @@ class TestModelWarnings:
                 freshness={"max_age_hours": 1}, volume={"min_rows": 1},
                 quality=[{"column": "a", "max_null_percentage": 0.0}],
                 business_rules=[{"name": "r", "expression": "a == a"}],
-                notifications={"webhook": {"url": "https://example.com"}},
                 consumers=[{"team": "c", "email": "c@example.com"}],
             )
 

@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [3.0.0] - 2026-12-13
+
+### Removed (Breaking)
+- **Removed Registry, Observability Dashboard, and Built-in Notifications:**
+  - Removed the FastAPI Registry server (`registry/`), Alembic migrations (`alembic.ini`), `RegistryClient` (`akad/registry_client.py`), and CLI commands `publish`, `list`, `history` (plus `--registry-url`/`--token` flags). Manage contracts in Git or S3 with `akad check --strict` and `akad diff`.
+  - Removed the FastAPI + Jinja2 Observability Dashboard (`dashboard/`) and Docker lab/compose files (`lab/`, `Dockerfile.*`, `docker-compose.yml`).
+  - Removed built-in Webhook and SMTP Email notifiers (`akad/notifier.py`, `akad/notifiers/`, `DataContract.notifications`). Use your orchestrator's alerting or pass `on_breach_callback` to `DataContractValidator`.
+  - Dropped `httpx` from core dependencies and removed `registry`/`dashboard` top-level packages from the wheel (`include = ["akad*"]` only).
+
 ## [2.16.0] - 2026-12-13
 
 ### Changed

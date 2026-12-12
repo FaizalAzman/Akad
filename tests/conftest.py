@@ -33,7 +33,6 @@ def make_contract(
     volume: dict | None = None,
     quality: list[dict] | None = None,
     business_rules: list[dict] | None = None,
-    notifications: dict | None = None,
     consumers: list[dict] | None = None,
 ) -> DataContract:
     """Build a minimal valid DataContract for testing."""
@@ -58,8 +57,6 @@ def make_contract(
         raw["quality"] = quality
     if business_rules is not None:
         raw["business_rules"] = business_rules
-    if notifications is not None:
-        raw["notifications"] = notifications
     if consumers is not None:
         raw["consumers"] = consumers
     return DataContract.model_validate(raw)
@@ -152,79 +149,3 @@ def make_validation_result(
         clause_results=clauses or [],
         row_count=10,
     )
-
-
-# ─── Mock notifier ────────────────────────────────────────────────────────────
-
-class RecordingNotifier:
-    """Notifier that records calls instead of sending anything. Use in tests."""
-
-    def __init__(self):
-        self.calls: list[tuple] = []
-
-    def notify(self, contract: DataContract, result: ValidationResult) -> None:
-        self.calls.append((contract, result))
-
-
-@pytest.fixture()
-def recording_notifier() -> RecordingNotifier:
-    return RecordingNotifier()
-
-
-# ─── Registry client (per-test file-based SQLite) ────────────────────────────
-
-REGISTRY_TEST_TOKEN = "test-token"
-
-
-@pytest.fixture()
-def registry_client(tmp_path, monkeypatch):
-    """FastAPI TestClient backed by a fresh SQLite database per test.
-
-    Uses dependency_overrides so the API's get_db dependency uses the same
-    test engine — no module reload tricks needed. The app's startup migrations
-    run against that engine too, so every API test exercises the real schema
-    migrations and never touches the default ./akad_registry.db. The registry
-    accepts REGISTRY_TEST_TOKEN, and the client sends it on every request.
-    """
-    monkeypatch.setenv("AKAD_API_TOKENS", REGISTRY_TEST_TOKEN)
-    monkeypatch.delenv("AKAD_API_TOKEN", raising=False)
-    monkeypatch.delenv("AKAD_REGISTRY_READS_REQUIRE_AUTH", raising=False)
-    from fastapi.testclient import TestClient
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import sessionmaker
-
-    from registry.database import get_db, run_migrations
-    from registry.main import app
-
-    db_file   = tmp_path / "test_registry.db"
-    test_engine  = create_engine(
-        f"sqlite:///{db_file}",
-        connect_args={"check_same_thread": False},
-    )
-    TestSession = sessionmaker(bind=test_engine, autocommit=False, autoflush=False)  # noqa: N806 — SQLAlchemy's own convention for a session factory
-    monkeypatch.setattr("registry.main.run_migrations", lambda: run_migrations(test_engine))
-
-    def override_get_db():
-        db = TestSession()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = override_get_db
-    try:
-        with TestClient(app, headers={"Authorization": f"Bearer {REGISTRY_TEST_TOKEN}"}) as client:
-            yield client
-    finally:
-        app.dependency_overrides.clear()
-
-
-@pytest.fixture()
-def akad_registry_client(registry_client):
-    """A RegistryClient wired to the test FastAPI app.
-
-    TestClient IS an httpx.Client subclass — injecting it directly lets
-    RegistryClient make real SDK calls without a running server.
-    """
-    from akad.registry_client import RegistryClient
-    return RegistryClient("http://testserver", _http_client=registry_client)

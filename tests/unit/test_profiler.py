@@ -230,7 +230,6 @@ class TestContractToYamlDict:
 
         contract = make_contract(
             freshness={"max_age_hours": 24, "check_column": "ts"},
-            notifications={"webhook": {"url": "https://example.com/hook"}},
             consumers=[{"team": "Risk", "email": "risk@example.com"}],
             business_rules=[{"name": "r", "expression": "a >= 0", "description": "non-negative"}],
             schema_columns=[{"name": "a", "type": "decimal", "description": "amount"}],

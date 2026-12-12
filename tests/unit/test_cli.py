@@ -1,14 +1,8 @@
-"""Tests for the akad CLI — check, validate, publish, list, history.
-
-Uses Typer's CliRunner. Registry-backed commands patch httpx / RegistryClient
-so no server is needed.
-"""
+"""Tests for the akad CLI — check, validate, infer, diff, trace."""
 from __future__ import annotations
 
 import json
-from unittest.mock import MagicMock, patch
 
-import httpx
 import yaml
 from typer.testing import CliRunner
 
@@ -124,85 +118,6 @@ class TestValidate:
         assert result.exit_code == 2
 
 
-class TestPublish:
-    def test_publishes_and_echoes_name_version(self, tmp_path):
-        path = _write_contract_yaml(tmp_path, "/tmp/x.parquet")
-        with patch("akad.cli.RegistryClient") as client_cls:
-            result = runner.invoke(app, [
-                "publish", "--contract", str(path),
-                "--registry-url", "http://localhost:8000",
-            ])
-
-        assert result.exit_code == 0
-        assert "Published cli_sales v1.0.0" in result.output
-        client_cls.assert_called_once_with("http://localhost:8000", api_token=None)
-        client_cls.return_value.publish_contract.assert_called_once()
-
-    def test_identical_republish_says_nothing_changed(self, tmp_path):
-        path = _write_contract_yaml(tmp_path, "/tmp/x.parquet")
-        with patch("akad.cli.RegistryClient") as client_cls:
-            client_cls.return_value.publish_contract.return_value = False
-            result = runner.invoke(app, [
-                "publish", "--contract", str(path), "--registry-url", "http://localhost:8000",
-            ])
-        assert result.exit_code == 0
-        assert "Already published cli_sales v1.0.0" in result.output
-
-    def test_registry_rejection_exits_one_with_detail(self, tmp_path):
-        path = _write_contract_yaml(tmp_path, "/tmp/x.parquet")
-        request = httpx.Request("POST", "http://localhost:8000/contracts/")
-        rejection = httpx.HTTPStatusError(
-            "conflict", request=request,
-            response=httpx.Response(409, text='{"detail":"version exists"}', request=request),
-        )
-        with patch("akad.cli.RegistryClient") as client_cls:
-            client_cls.return_value.publish_contract.side_effect = rejection
-            result = runner.invoke(app, [
-                "publish", "--contract", str(path),
-                "--registry-url", "http://localhost:8000",
-            ])
-
-        assert result.exit_code == 1
-        assert "409" in result.output
-        assert "version exists" in result.output
-        assert "Published" not in result.output
-
-    def test_unreachable_registry_exits_one(self, tmp_path):
-        path = _write_contract_yaml(tmp_path, "/tmp/x.parquet")
-        result = runner.invoke(app, [
-            "publish", "--contract", str(path), "--registry-url", "http://127.0.0.1:9",
-        ])
-        assert result.exit_code == 1
-        assert "could not publish cli_sales v1.0.0" in result.output
-        assert "Published" not in result.output
-
-
-class TestList:
-    def test_lists_contracts(self):
-        resp = MagicMock()
-        resp.json.return_value = [
-            {"name": "daily_sales", "version": "1.0.0"},
-            {"name": "weekly_revenue", "version": "2.1.0"},
-        ]
-        with patch("httpx.get", return_value=resp) as get:
-            result = runner.invoke(
-                app, ["list", "--registry-url", "http://localhost:8000/"]
-            )
-
-        assert result.exit_code == 0
-        assert "daily_sales" in result.output
-        assert "v2.1.0" in result.output
-        # trailing slash on registry-url must not produce a double slash
-        assert get.call_args[0][0] == "http://localhost:8000/contracts/"
-
-    def test_unreachable_registry_exits_one(self):
-        with patch("httpx.get", side_effect=ConnectionError("refused")):
-            result = runner.invoke(
-                app, ["list", "--registry-url", "http://localhost:8000"]
-            )
-        assert result.exit_code == 1
-
-
 class TestInfer:
     def test_infers_contract_to_stdout(self, tmp_parquet):
         result = runner.invoke(app, [
@@ -305,37 +220,9 @@ class TestDiff:
         assert payload[0]["severity"] == "BREAKING"
         assert payload[0]["path"] == "volume.min_rows"
 
-    def test_requires_old_and_new_or_registry_args(self):
+    def test_requires_old_and_new_args(self):
         result = runner.invoke(app, ["diff"])
         assert result.exit_code == 2
-        assert "provide --old/--new" in result.output
-
-    def test_name_mode_requires_all_registry_args(self):
-        result = runner.invoke(app, ["diff", "--name", "x", "--old-version", "1.0.0"])
-        assert result.exit_code == 2
-        assert "requires --old-version, --new-version, and --registry-url" in result.output
-
-    def test_compares_two_registry_versions(self, tmp_path):
-        old = _write_volume_contract(tmp_path, "old.yaml", min_rows=1000)
-        new = _write_volume_contract(tmp_path, "new.yaml", min_rows=500)
-        from akad.contract_loader import load_contract
-
-        with patch("akad.cli.RegistryClient") as client_cls:
-            instance = client_cls.return_value
-            instance.get_contract_version.side_effect = [
-                load_contract(old), load_contract(new),
-            ]
-            result = runner.invoke(app, [
-                "diff", "--name", "cli_sales",
-                "--old-version", "1.0.0", "--new-version", "2.0.0",
-                "--registry-url", "http://localhost:8000",
-            ])
-
-        assert result.exit_code == 1
-        assert "BREAKING" in result.output
-        client_cls.assert_called_once_with("http://localhost:8000", api_token=None)
-        instance.get_contract_version.assert_any_call("cli_sales", "1.0.0")
-        instance.get_contract_version.assert_any_call("cli_sales", "2.0.0")
 
     def test_unloadable_old_contract_exits_two(self, tmp_path):
         new = _write_volume_contract(tmp_path, "new.yaml", min_rows=500)
@@ -343,32 +230,3 @@ class TestDiff:
             "diff", "--old", str(tmp_path / "missing.yaml"), "--new", str(new),
         ])
         assert result.exit_code == 2
-
-
-class TestHistory:
-    def test_shows_validation_runs(self):
-        resp = MagicMock()
-        resp.json.return_value = [
-            {"validated_at": "2026-06-13T00:00:00", "overall_status": "COMPLIANT"},
-            {"validated_at": "2026-06-12T00:00:00", "overall_status": "BREACH"},
-        ]
-        with patch("httpx.get", return_value=resp) as get:
-            result = runner.invoke(app, [
-                "history", "--name", "daily_sales",
-                "--registry-url", "http://localhost:8000/",
-                "--limit", "5",
-            ])
-
-        assert result.exit_code == 0
-        assert "COMPLIANT" in result.output
-        assert "BREACH" in result.output
-        assert get.call_args[0][0] == "http://localhost:8000/validation-results/"
-        # query parameters go through httpx, which escapes them
-        assert get.call_args.kwargs["params"] == {"limit": 5, "contract_name": "daily_sales"}
-
-    def test_unreachable_registry_exits_one(self):
-        with patch("httpx.get", side_effect=ConnectionError("refused")):
-            result = runner.invoke(app, [
-                "history", "--name", "x", "--registry-url", "http://localhost:8000",
-            ])
-        assert result.exit_code == 1

@@ -26,7 +26,7 @@ class UnknownContractKeyWarning(UserWarning):
     """
 
 
-_LEGACY_REMOVED_KEYS = frozenset({"catalog_uri", "namespace", "slack_webhook"})
+_LEGACY_REMOVED_KEYS = frozenset({"catalog_uri", "namespace", "slack_webhook", "notifications"})
 
 
 class _ContractModel(BaseModel):
@@ -598,24 +598,6 @@ class DatasetSpec(_OmitUnsetExtras):
         return v
 
 
-class WebhookSpec(_ContractModel):
-    url:     str
-    headers: dict[str, str] = {}
-
-
-class EmailSpec(_ContractModel):
-    smtp_host:         str
-    smtp_port:         int = 587
-    smtp_user:         str
-    smtp_password_env: str
-    recipients:        list[str] = []
-
-
-class NotificationsSpec(_ContractModel):
-    webhook: WebhookSpec | None = None
-    email:   EmailSpec | None   = None
-
-
 PRIMARY_ALIAS = "snapshot"
 
 
@@ -637,7 +619,6 @@ class DataContract(_OmitUnsetExtras):
     volume:         VolumeSpec | None             = None
     quality:        list[QualityRule]             = []
     business_rules: list[BusinessRule]            = []
-    notifications:  NotificationsSpec | None      = None
 
     # `dataset` is the primary dataset, known to rules as "snapshot".
     # `datasets` names any further ones.

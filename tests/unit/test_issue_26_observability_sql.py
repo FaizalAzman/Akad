@@ -12,18 +12,6 @@ from akad.readers.sql_reader import SQLReader
 from tests.conftest import make_contract
 
 
-class FakeRegistry:
-    def __init__(self, contract):
-        self.contract = contract
-        self.posted = []
-
-    def get_contract(self, _name):
-        return self.contract
-
-    def post_validation_result(self, result):
-        self.posted.append(result)
-
-
 class TestSQLReaderEngineDisposalAndSchemas:
     def test_disposes_engine_and_reads_schema_qualified_table(self, tmp_path):
         db_path = tmp_path / "schema_test.db"
@@ -67,7 +55,7 @@ class TestObservabilityLoggingRunIdMetrics:
     def test_sdk_attaches_run_id_duration_logs_and_metrics(self, tmp_parquet, caplog):
         metrics.reset()
         c = make_contract(location=str(tmp_parquet), volume={"min_rows": 1})
-        v = DataContractValidator(contract_name="t", _registry_client=FakeRegistry(c), notifiers=[])
+        v = DataContractValidator(contract=c)
         with caplog.at_level(logging.INFO):
             res = v.validate()
 
@@ -75,16 +63,3 @@ class TestObservabilityLoggingRunIdMetrics:
         assert res.duration_ms is not None and res.duration_ms >= 0.0
         assert "run_id=" in caplog.text
         assert metrics.snapshot().get("validation.compliant", 0) >= 1
-
-    def test_registry_auth_failure_logged_and_counted_in_metrics(self, registry_client, caplog):
-        metrics.reset()
-        with caplog.at_level(logging.WARNING):
-            resp = registry_client.post(
-                "/contracts/",
-                json={"name": "x", "version": "1.0.0", "content": {}},
-                headers={"Authorization": "Bearer wrong-token"},
-            )
-        assert resp.status_code == 401
-        assert "authentication failed" in caplog.text.lower()
-        m = registry_client.get("/metrics").json()["counters"]
-        assert m.get("registry.auth_failures", 0) >= 1

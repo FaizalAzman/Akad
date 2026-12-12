@@ -13,18 +13,6 @@ from akad.validators.quality_validator import QualityValidator
 from tests.conftest import make_contract
 
 
-class FakeRegistry:
-    def __init__(self, contract):
-        self.contract = contract
-        self.posted = []
-
-    def get_contract(self, _name):
-        return self.contract
-
-    def post_validation_result(self, result):
-        self.posted.append(result)
-
-
 class TestOnErrorAndValidatorOverrides:
     def test_contract_on_error_fail_raises_even_when_on_breach_warn(self, tmp_path):
         c = DataContract.model_validate({
@@ -34,25 +22,19 @@ class TestOnErrorAndValidatorOverrides:
             "on_breach": "warn",
             "on_error": "fail",
         })
-        validator = DataContractValidator(
-            contract_name="c", _registry_client=FakeRegistry(c), notifiers=[],
-        )
+        validator = DataContractValidator(contract=c)
         with pytest.raises(DataContractEvaluationError):
             validator.validate()
 
     def test_validator_on_breach_override_enforces_fail_on_warn_contract(self, tmp_parquet):
         c = make_contract(location=str(tmp_parquet), on_breach="warn", volume={"min_rows": 999})
-        validator = DataContractValidator(
-            contract_name="c", _registry_client=FakeRegistry(c), notifiers=[], on_breach="fail",
-        )
+        validator = DataContractValidator(contract=c, on_breach="fail")
         with pytest.raises(DataContractBreachError):
             validator.validate()
 
     def test_validator_on_error_override_enforces_fail_on_warn_contract(self, tmp_path):
         c = make_contract(location=str(tmp_path / "missing.parquet"), on_breach="warn")
-        validator = DataContractValidator(
-            contract_name="c", _registry_client=FakeRegistry(c), notifiers=[], on_error="fail",
-        )
+        validator = DataContractValidator(contract=c, on_error="fail")
         with pytest.raises(DataContractEvaluationError):
             validator.validate()
 

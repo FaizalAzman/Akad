@@ -37,7 +37,6 @@
     ],
     "version": "1.0.0"
   },
-  "notifications": null,
   "on_breach": "warn",
   "quality": [
     {

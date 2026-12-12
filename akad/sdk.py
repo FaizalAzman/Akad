@@ -3,14 +3,14 @@ from __future__ import annotations
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
 from akad import engine as eng
 from akad.contract_loader import load_contract
+from akad.models.contract import DataContract
 from akad.models.result import OverallStatus, ValidationResult
-from akad.notifier import dispatch_notifications
-from akad.registry_client import RegistryClient
 from akad.secrets import redact_result, should_redact
 
 log = logging.getLogger(__name__)
@@ -19,29 +19,17 @@ log = logging.getLogger(__name__)
 class DataContractValidator:
     """Main entry point for pipeline integration.
 
-    Two ways to load the contract:
-
-    1. From a local file (dev / CI)::
+    Load a contract from a local YAML file or pass a :class:`DataContract` directly::
 
         DataContractValidator(contract_path="contracts/daily_sales.yaml").validate()
-
-    2. From the registry by name — no local file needed (Airflow workers)::
-
-        DataContractValidator(
-            contract_name="daily_sales",
-            registry_url="http://akad-registry:8000",
-        ).validate()
     """
 
     def __init__(
         self,
         contract_path: str | Path | None = None,
-        contract_name: str | None = None,
-        registry_url: str | None = None,
-        registry_token: str | None = None,
+        *,
+        contract: DataContract | None = None,
         extra_validators: list | None = None,
-        notifiers: list | None = None,
-        _registry_client: RegistryClient | None = None,  # injectable — used in tests
         periods: str | tuple | None = None,   # months to check, e.g. "2023-12..2024-12"
         max_keys: int = 20,                   # violating keys reported per rule; 0 = all
         on_breach: Literal["warn", "fail"] | None = None,
@@ -49,35 +37,28 @@ class DataContractValidator:
         fail_on_skipped: bool = False,
         strict: bool = False,
         redact_values: bool | None = None,
+        on_breach_callback: Callable[[DataContract, ValidationResult], None] | None = None,
     ):
-        if contract_path is not None and contract_name is not None:
-            raise ValueError("Provide either contract_path or contract_name, not both.")
-
-        # registry_token falls back to $AKAD_API_TOKEN inside RegistryClient
-        self.registry: RegistryClient | None = _registry_client or (
-            RegistryClient(registry_url, api_token=registry_token) if registry_url else None
-        )
-
+        if contract_path is not None and contract is not None:
+            raise ValueError("Provide either contract_path or contract, not both.")
         if contract_path is not None:
             self.contract = load_contract(contract_path, strict=strict)
-        elif contract_name is None:
-            raise ValueError("One of contract_path or contract_name is required.")
-        elif self.registry is None:
-            raise ValueError("registry_url is required when using contract_name.")
+        elif contract is not None:
+            self.contract = contract
         else:
-            self.contract = self.registry.get_contract(contract_name)
+            raise ValueError("One of contract_path or contract is required.")
 
-        self.extra_validators = extra_validators or []
-        self._notifiers       = notifiers  # None → use defaults; [] → disable
-        self.periods          = periods
-        self.max_keys         = max_keys
-        self._on_breach       = on_breach
-        self._on_error        = on_error
-        self.fail_on_skipped  = fail_on_skipped
-        self._redact_values   = redact_values
+        self.extra_validators   = extra_validators or []
+        self.periods            = periods
+        self.max_keys           = max_keys
+        self._on_breach         = on_breach
+        self._on_error          = on_error
+        self.fail_on_skipped    = fail_on_skipped
+        self._redact_values     = redact_values
+        self._on_breach_callback = on_breach_callback
 
     def validate(self) -> ValidationResult:
-        """Run validation against storage with full notifications, registry posting, and breach gating."""
+        """Run validation against storage with breach/error gating."""
         t0 = time.perf_counter()
         if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
             result = eng.validate(self.contract, self.extra_validators)
@@ -98,11 +79,7 @@ class DataContractValidator:
         datasets: dict[str, eng.TabularInput] | None = None,
         reader_last_modified: float | None = None,
     ) -> ValidationResult:
-        """Run the full gated validation lifecycle on an in-memory DataFrame or PyArrow Table/RecordBatch.
-
-        Unlike ``akad.engine.validate_dataframe()``, this dispatches notifications,
-        posts results to the registry (if configured), and enforces ``on_breach`` / ``on_error``.
-        """
+        """Run the full gated validation lifecycle on an in-memory DataFrame or PyArrow Table/RecordBatch."""
         t0 = time.perf_counter()
         result = eng.validate_dataframe(
             df,
@@ -133,11 +110,16 @@ class DataContractValidator:
             else result
         )
 
-        if result.is_breach or result.overall_status == OverallStatus.ERROR:
-            dispatch_notifications(self.contract, outbound, self._notifiers)
-
-        if self.registry:
-            self.registry.post_validation_result(outbound)
+        if (result.is_breach or result.overall_status == OverallStatus.ERROR) and self._on_breach_callback:
+            try:
+                self._on_breach_callback(self.contract, outbound)
+            except Exception as exc:
+                log.warning(
+                    "on_breach_callback failed for contract %r: %s",
+                    self.contract.metadata.name,
+                    exc,
+                    exc_info=True,
+                )
 
         effective_on_breach = self._on_breach or self.contract.on_breach
         effective_on_error = self._on_error or self.contract.on_error or effective_on_breach
