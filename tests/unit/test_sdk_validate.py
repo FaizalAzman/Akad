@@ -210,3 +210,54 @@ volume:
 
         assert validator.registry is None
         assert result.overall_status == OverallStatus.COMPLIANT
+
+
+class TestNotifierIsolation:
+    """A raising notifier must never replace the verdict or skip registry posting."""
+
+    class _BoomNotifier:
+        def notify(self, _contract, _result):
+            raise RuntimeError("notifier exploded")
+
+    def test_fail_mode_breach_preserved_and_posted_when_notifier_raises(
+        self, tmp_parquet, recording_notifier
+    ):
+        contract = make_contract(
+            location=str(tmp_parquet), on_breach="fail", volume={"min_rows": 999}
+        )
+        validator = _validator(contract, notifiers=[self._BoomNotifier(), recording_notifier])
+
+        with pytest.raises(DataContractBreachError) as exc_info:
+            validator.validate()
+
+        assert exc_info.value.result.is_breach
+        assert len(recording_notifier.calls) == 1
+        assert len(validator.registry.posted) == 1
+        assert validator.registry.posted[0].overall_status == OverallStatus.BREACH
+
+    def test_fail_mode_error_preserved_and_posted_when_notifier_raises(
+        self, tmp_path, recording_notifier
+    ):
+        contract = make_contract(location=str(tmp_path / "missing.parquet"), on_breach="fail")
+        validator = _validator(contract, notifiers=[self._BoomNotifier(), recording_notifier])
+
+        with pytest.raises(DataContractEvaluationError) as exc_info:
+            validator.validate()
+
+        assert exc_info.value.result.overall_status == OverallStatus.ERROR
+        assert len(recording_notifier.calls) == 1
+        assert len(validator.registry.posted) == 1
+
+    def test_warn_mode_returns_result_and_posts_when_notifier_raises(
+        self, tmp_parquet, recording_notifier
+    ):
+        contract = make_contract(
+            location=str(tmp_parquet), on_breach="warn", volume={"min_rows": 999}
+        )
+        validator = _validator(contract, notifiers=[self._BoomNotifier(), recording_notifier])
+
+        result = validator.validate()
+
+        assert result.overall_status == OverallStatus.BREACH
+        assert len(recording_notifier.calls) == 1
+        assert len(validator.registry.posted) == 1

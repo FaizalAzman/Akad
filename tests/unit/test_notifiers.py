@@ -206,3 +206,19 @@ class TestDispatchNotifications:
             dispatch_notifications(make_contract(), _breach_result(), notifiers=None)
         post.assert_not_called()
         smtp_cls.assert_not_called()
+
+    def test_failing_notifier_does_not_block_subsequent_notifiers(self, caplog):
+        class BrokenNotifier:
+            def notify(self, _contract, _result):
+                raise RuntimeError("slack timeout")
+
+        contract = make_contract()
+        result = _breach_result()
+        survivor = RecordingNotifier()
+
+        with caplog.at_level(logging.WARNING):
+            dispatch_notifications(contract, result, notifiers=[BrokenNotifier(), survivor])
+
+        assert survivor.calls == [(contract, result)]
+        assert "BrokenNotifier" in caplog.text
+        assert "slack timeout" in caplog.text

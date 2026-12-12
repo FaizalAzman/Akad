@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.2.1] - 2026-12-13
+
+### Fixed
+- **Notifier failure isolation (#17):** `dispatch_notifications()` now catches and logs exceptions per notifier so a failing custom notifier never blocks subsequent notifiers, skips registry result posting, or replaces `DataContractBreachError`/`DataContractEvaluationError`.
+
 ## [2.2.0] - 2026-12-05
 
 ### Added
