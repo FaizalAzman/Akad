@@ -592,4 +592,4 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ---
 
-*akad-framework v2.2.1*
+*akad-framework v2.2.2*

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.2.2] - 2026-12-13
+
+### Security
+- **Removed `pandas.DataFrame.eval()` from `business_rules` (#21):** Replaced `df.eval(..., engine="python")` with a strict whitelist AST evaluator (`_SafeBusinessExprEvaluator`) that blocks `@` local/global access, dunder attribute traversal, and arbitrary Series methods while keeping full compatibility with existing column comparisons, boolean logic, `.isnull()`/`.notnull()`, and adding `isnull()`, `notnull()`, `coalesce()`, `abs()`, `in`/`not in`, and chained comparisons.
+
+### Fixed
+- **Nullable `pd.NA` in `business_rules` (#21):** Assertions evaluating to `pd.NA` (e.g., on nullable `Int64`/`boolean` Series) previously returned `PASS` because `(~mask).sum()` ignored `NA`. They now fail closed (`mask.fillna(False).astype(bool)`), matching `row_rules` and SQL semantics.
+
 ## [2.2.1] - 2026-12-13
 
 ### Fixed
