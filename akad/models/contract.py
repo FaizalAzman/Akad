@@ -6,7 +6,14 @@ import warnings
 from enum import StrEnum
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field, SerializerFunctionWrapHandler, model_serializer, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from akad.rules.expr import check_expression
 
@@ -94,9 +101,24 @@ class SchemaSpec(_ContractModel):
     columns: list[ColumnSpec]
 
 
-class FreshnessSpec(_ContractModel):
-    max_age_hours: float
-    check_column:  str | None = None
+class FreshnessSpec(_OmitUnsetExtras):
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone", "max_future_skew_minutes")
+
+    max_age_hours:           float
+    check_column:            str | None = None
+    timezone:                str | None = None
+    max_future_skew_minutes: float = 5.0
+
+    @field_validator("timezone")
+    @classmethod
+    def _validate_timezone(cls, v: str | None) -> str | None:
+        if v is not None:
+            from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+            try:
+                ZoneInfo(v)
+            except (ZoneInfoNotFoundError, KeyError, ValueError) as exc:
+                raise ValueError(f"Unknown IANA timezone: {v!r}") from exc
+        return v
 
 
 class VolumeSpec(_ContractModel):

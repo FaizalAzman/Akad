@@ -2,6 +2,18 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.4.0] - 2026-12-13
+
+### Added
+- **Remote Parquet/S3 last-modified lookup (#18):** `ParquetReader.get_last_modified()` now uses `pyarrow.fs.FileSystem.from_uri()` for remote URIs (`s3://`, `gs://`, etc.) and supports local Parquet directories.
+- **Source timezone & future-skew controls on `FreshnessSpec` (#18):** Added optional `timezone` (IANA name to localize naive timestamps before UTC conversion) and `max_future_skew_minutes` (default `5.0`, omitted when default).
+
+### Fixed
+- **Freshness checks fail closed (#18):**
+  - Unverifiable freshness (no `check_column` and no `last_modified`, or unparseable timestamps) now returns `ERROR` instead of `SKIPPED` (which previously counted as `COMPLIANT`).
+  - Missing `check_column` now returns `FAIL` instead of silently falling back to file modified time.
+  - Future-dated rows beyond `max_future_skew_minutes` are excluded from `max()` so a single future timestamp can no longer mask stale data (and all-future datasets fail).
+
 ## [2.3.0] - 2026-12-13
 
 ### Added

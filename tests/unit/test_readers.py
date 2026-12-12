@@ -40,7 +40,7 @@ class TestParquetReader:
 
     def test_last_modified_missing_file_raises(self, tmp_path):
         spec = DatasetSpec(format="parquet", location=str(tmp_path / "missing.parquet"))
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(DataReadError):
             ParquetReader().get_last_modified(spec)
 
     def test_last_modified_missing_location_raises_data_read_error(self):
