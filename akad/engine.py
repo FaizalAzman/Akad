@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -77,6 +78,53 @@ def _error_result(contract: DataContract, location: str, now: datetime, message:
     )
 
 
+def _business_rule_columns(expression: str) -> set[str] | None:
+    try:
+        tree = ast.parse(expression, mode="eval")
+    except SyntaxError:
+        return None
+    cols: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            cols.add(node.id)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "col"
+            and len(node.args) == 1
+            and isinstance(node.args[0], ast.Constant)
+            and isinstance(node.args[0].value, str)
+        ):
+            cols.add(node.args[0].value)
+    return cols
+
+
+def required_columns(contract: DataContract, extra_validators: list | None = None) -> list[str] | None:
+    """Return the minimal column set needed to validate *contract*, or None if all columns are needed."""
+    if extra_validators or contract.context_rules:
+        return None
+    if contract.schema_ and contract.schema_.enforce_no_extra_columns:
+        return None
+
+    cols: set[str] = set()
+    if contract.schema_:
+        cols.update(c.name for c in contract.schema_.columns)
+    if contract.freshness and contract.freshness.check_column:
+        cols.add(contract.freshness.check_column)
+    if contract.periods:
+        cols.add(contract.periods.column)
+    cols.update(q.column for q in contract.quality)
+    for br in contract.business_rules:
+        if br.override_column:
+            cols.add(br.override_column)
+        expr_cols = _business_rule_columns(br.expression)
+        if expr_cols is None:
+            return None
+        cols.update(expr_cols)
+
+    return sorted(cols) if cols else None
+
+
 def validate(
     contract: DataContract,
     extra_validators: list | None = None,
@@ -102,9 +150,17 @@ def validate(
         return _error_result(contract, location, now, f"Unsupported dataset format: {contract.dataset.format}")
 
     reader = reader_cls()
+    pruned_cols = required_columns(contract, extra_validators)
 
     try:
-        df = reader.read(contract.dataset)
+        if pruned_cols is not None and contract.dataset.format == "parquet":
+            from akad.readers.parquet_reader import ParquetReader
+            if isinstance(reader, ParquetReader):
+                df = reader.read(contract.dataset, columns=pruned_cols)
+            else:
+                df = reader.read(contract.dataset)
+        else:
+            df = reader.read(contract.dataset)
     except Exception as exc:
         return _error_result(contract, location, now, f"Failed to read dataset: {exc}")
 

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.14.0] - 2026-12-13
+
+### Added
+- **Parquet column pruning, filter pushdown, and reduced memory copies (#13):**
+  - Added `engine.required_columns()` to compute the minimal column set needed by a contract and automatically push column pruning into `ParquetReader.read()` (while keeping `enforce_no_extra_columns` and missing-column checks intact).
+  - Added `ParquetReader.read_arrow()` (with `columns` and `filters` pushdown) and `ParquetReader.read_metadata_row_count()` (O(1) footer metadata read).
+  - Switched `RuleContext` frame preparation to shallow copy (`frame.copy(deep=False)`) to avoid duplicating column buffers in memory.
+
 ## [2.13.0] - 2026-12-13
 
 ### Added

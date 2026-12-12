@@ -97,16 +97,18 @@ def _prepare_frame(
     if collisions:
         pairs = ", ".join(f"{a!r}/{b!r}" for a, b in collisions)
         return None, f"case-insensitive column name collision: {pairs}"
-    frame = frame.assign(**{_INTERNAL_ROW_COL: range(1, len(frame) + 1)})
-    if column is not None and column in frame.columns:
+    # Shallow copy avoids duplicating every column buffer in memory.
+    prepared = frame.copy(deep=False)
+    prepared[_INTERNAL_ROW_COL] = range(1, len(prepared) + 1)
+    if column is not None and column in prepared.columns:
         try:
-            frame = frame.assign(**{column: to_month_start(frame[column])})
+            prepared[column] = to_month_start(prepared[column])
         except Exception as exc:
             return None, f"cannot read column {column!r} as months: {exc}"
         if batch is not None:
-            months = frame[column]
-            frame = frame[(months >= pd.Timestamp(batch[0])) & (months <= pd.Timestamp(batch[1]))]
-    return frame, None
+            months = prepared[column]
+            prepared = prepared[(months >= pd.Timestamp(batch[0])) & (months <= pd.Timestamp(batch[1]))]
+    return prepared, None
 
 
 def _is_numeric_type(sql_type: str) -> bool:
