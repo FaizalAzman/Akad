@@ -1,8 +1,13 @@
+from __future__ import annotations
+
+import logging
+
 from fastapi import APIRouter
 from sqlalchemy import text
 
 from registry.database import engine
 
+log = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -12,5 +17,6 @@ def health():
         with engine.connect() as conn:
             conn.execute(text("SELECT 1"))
         return {"status": "ok", "db": "connected"}
-    except Exception as exc:
-        return {"status": "degraded", "db": str(exc)}
+    except Exception:
+        log.exception("Registry database health check failed")
+        return {"status": "degraded", "db": "unavailable"}

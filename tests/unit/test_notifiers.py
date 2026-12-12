@@ -155,8 +155,9 @@ class TestEmailNotifier:
             srv = smtp_cls.return_value.__enter__.return_value
             EmailNotifier().notify(contract, _breach_result())
 
-        smtp_cls.assert_called_once_with("smtp.example.com", 587)
+        smtp_cls.assert_called_once_with("smtp.example.com", 587, timeout=15)
         srv.starttls.assert_called_once()
+        assert srv.starttls.call_args.kwargs.get("context") is not None
         srv.login.assert_called_once_with("alerts@example.com", "secret")
         srv.sendmail.assert_called_once()
         sender, recipients, raw_message = srv.sendmail.call_args[0]
@@ -176,7 +177,8 @@ class TestEmailNotifier:
             EmailNotifier().notify(contract, _breach_result())
         smtp_cls.assert_not_called()
 
-    def test_smtp_failure_is_swallowed_and_logged(self, caplog):
+    def test_smtp_failure_is_swallowed_and_logged(self, caplog, monkeypatch):
+        monkeypatch.setenv("SMTP_PW", "secret")
         contract = make_contract(notifications=EMAIL_CFG)
         with caplog.at_level(logging.WARNING), patch("akad.notifiers.email_notifier.smtplib.SMTP",
                    side_effect=OSError("connection refused")):

@@ -5,6 +5,7 @@ from sqlalchemy import create_engine, text
 
 from akad.models.contract import DatasetSpec
 from akad.readers.base import DataReader, DataReadError
+from akad.secrets import resolve_env_vars
 
 
 class SQLReader(DataReader):
@@ -12,7 +13,8 @@ class SQLReader(DataReader):
         if spec.connection_string is None:
             raise DataReadError("SQL dataset spec is missing 'connection_string'")
         try:
-            engine = create_engine(spec.connection_string)
+            conn_str = resolve_env_vars(spec.connection_string)
+            engine = create_engine(conn_str)
             with engine.connect() as conn:
                 return pd.read_sql_table(spec.table_name, conn)
         except Exception as exc:
@@ -27,7 +29,11 @@ class SQLReader(DataReader):
             raise DataReadError("SQL dataset spec is missing 'table_name'")
         partition_column, table_name = spec.partition_column, spec.table_name
 
-        engine = create_engine(spec.connection_string)
+        try:
+            conn_str = resolve_env_vars(spec.connection_string)
+        except ValueError as exc:
+            raise DataReadError(str(exc)) from exc
+        engine = create_engine(conn_str)
         with engine.connect() as conn:
             # Column/table names can't be bound parameters in standard SQL, so we
             # quote them through the dialect's own identifier preparer instead —

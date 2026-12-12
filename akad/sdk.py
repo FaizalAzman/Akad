@@ -8,6 +8,7 @@ from akad.contract_loader import load_contract
 from akad.models.result import OverallStatus, ValidationResult
 from akad.notifier import dispatch_notifications
 from akad.registry_client import RegistryClient
+from akad.secrets import redact_result, should_redact
 
 
 class DataContractValidator:
@@ -42,6 +43,7 @@ class DataContractValidator:
         on_error: Literal["warn", "fail"] | None = None,
         fail_on_skipped: bool = False,
         strict: bool = False,
+        redact_values: bool | None = None,
     ):
         if contract_path is not None and contract_name is not None:
             raise ValueError("Provide either contract_path or contract_name, not both.")
@@ -67,6 +69,7 @@ class DataContractValidator:
         self._on_breach       = on_breach
         self._on_error        = on_error
         self.fail_on_skipped  = fail_on_skipped
+        self._redact_values   = redact_values
 
     def validate(self) -> ValidationResult:
         """Run validation.
@@ -88,11 +91,17 @@ class DataContractValidator:
                 fail_on_skipped=self.fail_on_skipped,
             )
 
+        outbound = (
+            redact_result(result)
+            if (self._redact_values if self._redact_values is not None else should_redact())
+            else result
+        )
+
         if result.is_breach or result.overall_status == OverallStatus.ERROR:
-            dispatch_notifications(self.contract, result, self._notifiers)
+            dispatch_notifications(self.contract, outbound, self._notifiers)
 
         if self.registry:
-            self.registry.post_validation_result(result)
+            self.registry.post_validation_result(outbound)
 
         effective_on_breach = self._on_breach or self.contract.on_breach
         effective_on_error = self._on_error or self.contract.on_error or effective_on_breach

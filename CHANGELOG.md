@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.7.0] - 2026-12-13
+
+### Security
+- **Secret interpolation & redaction (#23):** Added `akad.secrets` (`resolve_env_vars`, `validate_webhook_url`, `redact_result`) supporting `${ENV_VAR}` interpolation in SQL `connection_string` and webhook URL/headers, SSRF blocking on private/loopback webhook targets (with optional `AKAD_WEBHOOK_ALLOWLIST`), and opt-in redaction (`redact_values=True` / `AKAD_REDACT_VALUES=1`) of violating keys and observed breach values.
+- **SMTP TLS & missing password hardening (#23):** `EmailNotifier` now passes `ssl.create_default_context()` to `starttls()`, enforces a 15s socket timeout, and skips with a warning if `smtp_password_env` is unset instead of sending an empty password.
+- **Container, Compose, Registry & Dashboard hardening (#23):**
+  - Removed hardcoded DB password, fallback API tokens, and public Postgres port exposure from `docker-compose.yml`.
+  - Pinned `python:3.12.10-slim` and switched to non-root `USER akad` across all Dockerfiles (and fixed `Dockerfile.dashboard` to install `akad`).
+  - Added security headers middleware (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `CSP`) to Registry and Dashboard, removed external CDN script from `dashboard/templates/base.html`, sanitized error responses in `/health/` and Dashboard, and URL-encoded contract names in Dashboard requests.
+
 ## [2.6.0] - 2026-12-13
 
 ### Added

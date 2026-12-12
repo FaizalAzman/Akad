@@ -8,8 +8,10 @@ contract discovery/search. Server-rendered HTML styled with Tailwind
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, Query, Request
@@ -18,10 +20,24 @@ from fastapi.templating import Jinja2Templates
 
 from akad.registry_client import auth_headers
 
+log = logging.getLogger(__name__)
 REGISTRY_URL = os.environ.get("REGISTRY_URL", "http://localhost:8000")
 
 app = FastAPI(title="Akad Dashboard")
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+
+
+@app.middleware("http")
+async def _security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'none'",
+    )
+    return response
 
 
 async def _get(path: str) -> list | dict:
@@ -41,8 +57,9 @@ async def overview(request: Request):
     try:
         contracts = await _get("/contracts/")
         results = await _get("/validation-results/?limit=100")
-    except Exception as exc:
-        error = str(exc)
+    except Exception:
+        log.exception("Dashboard overview failed to query registry")
+        error = "Unable to reach the Akad registry."
 
     counts = {"COMPLIANT": 0, "BREACH": 0, "ERROR": 0}
     for r in results:
@@ -65,13 +82,15 @@ async def contract_detail(request: Request, name: str):
     detail: dict | None = None
     detail_json: str | None = None
     results: list = []
+    encoded = quote(name, safe="")
 
     try:
-        detail = await _get(f"/contracts/{name}")
+        detail = await _get(f"/contracts/{encoded}")
         detail_json = json.dumps(detail["content"], indent=2)
-        results = await _get(f"/validation-results/?contract_name={name}&limit=30")
-    except Exception as exc:
-        error = str(exc)
+        results = await _get(f"/validation-results/?contract_name={encoded}&limit=30")
+    except Exception:
+        log.exception("Dashboard contract_detail failed for %r", name)
+        error = "Unable to load contract details from the Akad registry."
 
     return templates.TemplateResponse(request, "contract_detail.html", {
         "active": "overview",
@@ -90,8 +109,9 @@ async def breaches(request: Request, status: list[str] = Query(default=["BREACH"
 
     try:
         results = await _get("/validation-results/?limit=200")
-    except Exception as exc:
-        error = str(exc)
+    except Exception:
+        log.exception("Dashboard breaches failed to query registry")
+        error = "Unable to load breach history from the Akad registry."
 
     filtered = [r for r in results if r["overall_status"] in status] if status else results
 
@@ -111,8 +131,9 @@ async def discovery(request: Request, q: str = ""):
 
     try:
         contracts = await _get("/contracts/")
-    except Exception as exc:
-        error = str(exc)
+    except Exception:
+        log.exception("Dashboard discovery failed to query registry")
+        error = "Unable to load contracts from the Akad registry."
 
     if q:
         contracts = [c for c in contracts if q.lower() in c["name"].lower()]

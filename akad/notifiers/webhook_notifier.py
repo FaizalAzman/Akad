@@ -7,6 +7,7 @@ import httpx
 from akad.models.contract import DataContract
 from akad.models.result import ValidationResult
 from akad.notifiers.base import Notifier
+from akad.secrets import redact_result, resolve_env_vars, should_redact, validate_webhook_url
 
 log = logging.getLogger(__name__)
 
@@ -34,12 +35,16 @@ class WebhookNotifier(Notifier):
         if not (contract.notifications and contract.notifications.webhook):
             return
         cfg = contract.notifications.webhook
-        payload = _build_payload(contract, result)
+        out_result = redact_result(result) if should_redact() else result
+        payload = _build_payload(contract, out_result)
         try:
+            url = resolve_env_vars(cfg.url)
+            validate_webhook_url(url)
+            headers = {k: resolve_env_vars(v) for k, v in cfg.headers.items()}
             resp = httpx.post(
-                cfg.url,
+                url,
                 json=payload,
-                headers=cfg.headers,
+                headers=headers,
                 timeout=10,
             )
             resp.raise_for_status()

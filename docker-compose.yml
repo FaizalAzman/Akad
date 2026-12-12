@@ -1,16 +1,14 @@
 services:
   db:
-    image: postgres:15-alpine
+    image: postgres:15.10-alpine
     environment:
-      POSTGRES_DB:       akad
-      POSTGRES_USER:     akad
-      POSTGRES_PASSWORD: akad_secret
+      POSTGRES_DB:       ${POSTGRES_DB:-akad}
+      POSTGRES_USER:     ${POSTGRES_USER:-akad}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in environment or .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U akad"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-akad}"]
       interval: 5s
       retries: 5
 
@@ -19,17 +17,16 @@ services:
       context: .
       dockerfile: Dockerfile.registry
     environment:
-      DATABASE_URL: postgresql://akad:akad_secret@db:5432/akad
-      # Development token only. Set AKAD_API_TOKENS to real secrets outside local dev.
-      AKAD_API_TOKENS: ${AKAD_API_TOKENS:-dev-token-change-me}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-akad}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-akad}
+      AKAD_API_TOKENS: ${AKAD_API_TOKENS:?Set AKAD_API_TOKENS in environment or .env}
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c",
-             "import httpx,sys; r=httpx.get('http://localhost:8000/health/'); sys.exit(0 if r.json().get('status')=='ok' else 1)"]
+             "import httpx,sys; r=httpx.get('http://localhost:8000/health/'); sys.exit(0 if r.status_code==200 and r.json().get('status')=='ok' else 1)"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -41,9 +38,9 @@ services:
       dockerfile: Dockerfile.dashboard
     environment:
       REGISTRY_URL: http://registry:8000
-      AKAD_API_TOKEN: ${AKAD_API_TOKEN:-dev-token-change-me}  # only used if reads require auth
+      AKAD_API_TOKEN: ${AKAD_API_TOKEN:?Set AKAD_API_TOKEN in environment or .env}
     ports:
-      - "8501:8501"
+      - "127.0.0.1:8501:8501"
     depends_on:
       - registry
 
@@ -53,7 +50,7 @@ services:
       context: .
       dockerfile: Dockerfile.lab
     environment:
-      AKAD_API_TOKEN: ${AKAD_API_TOKEN:-dev-token-change-me}
+      AKAD_API_TOKEN: ${AKAD_API_TOKEN:?Set AKAD_API_TOKEN in environment or .env}
     depends_on:
       registry:
         condition: service_healthy

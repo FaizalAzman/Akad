@@ -3,11 +3,13 @@ from __future__ import annotations
 import logging
 import os
 import smtplib
+import ssl
 from email.mime.text import MIMEText
 
 from akad.models.contract import DataContract
 from akad.models.result import ValidationResult
 from akad.notifiers.base import Notifier
+from akad.secrets import redact_result, should_redact
 
 log = logging.getLogger(__name__)
 
@@ -47,15 +49,23 @@ class EmailNotifier(Notifier):
         recipients = _collect_recipients(contract)
         if not recipients:
             return
-        body = _build_email_body(result)
+        out_result = redact_result(result) if should_redact() else result
+        body = _build_email_body(out_result)
         try:
+            password = os.environ.get(cfg.smtp_password_env)
+            if password is None:
+                log.warning(
+                    "Email notification failed: SMTP password env var %r is not set",
+                    cfg.smtp_password_env,
+                )
+                return
             msg = MIMEText(body)
-            msg["Subject"] = f"[Akad {result.overall_status.value}] {contract.metadata.name} v{contract.metadata.version}"
+            msg["Subject"] = f"[Akad {out_result.overall_status.value}] {contract.metadata.name} v{contract.metadata.version}"
             msg["From"]    = cfg.smtp_user
             msg["To"]      = ", ".join(recipients)
-            password = os.environ.get(cfg.smtp_password_env, "")
-            with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port) as srv:
-                srv.starttls()
+            tls_context = ssl.create_default_context()
+            with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=15) as srv:
+                srv.starttls(context=tls_context)
                 srv.login(cfg.smtp_user, password)
                 srv.sendmail(cfg.smtp_user, recipients, msg.as_string())
         except Exception as exc:
