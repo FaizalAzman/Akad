@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.16.0] - 2026-12-13
+
+### Changed
+- **Packaging, Python 3.11+, CI matrix, `py.typed`, and public `__all__` (#28):**
+  - Lowered `requires-python` to `>=3.11` (supporting AWS Glue 5.x and managed Airflow) and added upper major-version bounds on core dependencies.
+  - Added PEP 561 `akad/py.typed` marker and exported all documented public APIs in `akad.__all__`.
+  - Expanded `.github/workflows/ci.yml` to a multi-OS (`ubuntu-latest`, `windows-latest`) × Python (`3.11`, `3.12`) matrix with an enforced `--cov-fail-under=85` coverage gate and dedicated Postgres migration & security lint jobs.
+
 ## [2.15.0] - 2026-12-13
 
 ### Added

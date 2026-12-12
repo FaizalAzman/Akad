@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import logging
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, TypeAlias
 
 import pandas as pd
 import pyarrow as pa
@@ -47,7 +47,7 @@ _CONTEXT_VALIDATORS: list[ContextValidator] = [
 ]
 
 Periods = str | tuple[Any, Any] | None
-type TabularInput = pd.DataFrame | pa.Table | pa.RecordBatch
+TabularInput: TypeAlias = pd.DataFrame | pa.Table | pa.RecordBatch
 
 
 def _to_dataframe(data: TabularInput) -> pd.DataFrame:

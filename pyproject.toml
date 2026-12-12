@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name            = "akad-framework"
-version         = "2.15.0"
+version         = "2.16.0"
 description     = "Akad — a lightweight data contract framework for automated data quality enforcement in lakehouse pipelines"
 readme          = "README.md"
 license         = "MIT"
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 authors         = [{name = "Faizal Azman", email = "faizalazman88@gmail.com"}]
 keywords        = ["data-contracts", "data-quality", "data-engineering", "airflow", "lakehouse"]
 classifiers     = [
@@ -16,6 +16,7 @@ classifiers     = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Topic :: Database",
@@ -23,13 +24,13 @@ classifiers     = [
 
 # Core: what Airflow workers (and any pipeline) need to run validation
 dependencies = [
-    "httpx>=0.28",
-    "pandas>=2.0",
-    "pyarrow>=14.0",
-    "pydantic>=2.0",
-    "pyyaml>=6.0",
-    "sqlalchemy>=2.0",
-    "typer>=0.9",
+    "httpx>=0.28,<1",
+    "pandas>=2.0,<4",
+    "pyarrow>=14.0,<25",
+    "pydantic>=2.0,<3",
+    "pyyaml>=6.0,<7",
+    "sqlalchemy>=2.0,<3",
+    "typer>=0.9,<1",
 ]
 
 [project.urls]
@@ -112,11 +113,12 @@ where   = ["."]
 include = ["akad*", "registry*", "dashboard*"]
 
 [tool.setuptools.package-data]
+akad      = ["py.typed"]
 dashboard = ["templates/*.html"]
 registry  = ["migrations/script.py.mako"]
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py311"
 line-length = 110
 
 [tool.ruff.lint]

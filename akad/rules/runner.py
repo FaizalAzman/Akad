@@ -12,15 +12,17 @@ import datetime as dt
 import decimal
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeVar
 
 from akad.models.contract import MeasureSpec, RuleMeta
 from akad.models.result import ClauseResult, ClauseStatus
 from akad.rules.context import RuleContext, RuleEvaluationError
 from akad.rules.expr import Scope, guard, quote
 
+_T = TypeVar("_T")
 
-def need[T](value: T | None, what: str) -> T:
+
+def need(value: _T | None, what: str) -> _T:
     """A field the contract model guarantees for this kind of rule."""
     if value is None:
         raise RuleEvaluationError(f"{what} is required")
