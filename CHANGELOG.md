@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.9.0] - 2026-12-13
+
+### Added
+- **Registry operational hardening (#25):**
+  - Request payload size limit middleware (`AKAD_MAX_BODY_BYTES`, default 2 MiB → `413`).
+  - Pagination (`limit`, `offset`) on `GET /contracts/`, `GET /contracts/{name}/versions`, `GET /validation-results/`, and Dashboard `/breaches`.
+  - Result retention cleanup endpoint `DELETE /validation-results/purge?older_than_days=90`.
+  - Opt-in `AKAD_AUTO_MIGRATE=0` and `AKAD_REQUIRE_DATABASE_URL=1` operational toggles, plus `pool_pre_ping=True`.
+
+### Fixed
+- **Registry health, idempotency, and publishing semantics (#25):**
+  - `GET /health/` now returns HTTP `503` when the database is unreachable.
+  - `POST /validation-results/` validates `overall_status` (`COMPLIANT | BREACH | ERROR`) and deduplicates identical retry submissions (`200`).
+  - `POST /contracts/` handles concurrent same-version publishes idempotently (`200`) instead of spurious `409`, and uses SemVer ordering so publishing an older version does not downgrade `current` (unless `promote=true`).
+
 ## [2.8.0] - 2026-12-13
 
 ### Added

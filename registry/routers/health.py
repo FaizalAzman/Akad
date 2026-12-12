@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
 from registry.database import engine
@@ -19,4 +20,4 @@ def health():
         return {"status": "ok", "db": "connected"}
     except Exception:
         log.exception("Registry database health check failed")
-        return {"status": "degraded", "db": "unavailable"}
+        return JSONResponse(status_code=503, content={"status": "degraded", "db": "unavailable"})

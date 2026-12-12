@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from registry.auth import require_write_token
@@ -27,7 +28,23 @@ def _clause_dict(clause) -> dict:
 
 @router.post("/", status_code=201, response_model=ValidationResultSummary,
              dependencies=[Depends(require_write_token)])
-def store_result(req: ValidationResultRequest, db: Session = Depends(get_db)):
+def store_result(req: ValidationResultRequest, response: Response, db: Session = Depends(get_db)):
+    # Idempotency on retries: if an identical run was already persisted, return it (200).
+    existing = (
+        db.query(ValidationResultRecord)
+        .filter(
+            ValidationResultRecord.contract_name == req.contract_name,
+            ValidationResultRecord.contract_version == req.contract_version,
+            ValidationResultRecord.dataset_location == req.dataset_location,
+            ValidationResultRecord.validated_at == req.validated_at,
+            ValidationResultRecord.overall_status == req.overall_status,
+        )
+        .first()
+    )
+    if existing:
+        response.status_code = 200
+        return existing
+
     record = ValidationResultRecord(
         contract_name=req.contract_name,
         contract_version=req.contract_version,
@@ -48,12 +65,28 @@ def store_result(req: ValidationResultRequest, db: Session = Depends(get_db)):
 def list_results(
     contract_name: str | None = Query(None),
     limit:         int           = Query(50, ge=1, le=500),
+    offset:        int           = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
     q = db.query(ValidationResultRecord)
     if contract_name:
         q = q.filter(ValidationResultRecord.contract_name == contract_name)
-    return q.order_by(ValidationResultRecord.validated_at.desc()).limit(limit).all()
+    return q.order_by(ValidationResultRecord.validated_at.desc()).offset(offset).limit(limit).all()
+
+
+@router.delete("/purge", dependencies=[Depends(require_write_token)])
+def purge_results(
+    older_than_days: int = Query(90, ge=1),
+    db: Session = Depends(get_db),
+):
+    cutoff = datetime.now(UTC) - timedelta(days=older_than_days)
+    deleted = (
+        db.query(ValidationResultRecord)
+        .filter(ValidationResultRecord.validated_at < cutoff)
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return {"deleted": deleted, "older_than_days": older_than_days}
 
 
 @router.get("/{result_id}", response_model=ValidationResultDetail)

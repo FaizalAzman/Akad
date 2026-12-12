@@ -7,13 +7,21 @@ from pathlib import Path
 from sqlalchemy import Engine, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-DATABASE_URL = os.environ.get(
-    "DATABASE_URL",
-    "sqlite:///./akad_registry.db",  # fallback for local dev & tests
-)
+
+def _resolve_database_url() -> str:
+    url = os.environ.get("DATABASE_URL")
+    if url:
+        return url
+    if os.environ.get("AKAD_REQUIRE_DATABASE_URL", "").lower() in ("1", "true", "yes"):
+        raise RuntimeError("DATABASE_URL is required when AKAD_REQUIRE_DATABASE_URL is enabled")
+    return "sqlite:///./akad_registry.db"  # fallback for local dev & tests
+
+
+DATABASE_URL = _resolve_database_url()
 
 engine = create_engine(
     DATABASE_URL,
+    pool_pre_ping=True,
     connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {},
 )
 

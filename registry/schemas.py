@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -57,8 +57,8 @@ class ValidationResultRequest(BaseModel):
     contract_version: str
     dataset_location: str
     validated_at:     datetime
-    overall_status:   str
-    row_count:        int | None   = None
+    overall_status:   Literal["COMPLIANT", "BREACH", "ERROR"]
+    row_count:        int | None   = Field(default=None, ge=0)
     clause_results:   list[ClauseResultSchema]
     error_message:    str | None   = None
 

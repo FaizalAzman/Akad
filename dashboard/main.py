@@ -103,12 +103,17 @@ async def contract_detail(request: Request, name: str):
 
 
 @app.get("/breaches", response_class=HTMLResponse)
-async def breaches(request: Request, status: list[str] = Query(default=["BREACH", "ERROR"])):
+async def breaches(
+    request: Request,
+    status: list[str] = Query(default=["BREACH", "ERROR"]),
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
     error: str | None = None
     results: list = []
 
     try:
-        results = await _get("/validation-results/?limit=200")
+        results = await _get(f"/validation-results/?limit={limit}&offset={offset}")
     except Exception:
         log.exception("Dashboard breaches failed to query registry")
         error = "Unable to load breach history from the Akad registry."
