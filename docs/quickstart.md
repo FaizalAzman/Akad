@@ -50,4 +50,4 @@ akad validate --contract contracts/sales.yaml
 #   - [schema.allowed_values] [currency_code] Contains values not in allowed list: ['JPY']
 ```
 
-That's the whole loop: declare what the data must look like, then check it against reality. See [Workflow](workflow.md) for wiring this into a registry and a real pipeline.
+That's the whole loop: declare what the data must look like, then check it against reality. See [Workflow](workflow.md) for wiring this into Git CI and a real pipeline.

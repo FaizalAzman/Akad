@@ -56,17 +56,6 @@ business_rules:
     description: "Completed orders must have a ship date"   # optional
   - name: end_after_start
     expression: "end_date >= start_date"
-
-notifications:
-  webhook:
-    url: https://hooks.slack.com/services/YOUR/WEBHOOK/URL
-  email:
-    smtp_host: smtp.example.com
-    smtp_port: 587
-    smtp_user: alerts@example.com
-    smtp_password_env: SMTP_PASSWORD
-    recipients:
-      - data-team@example.com
 ```
 
 ## Rules across rows, tables and months

@@ -16,7 +16,7 @@ Auto-generated from docstrings in the source. See [SDK Reference](sdk-reference.
 
 ::: akad.contract_loader.load_contract
 
-::: akad.registry_client.RegistryClient
+::: akad.readers.registry.register_reader
 
 ::: akad.profiler.profile_dataframe
 

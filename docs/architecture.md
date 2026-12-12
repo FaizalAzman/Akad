@@ -1,74 +1,58 @@
 # Architecture
 
-Akad has three independently-deployable components — the **SDK** (embedded in your pipeline), the **registry** (a small FastAPI service), and the **dashboard** (a read-only view onto the registry). Only the SDK is required; the registry and dashboard are optional but unlock breach history and observability.
+Akad is a zero-infrastructure Python library and CLI embedded directly into your data pipeline or CI job — no separate server, database, or dashboard to host.
 
 ```mermaid
 flowchart TD
-    subgraph Pipeline["Producer Pipeline — Airflow / script / CI"]
+    subgraph Pipeline["Producer Pipeline — Airflow / Glue / CI / Script"]
         SDK["Akad SDK<br/>DataContractValidator"]
     end
 
-    YAML[("Contract YAML<br/>local file")]
+    YAML[("Contract YAML<br/>Git / local / S3")]
     SDK -- "contract_path=" --> YAML
 
     subgraph Engine["Validation Engine"]
-        Readers["Readers<br/>Parquet · SQL"]
+        Readers["Pluggable Readers<br/>Parquet (Local/S3) · SQL · Iceberg · Custom"]
         Validators["Validators<br/>Schema · Freshness · Volume · Quality · Business Rules"]
-        Readers --> Validators
+        Context["DuckDB Rule Context<br/>Row · Aggregate · Reconciliation · Temporal · Transition"]
+        Readers --> Validators --> Context
     end
 
     SDK --> Engine
-
-    Notifiers["Notifiers<br/>Webhook · Email"]
-    Validators -- "on breach" --> Notifiers
-
-    Registry[("Registry API<br/>FastAPI + SQLAlchemy")]
-    SDK -- "contract_name= / publish / post result" --> Registry
-
-    DB[("PostgreSQL / SQLite")]
-    Registry --> DB
-
-    Dashboard["Dashboard<br/>FastAPI + Jinja2 + Tailwind"]
-    Registry --> Dashboard
-    Dashboard --> Consumer["Consumer / Data Engineer"]
+    SDK -- "optional callback" --> Alert["Orchestrator / Custom Callback"]
+    SDK -- "on_breach: fail" --> Gate["Halt Pipeline"]
 ```
 
 ## Components
 
-### SDK (`akad`)
+### SDK (`akad.sdk`)
 
-The only required piece. `DataContractValidator` loads a contract (from a local YAML file or by name from the registry), runs it through the validation engine, optionally dispatches breach notifications, and optionally posts the result back to the registry. This is what you install on Airflow workers — it has no FastAPI/Uvicorn dependency.
+`DataContractValidator` loads a contract (from a YAML path or a pre-loaded `DataContract`), runs it through the validation engine (against storage via `.validate()` or in-memory DataFrame/Arrow via `.validate_dataframe()`), attaches `run_id` and `duration_ms`, optionally invokes an isolated `on_breach_callback`, and enforces `on_breach` / `on_error`.
 
-### Validation Engine
+### Validation Engine (`akad.engine`)
 
-Orchestrates two pluggable layers:
+Orchestrates three pluggable layers:
 
-- **Readers** (`akad.readers`) — load the dataset into a DataFrame. Built-in: `ParquetReader`, `SQLReader`.
-- **Validators** (`akad.validators`) — evaluate clauses against the DataFrame. Built-in: schema, freshness, volume, quality, business rules (cross-column/conditional expressions via `df.eval()`). Both are one-method ABCs (`DataReader`, `Validator`) — add a new format or rule by implementing one method and registering it, with no changes to the engine itself.
-
-**Rules across tables and months.** Contracts with row, aggregate, reconciliation, temporal or transition rules add a third step. The engine reads the further `datasets` and builds a **rule context**: the datasets by alias, the months of the run, and an in-process DuckDB connection that has each dataset as a view. Four **context validators** (`akad.validators.aggregate_validator` and its three siblings) each turn a rule into one SQL query that returns the violating keys. An **expression compiler** (`akad.rules.expr`) translates the rule's expressions to SQL. It parses them with Python's `ast`, accepts only a whitelist of nodes and seven functions, and so never executes contract text. Evaluation order: readers, then the original validators (schema, freshness, volume, quality, business rules) on the primary frame, then the context validators on the rule context in the order aggregate, reconciliation, temporal, transition. See [Rules across rows, tables and months](rule-types.md).
+- **Pluggable Readers** (`akad.readers`) — built-in `ParquetReader` (local + S3/remote via `pyarrow.fs`, with automatic column pruning and filter pushdown), `SQLReader` (`${ENV_VAR}` interpolation, schema-qualified tables, proper engine disposal), and `IcebergReader` (`pyiceberg`). Register custom formats via `akad.register_reader(fmt, cls)`.
+- **Row/Column Validators** (`akad.validators`) — `SchemaValidator`, `FreshnessValidator`, `VolumeValidator`, `QualityValidator`, and `BusinessRuleValidator` (backed by a strict whitelist AST evaluator — never `eval()` or `df.eval()`).
+- **DuckDB Context Validators** (`akad.rules`) — contracts with `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, or `transition_rules` compile expressions via a whitelist AST compiler (`akad.rules.expr`) to SQL on an in-process DuckDB connection and return deterministic violating keys.
 
 A validator is never allowed to crash the run: exceptions are caught and converted into `ERROR` clause results, so one buggy custom rule can't take down the whole validation.
 
-### Registry (`registry/`)
-
-A FastAPI service backed by SQLAlchemy (PostgreSQL in production, SQLite for local dev). Stores contract versions and validation history, and serves them over a REST API with interactive docs at `/docs`. The SDK's `RegistryClient` treats posting a validation result as best-effort (a registry outage never crashes a pipeline run), but publishing a contract and fetching one by name as load-bearing: a publish that silently didn't happen, or a missing contract, is a real failure. Writes need a bearer token, published versions are immutable, and the schema is migrated on startup. See [Running the Registry](registry.md).
-
-### Dashboard (`dashboard/`)
-
-A read-only FastAPI + Jinja2 application, styled with Tailwind via CDN (no frontend build step). Renders four views against the registry's REST API: overview (stats + recent breaches), per-contract detail and validation history, breach history with status filters, and contract discovery/search.
-
 ### Profiler (`akad.profiler`)
 
-Not a deployed component — a dev-time tool used by `akad infer`. Reads a dataset through the same reader layer the engine uses, then profiles it to scaffold a starter contract: inferred column types, `allowed_values` for low-cardinality string columns, quality rules that mirror the validators' own formulas (so the contract is self-consistent against the data it was generated from), and a volume band around the observed row count. See the [SDK Reference](sdk-reference.md#akadprofiler-programmatic-contract-inference) for the public functions.
+Dev-time tool used by `akad infer`. Profiles a dataset to scaffold a starter contract YAML with inferred column types, `allowed_values`, quality rules, and volume bounds.
 
 ### Differ (`akad.differ`)
 
-Also not a deployed component — a pure, I/O-free comparison used by `akad diff`. Takes two already-loaded `DataContract` objects (from files or `RegistryClient.get_contract_version()`) and classifies every change as breaking or non-breaking for a consumer relying on the old contract: removing a column, a business rule, or loosening a numeric bound (a higher `max_rows`, a lower `min_value`, a wider `allowed_values` set) is breaking; tightening one is not. A changed business rule expression is conservatively always breaking — its strictness can't be inferred statically. See the [SDK Reference](sdk-reference.md#akaddiffer-programmatic-breaking-change-detection) for the full rule table.
+Pure, I/O-free contract comparison used by `akad diff`. Classifies every change between two `DataContract` versions as `BREAKING` (loosening a guarantee, changing `on_breach` from `fail` to `warn`, relaxing `enforce_no_extra_columns`, changing dataset targets) or `NON_BREAKING` (tightening a guarantee).
+
+### Trace (`akad.trace`)
+
+Exports the clause-to-rule regulatory traceability matrix (`akad trace --format csv|md`).
 
 ## Design decisions worth knowing
 
-- **`on_breach: warn` vs `on_breach: fail`** — warn records the breach and lets the pipeline continue (detection); fail raises `DataContractBreachError`, which in Airflow propagates into a failed task and skips downstream tasks (prevention). Both modes post the same `ValidationResult` to the registry.
-- **Fail closed** — an `ERROR` result (the dataset couldn't be read, or a rule couldn't be evaluated) is never treated as a pass: under `on_breach: fail` it raises `DataContractEvaluationError`, and `akad validate` exits `2` in either mode.
-- **Two contract-loading paths** — `contract_path` for dev/CI where the YAML lives next to the code, `contract_name` + `registry_url` for Airflow workers that shouldn't need a local copy of every contract they validate against.
-- **`validate_dataframe()`** — the engine's DataFrame-in entry point bypasses the reader layer entirely, so unit tests can exercise every validator without touching real storage.
+- **`on_breach` & `on_error`** — `on_breach: warn` detects breaches while letting the pipeline continue; `on_breach: fail` raises `DataContractBreachError`. `on_error: fail` raises `DataContractEvaluationError` on unreadable datasets or errored rules independently of `on_breach`.
+- **Fail closed** — `NA` in business/row assertions is a violation, missing `periods` columns return `ERROR`, unverifiable freshness returns `ERROR`, and `fail_on_skipped=True` treats any `SKIPPED` clause as a breach.
+- **Git over bespoke registry** — versioning contracts in Git/S3 with `akad check --strict` and `akad diff` provides immutability, RBAC, PR review, and audit logs without operating a separate server.

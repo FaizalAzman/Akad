@@ -1,87 +1,67 @@
 # Workflow
 
-## Step 1 — Check contract syntax
+## Step 1 — Check contract syntax in CI
 
 ```bash
-akad check --contract contracts/sales.yaml
+akad check --contract contracts/sales.yaml --strict
 # OK  daily_sales v1.0.0 — contract is valid
 ```
 
-## Step 2 — Start the registry
+Store contracts in Git alongside your pipeline code (or in a versioned S3 bucket) so every change is reviewed via pull request and checked with `akad diff`.
+
+## Step 2 — Catch breaking changes before merge
 
 ```bash
-docker compose up -d
+akad diff --old contracts/sales_v1.yaml --new contracts/sales_v2.yaml
+# Exit code 0 if non-breaking, 1 if any breaking change is detected.
 ```
 
-- Registry API: `http://localhost:8000`
-- Dashboard: `http://localhost:8501`
-
-Writes to the registry need an API token. The compose file sets a development token, `dev-token-change-me`, unless you set `AKAD_API_TOKENS` yourself:
-
-```bash
-export AKAD_API_TOKEN=dev-token-change-me   # picked up by the CLI and the SDK
-```
-
-## Step 3 — Publish the contract
-
-```bash
-akad publish --contract contracts/sales.yaml --registry-url http://localhost:8000
-# Published daily_sales v1.0.0
-```
-
-## Step 4 — Validate in your pipeline
-
-**From a local file (dev / CI):**
+## Step 3 — Validate in your pipeline
 
 ```python
 from akad import DataContractValidator, DataContractBreachError
 
 result = DataContractValidator(
     contract_path="contracts/sales.yaml",
-    registry_url="http://localhost:8000",
+    on_breach="fail",
+    on_error="fail",
 ).validate()
 
-print(result.overall_status)    # COMPLIANT or BREACH
+print(result.overall_status)    # COMPLIANT
 print(result.row_count)         # 48203
+print(result.run_id)            # 32-char hex run identifier
 ```
 
-**From the registry by name (Airflow workers — no local file needed):**
+You can also validate an in-memory pandas DataFrame or PyArrow `Table`/`RecordBatch` with the exact same breach/error gating:
 
 ```python
 result = DataContractValidator(
-    contract_name="daily_sales",
-    registry_url="http://akad-registry:8000",
-).validate()
+    contract_path="contracts/sales.yaml",
+    on_breach="fail",
+).validate_dataframe(df)
 ```
 
-## Step 5 — Use in Airflow
+## Step 4 — Use in Airflow
 
 ```python
 from airflow.sdk import dag, task
 from akad import DataContractValidator
-import os
-
-REGISTRY_URL = os.environ.get("AKAD_REGISTRY_URL", "http://akad-registry:8000")
 
 @dag(schedule="@daily", ...)
 def sales_pipeline():
 
     @task
     def extract_and_load() -> int:
-        # write dataset to /data/sales/daily.parquet
+        # write dataset to /data/sales/daily.parquet (or S3 / Iceberg)
         ...
 
     @task
     def validate(row_count: int) -> str:
         result = DataContractValidator(
-            contract_name="daily_sales",   # fetched from registry — no local file
-            registry_url=REGISTRY_URL,
-            notifiers=[],
+            contract_path="contracts/sales.yaml",
+            on_breach="fail",
+            on_error="fail",
         ).validate()
-
-        if result.is_breach:
-            raise ValueError(f"Contract breach — pipeline halted")
-
         return result.overall_status.value
 
     @task
@@ -93,4 +73,4 @@ def sales_pipeline():
     transform(status)
 ```
 
-On breach: `validate` raises → Airflow marks it FAILED → `transform` is skipped — bad data never reaches downstream consumers.
+On breach or evaluation error: `validate` raises `DataContractBreachError` / `DataContractEvaluationError` → Airflow marks the task FAILED, triggers your DAG's existing alerting (`on_failure_callback`, Slack, PagerDuty), and skips `transform` — bad data never reaches downstream consumers.

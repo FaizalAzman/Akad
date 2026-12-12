@@ -5,24 +5,24 @@
 ```python
 from akad import DataContractValidator, DataContractBreachError
 
-# Option A — from local file
+# Option A — from local YAML file
 validator = DataContractValidator(
     contract_path="contracts/sales.yaml",
-    registry_url="http://localhost:8000",   # optional — enables breach history
-    registry_token=None,                    # optional — defaults to $AKAD_API_TOKEN
     extra_validators=[MyValidator()],       # optional plugins
-    notifiers=[],                           # [] disables notifications
     periods="2023-12..2024-12",             # optional: months to check (default: all present)
     max_keys=20,                            # optional: violating keys per rule (0 = all)
+    on_breach="fail",                       # optional override ("warn" | "fail")
+    on_error="fail",                        # optional override ("warn" | "fail")
+    fail_on_skipped=False,                  # treat SKIPPED clauses as BREACH when True
+    strict=False,                           # raise ValueError on unknown contract keys
+    on_breach_callback=None,                # optional callable(contract, result)
 )
 
-# Option B — from registry by name (Airflow / remote workers)
-validator = DataContractValidator(
-    contract_name="daily_sales",
-    registry_url="http://localhost:8000",
-)
+# Option B — from an already-loaded DataContract
+validator = DataContractValidator(contract=my_contract)
 
-result = validator.validate()
+result = validator.validate()                  # reads from storage
+result = validator.validate_dataframe(df)      # gated in-memory pandas DataFrame or PyArrow Table/RecordBatch
 ```
 
 ### Exceptions (`on_breach: fail` only)
@@ -156,6 +156,6 @@ if breaking:
     raise SystemExit(f"{len(breaking)} breaking change(s) — see above")
 ```
 
-`diff_contracts()` is a pure function — no I/O, no registry access — so it works equally well on two contracts loaded from files, fetched from the registry via `RegistryClient.get_contract_version(name, version)`, or built in memory (e.g. in a test asserting a proposed change is non-breaking).
+`diff_contracts()` is a pure function — no I/O — so it works equally well on two contracts loaded from files or built in memory (e.g. in a test asserting a proposed change is non-breaking).
 
 For auto-generated signatures and docstrings, see the [API Reference](api-reference.md).

@@ -23,32 +23,31 @@ uv run ruff check .          # lint
 uv run mypy                  # type-check
 ```
 
-All three run automatically on every push/PR via CI — a PR won't merge cleanly if any of them fail. Please keep new functionality covered by tests — the project maintains ~99% coverage. Unit tests live in `tests/unit/` and should not touch real storage or the network (use `validate_dataframe()` and the injectable `_http_client`/`_registry_client` parameters). Integration tests in `tests/integration/` may use a real SQLite database and a FastAPI `TestClient`.
+All three run automatically on every push/PR via CI — a PR won't merge cleanly if any of them fail. Please keep new functionality covered by tests — the project maintains ~95% coverage (enforced at >=85% in CI). Unit tests live in `tests/unit/` and should not touch real storage or the network (use `validate_dataframe()`). Integration tests in `tests/integration/` exercise real Parquet/SQLite/DuckDB runs.
 
 ## Project structure
 
 ```
 akad/
-├── akad/                   # Core package — install this on Airflow workers
+├── akad/                   # Core package — install this on Airflow/Glue workers
 │   ├── models/             # Contract and result Pydantic models
-│   ├── readers/            # ParquetReader, SQLReader
-│   ├── validators/         # Schema, Freshness, Volume, Quality validators
-│   ├── notifiers/          # Webhook, Email notifiers
-│   ├── engine.py           # Orchestrates readers + validators
-│   ├── sdk.py               # DataContractValidator — main public API
-│   ├── profiler.py          # akad infer — dataset profiling, starter contract generation
-│   ├── cli.py                # akad CLI
-│   └── registry_client.py  # HTTP client for the registry
-├── registry/               # FastAPI registry service
-├── dashboard/              # FastAPI + Jinja2 + Tailwind observability dashboard
-├── lab/                    # End-to-end Docker test lab
+│   ├── readers/            # ParquetReader (local/S3), SQLReader, IcebergReader, pluggable registry
+│   ├── rules/              # Whitelist AST expression compiler & DuckDB rule context
+│   ├── validators/         # Schema, Freshness, Volume, Quality, Business, Row, Aggregate, Reconciliation, Temporal, Transition
+│   ├── engine.py           # Orchestrates readers + validators + column pruning
+│   ├── sdk.py              # DataContractValidator — main public API
+│   ├── profiler.py         # akad infer — dataset profiling, starter contract generation
+│   ├── differ.py           # akad diff — breaking change detection
+│   ├── trace.py            # akad trace — regulatory traceability matrix
+│   ├── secrets.py          # ${ENV_VAR} interpolation & result redaction
+│   ├── metrics.py          # Lightweight operational counters
+│   └── cli.py              # akad CLI
 ├── tests/
-│   ├── unit/               # Validator unit tests
-│   ├── integration/        # Engine + registry API tests
-│   └── fixtures/           # Sample contract YAML files
+│   ├── unit/               # Validator, engine, CLI, SDK unit tests
+│   ├── integration/        # Multi-table/multi-month & Parquet integration tests
+│   └── fixtures/           # Sample contract YAML & golden JSON files
 ├── contracts/              # Example contracts
-├── .github/workflows/      # CI (test + lint), docs deploy, PyPI publish
-├── docker-compose.yml
+├── .github/workflows/      # CI (multi-OS/Python matrix + coverage gate), docs deploy, PyPI publish
 └── pyproject.toml
 ```
 

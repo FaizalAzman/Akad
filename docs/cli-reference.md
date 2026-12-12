@@ -2,27 +2,19 @@
 
 ```
 akad infer     --name NAME      [--format parquet|sql]  [--location PATH | --connection-string URL --table-name NAME]  [--output PATH]
-akad diff      --old PATH --new PATH | --name NAME --old-version V --new-version V --registry-url URL  [--output text|json]
+akad diff      --old PATH --new PATH  [--output text|json]
 akad check     --contract PATH  [--strict]
-akad publish   --contract PATH  --registry-url URL
-akad validate  --contract PATH  [--registry-url URL]  [--output text|json]  [--periods RANGE]  [--max-keys N]
+akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]
 akad trace     --contract PATH  [--format csv|md]  [--output PATH]
-akad list      --registry-url URL
-akad history   --name NAME      --registry-url URL     [--limit N]
 ```
-
-Every command that talks to the registry accepts `--token`, defaulting to `$AKAD_API_TOKEN`. Publishing needs a token; reads only need one if the registry requires auth for reads (see [Running the Registry](registry.md#authentication)).
 
 | Command | Purpose | CI-friendly |
 |---|---|---|
 | `akad infer` | Profile an existing dataset and scaffold a starter contract YAML | — |
-| `akad diff` | Compare two contract versions; flag breaking vs non-breaking changes | Yes — fail the build on a breaking contract change |
+| `akad diff` | Compare two contract YAML files; flag breaking vs non-breaking changes | Yes — fail the build on a breaking contract change |
 | `akad check` | Parse and validate contract YAML syntax without touching data. Warns about unknown keys; `--strict` fails on them | Yes — run with `--strict` to catch typos before they hit a pipeline |
-| `akad publish` | Register a contract version with the registry. Re-publishing identical content is a no-op; changed content under an existing version is rejected, and the command exits `1` | Yes — publish on merge |
 | `akad validate` | Run full validation against the dataset; exits `0` compliant, `1` breach, `2` could not be evaluated (unreadable dataset, erroring rule, bad contract) | Yes — fail the build on a breach or error |
-| `akad trace` | Write the clause-to-rule matrix of a contract (CSV or Markdown). Needs no data | Yes: publish it with the contract |
-| `akad list` | List all current contracts in the registry | — |
-| `akad history` | Show recent validation runs for a contract | — |
+| `akad trace` | Write the clause-to-rule matrix of a contract (CSV or Markdown). Needs no data | Yes — export it with the contract |
 
 ## `akad validate`: options for multi-row rules
 
@@ -69,19 +61,15 @@ This is a **starting point, not a finished contract** — every inferred rule re
 
 Review and tighten the output before relying on it in CI or production.
 
-## `akad diff` — flag breaking changes before you publish
+## `akad diff` — flag breaking changes before you merge
 
-Compares two contract versions and classifies every change as **breaking** or **non-breaking** for a consumer relying on the old contract's guarantees.
+Compares two contract YAML files and classifies every change as **breaking** or **non-breaking** for a consumer relying on the old contract's guarantees.
 
 ```bash
-# Two local files
 akad diff --old contracts/daily_sales.yaml --new contracts/daily_sales.next.yaml
-
-# Two versions already published to the registry
-akad diff --name daily_sales --old-version 1.0.0 --new-version 1.1.0 --registry-url http://localhost:8000
 ```
 
-Exits `1` if any breaking change is found — wire it into CI on the contracts repo to catch breaking changes before they're published, not after a consumer's pipeline breaks.
+Exits `1` if any breaking change is found — wire it into CI on your contracts repo to catch breaking changes before merge, not after a consumer's pipeline breaks.
 
 The rule applied throughout: **loosening** a guarantee is breaking, **tightening** one is not.
 
@@ -115,4 +103,8 @@ The rule applied throughout: **loosening** a guarantee is breaking, **tightening
 | `periods` changed or removed | Breaking | The meaning of every month-based rule changes |
 | `periods` added | Non-breaking | Additive |
 
-Out of scope by design: metadata (name, owner, tags), notifications, and consumer lists aren't compared — they don't affect what the data looks like to a consumer. `on_breach` and `check_column` changes are pipeline-internal, not surfaced either.
+| `on_breach: fail → warn` | Breaking | Enforcement was loosened |
+| `enforce_no_extra_columns: true → false` | Breaking | Extra undeclared columns are now permitted |
+| `dataset` (`format`, `location`, `table_name`) changed | Breaking | Dataset source target changed |
+
+Out of scope by design: metadata (name, owner, tags) and consumer lists aren't compared — they don't affect what the data looks like to a consumer.
