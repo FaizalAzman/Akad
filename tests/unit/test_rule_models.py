@@ -380,7 +380,7 @@ class TestRejections:
 
     def test_periods_reject_another_grain(self):
         with pytest.raises(ValidationError, match="grain"):
-            PeriodsSpec.model_validate({"grain": "week"})
+            PeriodsSpec.model_validate({"grain": "fortnight"})
 
 
 class TestRuleSources:

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 
@@ -66,15 +67,32 @@ def _is_timestamp_like(s: pd.Series, *, timezone_aware: bool | None = None) -> b
     return is_tz if timezone_aware else not is_tz
 
 
+def _is_array_like(s: pd.Series) -> bool:
+    if isinstance(s.dtype, pd.ArrowDtype):
+        dt = s.dtype.pyarrow_dtype
+        return bool(pa.types.is_list(dt) or pa.types.is_large_list(dt) or pa.types.is_fixed_size_list(dt))
+    return object_values_are(s, (list, tuple, np.ndarray))
+
+
+def _is_struct_like(s: pd.Series) -> bool:
+    if isinstance(s.dtype, pd.ArrowDtype):
+        dt = s.dtype.pyarrow_dtype
+        return bool(pa.types.is_struct(dt) or pa.types.is_map(dt))
+    return object_values_are(s, dict)
+
+
 _TYPE_CHECKS = {
     # pandas 3.x uses StringDtype (str(dtype)=="str"); older uses object dtype
     ColumnType.STRING:    _is_string_like,
     ColumnType.INTEGER:   is_integer_like,
+    ColumnType.LONG:      is_integer_like,
     ColumnType.FLOAT:     lambda s: bool(pd.api.types.is_float_dtype(s)),
     ColumnType.BOOLEAN:   _is_boolean_like,
     ColumnType.DATE:      _is_date_like,
     ColumnType.TIMESTAMP: lambda s: _is_timestamp_like(s),
     ColumnType.DECIMAL:   _is_decimal_like,
+    ColumnType.ARRAY:     _is_array_like,
+    ColumnType.STRUCT:    _is_struct_like,
 }
 
 

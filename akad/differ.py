@@ -80,11 +80,11 @@ def _diff_column(path: str, old: ColumnSpec, new: ColumnSpec) -> list[DiffEntry]
     if old.allowed_values != new.allowed_values:
         old_set = set(old.allowed_values or [])
         new_set = set(new.allowed_values or [])
-        added   = sorted(new_set - old_set)
-        removed = sorted(old_set - new_set)
+        added   = sorted(new_set - old_set, key=str)
+        removed = sorted(old_set - new_set, key=str)
         if old.allowed_values is None:
             entries.append(DiffEntry(
-                DiffSeverity.NON_BREAKING, f"{path}.allowed_values", f"added constraint: {sorted(new_set)}",
+                DiffSeverity.NON_BREAKING, f"{path}.allowed_values", f"added constraint: {sorted(new_set, key=str)}",
             ))
         elif new.allowed_values is None:
             entries.append(DiffEntry(
@@ -119,7 +119,17 @@ def _diff_schema(old: DataContract, new: DataContract) -> list[DiffEntry]:
         for name in sorted(old_cols.keys() & new_cols.keys())
         for entry in _diff_column(f"schema.columns.{name}", old_cols[name], new_cols[name])
     ]
-    return [*removed, *added, *changed]
+    extra: list[DiffEntry] = []
+    old_strict = bool(old.schema_.enforce_no_extra_columns) if old.schema_ else False
+    new_strict = bool(new.schema_.enforce_no_extra_columns) if new.schema_ else False
+    if old_strict != new_strict:
+        severity = DiffSeverity.BREAKING if old_strict and not new_strict else DiffSeverity.NON_BREAKING
+        extra.append(DiffEntry(
+            severity,
+            "schema.enforce_no_extra_columns",
+            f"changed from {old_strict} to {new_strict}",
+        ))
+    return [*removed, *added, *changed, *extra]
 
 
 def _diff_volume(old: DataContract, new: DataContract) -> list[DiffEntry]:
@@ -276,6 +286,29 @@ def _diff_datasets_and_periods(old: DataContract, new: DataContract) -> list[Dif
     return entries
 
 
+def _diff_enforcement_and_dataset(old: DataContract, new: DataContract) -> list[DiffEntry]:
+    entries: list[DiffEntry] = []
+    if old.on_breach != new.on_breach:
+        severity = (
+            DiffSeverity.BREAKING
+            if old.on_breach == "fail" and new.on_breach == "warn"
+            else DiffSeverity.NON_BREAKING
+        )
+        entries.append(DiffEntry(
+            severity, "on_breach", f"changed from {old.on_breach!r} to {new.on_breach!r}",
+        ))
+    for field in ("format", "location", "table_name"):
+        old_val = getattr(old.dataset, field)
+        new_val = getattr(new.dataset, field)
+        if old_val != new_val:
+            entries.append(DiffEntry(
+                DiffSeverity.BREAKING,
+                f"dataset.{field}",
+                f"changed from {old_val!r} to {new_val!r}",
+            ))
+    return entries
+
+
 def diff_contracts(old: DataContract, new: DataContract) -> list[DiffEntry]:
     """Compare *old* and *new* contract versions.
 
@@ -285,6 +318,7 @@ def diff_contracts(old: DataContract, new: DataContract) -> list[DiffEntry]:
     compared — they don't affect what the data looks like to a consumer.
     """
     return [
+        *_diff_enforcement_and_dataset(old, new),
         *_diff_schema(old, new),
         *_diff_volume(old, new),
         *_diff_freshness(old, new),

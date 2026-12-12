@@ -61,11 +61,14 @@ class _ContractModel(BaseModel):
 class ColumnType(StrEnum):
     STRING    = "string"
     INTEGER   = "integer"
+    LONG      = "long"
     FLOAT     = "float"
     BOOLEAN   = "boolean"
     DATE      = "date"
     TIMESTAMP = "timestamp"
     DECIMAL   = "decimal"
+    ARRAY     = "array"
+    STRUCT    = "struct"
 
 
 class _OmitUnsetExtras(_ContractModel):
@@ -128,11 +131,13 @@ class FreshnessSpec(_OmitUnsetExtras):
 
 
 class VolumeSpec(_OmitUnsetExtras):
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("scope",)
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("scope", "max_drop_percentage", "max_spike_percentage")
 
-    min_rows: int | None = None
-    max_rows: int | None = None
-    scope:    Literal["full", "filtered"] = "full"
+    min_rows:             int | None = None
+    max_rows:             int | None = None
+    scope:                Literal["full", "filtered"] = "full"
+    max_drop_percentage:  float | None = None
+    max_spike_percentage: float | None = None
 
 
 class QualityRule(_ContractModel):
@@ -540,7 +545,7 @@ class PeriodsSpec(_ContractModel):
     dataset that has one. The months of a run are given at run time."""
 
     column: str = "period"
-    grain:  Literal["month"] = "month"
+    grain:  Literal["month", "day", "week", "year"] = "month"
     keys:   dict[str, list[str]] = {}
 
     @model_validator(mode="after")
@@ -559,9 +564,12 @@ class OwnerSpec(_ContractModel):
     email: str
 
 
+_SEMVER_RE = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$"
+
+
 class MetadataSpec(_ContractModel):
     name:        str
-    version:     str
+    version:     str = Field(pattern=_SEMVER_RE)
     description: str | None = None
     owner:       OwnerSpec
     tags:        list[str] = []

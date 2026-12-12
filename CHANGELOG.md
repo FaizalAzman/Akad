@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.15.0] - 2026-12-13
+
+### Added
+- **Expanded contract format & differ coverage (#27):**
+  - Added `long`, `array`, and `struct` column types to `ColumnType` and `SchemaValidator`.
+  - Expanded `PeriodsSpec.grain` to support `"month"`, `"day"`, `"week"`, and `"year"`.
+  - Added relative/trend volume checks (`VolumeSpec.max_drop_percentage` and `max_spike_percentage`).
+  - Enforced Semantic Versioning locally on `MetadataSpec.version`.
+  - Updated `akad.differ` to detect `on_breach` loosening (`fail` → `warn`), `schema.enforce_no_extra_columns` loosening (`True` → `False`), and `dataset` target changes (`format`, `location`, `table_name`) as `BREAKING`.
+
 ## [2.14.0] - 2026-12-13
 
 ### Added
