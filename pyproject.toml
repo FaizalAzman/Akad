@@ -33,9 +33,9 @@ dependencies = [
 ]
 
 [project.urls]
-"Source Code"   = "https://github.com/ParmenidesSartre/Akad"
-"Bug Tracker"   = "https://github.com/ParmenidesSartre/Akad/issues"
-"Documentation" = "https://parmenidessartre.github.io/Akad/"
+"Source Code"   = "https://github.com/FaizalAzman/Akad"
+"Bug Tracker"   = "https://github.com/FaizalAzman/Akad/issues"
+"Documentation" = "https://faizalazman.github.io/Akad/"
 
 [project.optional-dependencies]
 # pip install akad-framework[registry]  — run the registry server

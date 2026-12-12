@@ -94,4 +94,4 @@ reconciliation_rules:
     by: [period]
 ```
 
-Install DuckDB for these sections: `pip install "akad-framework[rules]"`. See also the full [example contract](https://github.com/ParmenidesSartre/Akad/blob/main/contracts/example_financing_book.yaml).
+Install DuckDB for these sections: `pip install "akad-framework[rules]"`. See also the full [example contract](https://github.com/FaizalAzman/Akad/blob/main/contracts/example_financing_book.yaml).

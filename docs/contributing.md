@@ -5,7 +5,7 @@ Issues and pull requests are welcome.
 ## Development setup
 
 ```bash
-git clone https://github.com/ParmenidesSartre/Akad.git
+git clone https://github.com/FaizalAzman/Akad.git
 cd Akad
 
 pip install uv
@@ -52,8 +52,8 @@ akad/
 └── pyproject.toml
 ```
 
-See the [Changelog](https://github.com/ParmenidesSartre/Akad/blob/main/CHANGELOG.md) for release history.
+See the [Changelog](https://github.com/FaizalAzman/Akad/blob/main/CHANGELOG.md) for release history.
 
 ## License
 
-[MIT](https://github.com/ParmenidesSartre/Akad/blob/main/LICENSE) © Faizal Azman
+[MIT](https://github.com/FaizalAzman/Akad/blob/main/LICENSE) © Faizal Azman

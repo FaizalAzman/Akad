@@ -3,7 +3,7 @@
 [![PyPI version](https://img.shields.io/pypi/v/akad-framework.svg?cacheSeconds=300)](https://pypi.org/project/akad-framework/)
 [![Python versions](https://img.shields.io/pypi/pyversions/akad-framework.svg?cacheSeconds=300)](https://pypi.org/project/akad-framework/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Docs](https://img.shields.io/badge/docs-mkdocs--material-blue.svg)](https://parmenidessartre.github.io/Akad/)
+[![Docs](https://img.shields.io/badge/docs-mkdocs--material-blue.svg)](https://faizalazman.github.io/Akad/)
 
 **Akad** (Malay/Arabic: *contract, covenant* — the term for the underlying contract of any Islamic finance product) is a lightweight Python library for defining, enforcing, and monitoring data quality contracts on batch datasets. Built for data engineering pipelines — works standalone, in Airflow, or any Python environment.
 
@@ -107,7 +107,7 @@ If the contract can't be evaluated at all (unreadable dataset, erroring rule) th
 - Published versions are immutable (identical re-publish is a no-op, changed content is rejected); versions must be semver
 - Bearer-token auth on writes (`AKAD_API_TOKENS`), optionally on reads too
 - PostgreSQL backend for production; SQLite for local dev. Schema migrations run automatically on startup
-- Interactive API docs at `/docs`. See [Running the Registry](https://parmenidessartre.github.io/Akad/registry/) for operating it
+- Interactive API docs at `/docs`. See [Running the Registry](https://faizalazman.github.io/Akad/registry/) for operating it
 
 ### Observability Dashboard
 
@@ -383,7 +383,7 @@ transition_rules:
     forbid: true
 ```
 
-See [Rules across rows, tables and months](https://parmenidessartre.github.io/Akad/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
+See [Rules across rows, tables and months](https://faizalazman.github.io/Akad/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
 
 ## CLI Reference
 
@@ -510,7 +510,7 @@ DataContractValidator(
 ## Development Setup
 
 ```bash
-git clone https://github.com/ParmenidesSartre/Akad.git
+git clone https://github.com/FaizalAzman/Akad.git
 cd Akad
 
 # Install with all extras + dev tools

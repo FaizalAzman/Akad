@@ -1,8 +1,8 @@
 site_name: Akad
 site_description: A lightweight data contract framework for automated data quality enforcement
-site_url: https://parmenidessartre.github.io/Akad/
-repo_url: https://github.com/ParmenidesSartre/Akad
-repo_name: ParmenidesSartre/Akad
+site_url: https://faizalazman.github.io/Akad/
+repo_url: https://github.com/FaizalAzman/Akad
+repo_name: FaizalAzman/Akad
 
 theme:
   name: material
@@ -65,4 +65,4 @@ nav:
   - Running the Registry: registry.md
   - Roadmap: roadmap.md
   - Contributing: contributing.md
-  - Changelog: https://github.com/ParmenidesSartre/Akad/blob/main/CHANGELOG.md
+  - Changelog: https://github.com/FaizalAzman/Akad/blob/main/CHANGELOG.md

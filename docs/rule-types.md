@@ -8,7 +8,7 @@
 - `temporal_rules` look at the **months of one entity**.
 - `transition_rules` look at how a **state column changes** from one month to the next.
 
-Contracts without these sections behave exactly as before. This page assumes you know the [contract format](contract-reference.md). The examples come from a financing book (a bank's loans), checked against credit-quality rules. The full contract is [`contracts/example_financing_book.yaml`](https://github.com/ParmenidesSartre/Akad/blob/main/contracts/example_financing_book.yaml).
+Contracts without these sections behave exactly as before. This page assumes you know the [contract format](contract-reference.md). The examples come from a financing book (a bank's loans), checked against credit-quality rules. The full contract is [`contracts/example_financing_book.yaml`](https://github.com/FaizalAzman/Akad/blob/main/contracts/example_financing_book.yaml).
 
 ## When to use which rule type
 
