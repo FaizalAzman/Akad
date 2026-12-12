@@ -2,6 +2,20 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.5.0] - 2026-12-13
+
+### Added
+- **Typed `allowed_values` (#20):** `ColumnSpec.allowed_values` now accepts `str | int | float | bool` values instead of strings only.
+- **`VolumeSpec.scope` (#20):** Volume bounds default to `scope: full` (evaluated against the full dataset before period filtering); set `scope: filtered` to apply bounds to the period-filtered slice.
+- **`col('name')` expression helper (#20):** Reference column names containing spaces or hyphens in both `business_rules` and SQL-compiled rules (`col('prefix', 'name')`).
+
+### Fixed
+- **Quality & row-rule edge cases (#20):**
+  - `min_value` / `max_value` on an all-null column now returns `SKIPPED` instead of `FAIL`, and non-numeric/incomparable columns return a per-rule `ERROR` instead of crashing the validator.
+  - `max_duplicate_percentage` now ignores null values (`series.dropna().duplicated()`) instead of inflating duplicate rates on nullable columns.
+  - Case-insensitive column name collisions in DuckDB rule contexts now fail clearly with a load error instead of silently colliding.
+  - Keyless `row_rules` now report deterministic 1-based source row numbers (`__akad_row`) instead of unstable `ROW_NUMBER() OVER ()`.
+
 ## [2.4.0] - 2026-12-13
 
 ### Added

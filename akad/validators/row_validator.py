@@ -39,6 +39,9 @@ class RowValidator(ContextValidator):
         if keys:
             return CompiledRule(f"SELECT {columns('t', keys)} FROM {table} t WHERE {failing}", keys, rule.expect)
 
-        # No key is declared: report the position of the row among the rows checked.
-        numbered = f'(SELECT *, ROW_NUMBER() OVER () AS "__row" FROM {table})'
-        return CompiledRule(f'SELECT t."__row" AS "row" FROM {numbered} t WHERE {failing}', ["row"], rule.expect)
+        # No key is declared: report the deterministic 1-based source row number.
+        return CompiledRule(
+            f'SELECT t."__akad_row" AS "row" FROM {table} t WHERE {failing} ORDER BY t."__akad_row"',
+            ["row"],
+            rule.expect,
+        )

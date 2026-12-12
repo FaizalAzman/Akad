@@ -90,6 +90,13 @@ def quote(identifier: str) -> str:
     return f'"{identifier}"'
 
 
+def quote_column(name: str) -> str:
+    """Quote an arbitrary column name (including spaces or hyphens) for SQL."""
+    if not name or "\x00" in name:
+        raise ExpressionError(f"{name!r} is not a valid column name")
+    return '"' + name.replace('"', '""') + '"'
+
+
 def literal(value: object) -> str:
     """A Python constant as a SQL literal."""
     if value is None:
@@ -149,7 +156,7 @@ class Scope:
         alias, columns = self.tables[qualifier]
         if columns is not None and name not in columns:
             raise ExpressionError(f"unknown column {name!r} in {qualifier!r}")
-        return f"{alias}.{quote(name)}"
+        return f"{alias}.{quote_column(name)}"
 
 
 class _AnyScope(Scope):
@@ -157,10 +164,10 @@ class _AnyScope(Scope):
     before the datasets (and so the column names) are known."""
 
     def bare(self, name: str) -> str:
-        return quote(name)
+        return quote_column(name)
 
     def qualified(self, qualifier: str, name: str) -> str:
-        return f"{quote(qualifier)}.{quote(name)}"
+        return f"{quote(qualifier)}.{quote_column(name)}"
 
 
 @dataclass
@@ -291,8 +298,10 @@ class _Compiler:
         return literal(node.value)
 
     def _call(self, node: ast.Call) -> str:
+        if isinstance(node.func, ast.Name) and node.func.id == "col":
+            return self._col_call(node)
         if not isinstance(node.func, ast.Name) or node.func.id not in _FUNCTIONS:
-            allowed = ", ".join(sorted(_FUNCTIONS))
+            allowed = ", ".join(sorted((*_FUNCTIONS, "col")))
             raise ExpressionError(f"only these functions are allowed: {allowed}")
         if node.keywords:
             raise ExpressionError("keyword arguments are not allowed")
@@ -306,6 +315,18 @@ class _Compiler:
         args = [self.compile(a) for a in node.args]
         any_null = " OR ".join(f"{a} IS NULL" for a in args)
         return template.format(*args, args=", ".join(args), any_null=any_null)
+
+    def _col_call(self, node: ast.Call) -> str:
+        if node.keywords or len(node.args) not in (1, 2):
+            raise ExpressionError("col() takes col('column name') or col('prefix', 'column name')")
+        if not all(isinstance(a, ast.Constant) and isinstance(a.value, str) for a in node.args):
+            raise ExpressionError("col() arguments must be string literals")
+        if len(node.args) == 1:
+            name = node.args[0].value  # type: ignore[attr-defined]
+            return self.scope.bare(name)
+        qualifier = node.args[0].value  # type: ignore[attr-defined]
+        name = node.args[1].value  # type: ignore[attr-defined]
+        return self.scope.qualified(qualifier, name)
 
 
 def _parse(text: str) -> ast.expr:

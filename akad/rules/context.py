@@ -73,6 +73,42 @@ _NUMERIC_TYPES = (
 )
 
 
+_INTERNAL_ROW_COL = "__akad_row"
+
+
+def _find_case_collisions(columns: list[str]) -> list[tuple[str, str]]:
+    seen: dict[str, str] = {}
+    collisions: list[tuple[str, str]] = []
+    for col in columns:
+        low = col.lower()
+        if low in seen and seen[low] != col:
+            collisions.append((seen[low], col))
+        else:
+            seen[low] = col
+    return collisions
+
+
+def _prepare_frame(
+    frame: pd.DataFrame,
+    column: str | None,
+    batch: tuple[dt.date, dt.date] | None,
+) -> tuple[pd.DataFrame | None, str | None]:
+    collisions = _find_case_collisions([str(c) for c in frame.columns])
+    if collisions:
+        pairs = ", ".join(f"{a!r}/{b!r}" for a, b in collisions)
+        return None, f"case-insensitive column name collision: {pairs}"
+    frame = frame.assign(**{_INTERNAL_ROW_COL: range(1, len(frame) + 1)})
+    if column is not None and column in frame.columns:
+        try:
+            frame = frame.assign(**{column: to_month_start(frame[column])})
+        except Exception as exc:
+            return None, f"cannot read column {column!r} as months: {exc}"
+        if batch is not None:
+            months = frame[column]
+            frame = frame[(months >= pd.Timestamp(batch[0])) & (months <= pd.Timestamp(batch[1]))]
+    return frame, None
+
+
 def _is_numeric_type(sql_type: str) -> bool:
     """True for the SQL types that ROUND and subtraction accept."""
     return sql_type.upper().split("(")[0].strip() in _NUMERIC_TYPES
@@ -110,16 +146,11 @@ class RuleContext:
         batch = parse_periods(periods)
 
         for alias, frame in frames.items():
-            if column is not None and column in frame.columns:
-                try:
-                    frame = frame.assign(**{column: to_month_start(frame[column])})
-                except Exception as exc:
-                    ctx.load_errors[alias] = f"cannot read column {column!r} as months: {exc}"
-                    continue
-                if batch is not None:
-                    months = frame[column]
-                    frame = frame[(months >= pd.Timestamp(batch[0])) & (months <= pd.Timestamp(batch[1]))]
-            ctx.frames[alias] = frame
+            prepared, err = _prepare_frame(frame, column, batch)
+            if err is not None or prepared is None:
+                ctx.load_errors[alias] = err or "failed to prepare frame"
+            else:
+                ctx.frames[alias] = prepared
 
         if batch is not None:
             ctx.first_period, ctx.last_period = batch
@@ -166,7 +197,7 @@ class RuleContext:
 
     def columns(self, alias: str) -> frozenset[str]:
         self.table(alias)
-        return frozenset(str(c) for c in self.frames[alias].columns)
+        return frozenset(str(c) for c in self.frames[alias].columns if str(c) != _INTERNAL_ROW_COL)
 
     def require_columns(self, alias: str, names: list[str]) -> None:
         missing = [n for n in names if n not in self.columns(alias)]

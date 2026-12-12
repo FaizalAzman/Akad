@@ -157,31 +157,42 @@ class _SafeBusinessExprEvaluator:
     def _eval_call(self, node: ast.Call) -> Any:
         if node.keywords:
             raise ValueError("Keyword arguments are not allowed in business rule expressions")
-        # Method form: col.isnull() / col.isna() / col.notnull() / col.notna()
         if isinstance(node.func, ast.Attribute):
-            if node.func.attr not in _NULL_METHODS or node.args:
-                raise ValueError(f"Unsupported method call: .{node.func.attr}()")
-            target = self._eval_node(node.func.value)
-            if not isinstance(target, pd.Series):
-                raise ValueError(f".{node.func.attr}() must be called on a column expression")
-            return target.isna() if node.func.attr in {"isnull", "isna"} else target.notna()
-        # Function form: isnull(x), notnull(x), coalesce(a, b, ...), abs(x)
+            return self._eval_method_call(node)
         if isinstance(node.func, ast.Name):
-            fname = node.func.id
-            args = [self._eval_node(a) for a in node.args]
-            if fname in _NULL_METHODS and len(args) == 1 and isinstance(args[0], pd.Series):
-                return args[0].isna() if fname in {"isnull", "isna"} else args[0].notna()
-            if fname == "abs" and len(args) == 1:
-                return abs(args[0])
-            if fname == "coalesce" and len(args) >= 2:
-                out = args[0] if isinstance(args[0], pd.Series) else pd.Series(args[0], index=self._df.index)
-                for fallback in args[1:]:
-                    out = out.combine_first(
-                        fallback if isinstance(fallback, pd.Series) else pd.Series(fallback, index=self._df.index)
-                    )
-                return out
-            raise ValueError(f"Unsupported function call: {fname}()")
+            return self._eval_func_call(node.func.id, node.args)
         raise ValueError("Unsupported call expression")
+
+    def _eval_method_call(self, node: ast.Call) -> pd.Series:
+        assert isinstance(node.func, ast.Attribute)  # noqa: S101
+        if node.func.attr not in _NULL_METHODS or node.args:
+            raise ValueError(f"Unsupported method call: .{node.func.attr}()")
+        target = self._eval_node(node.func.value)
+        if not isinstance(target, pd.Series):
+            raise ValueError(f".{node.func.attr}() must be called on a column expression")
+        return target.isna() if node.func.attr in {"isnull", "isna"} else target.notna()
+
+    def _eval_func_call(self, fname: str, raw_args: list[ast.expr]) -> Any:
+        if fname == "col":
+            if len(raw_args) != 1 or not isinstance(raw_args[0], ast.Constant) or not isinstance(raw_args[0].value, str):
+                raise ValueError("col() requires a single string literal column name")
+            col_name = raw_args[0].value
+            if col_name not in self._df.columns:
+                raise NameError(f"name {col_name!r} is not defined")
+            return self._df[col_name]
+        args = [self._eval_node(a) for a in raw_args]
+        if fname in _NULL_METHODS and len(args) == 1 and isinstance(args[0], pd.Series):
+            return args[0].isna() if fname in {"isnull", "isna"} else args[0].notna()
+        if fname == "abs" and len(args) == 1:
+            return abs(args[0])
+        if fname == "coalesce" and len(args) >= 2:
+            out = args[0] if isinstance(args[0], pd.Series) else pd.Series(args[0], index=self._df.index)
+            for fallback in args[1:]:
+                out = out.combine_first(
+                    fallback if isinstance(fallback, pd.Series) else pd.Series(fallback, index=self._df.index)
+                )
+            return out
+        raise ValueError(f"Unsupported function call: {fname}()")
 
 
 def _exempt_rows(df: pd.DataFrame, rule: BusinessRule, contract: DataContract) -> pd.Series | None:

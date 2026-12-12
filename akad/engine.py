@@ -136,6 +136,7 @@ def validate_dataframe(
     now = _now or datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")
 
+    full_df = df
     try:
         df = _restrict_to_batch(df, contract, periods)
     except Exception as exc:
@@ -146,7 +147,14 @@ def validate_dataframe(
 
     for v in all_validators:
         try:
-            results = v.validate(df, contract, reader_last_modified)
+            target_df = (
+                full_df
+                if isinstance(v, VolumeValidator)
+                and contract.volume is not None
+                and contract.volume.scope == "full"
+                else df
+            )
+            results = v.validate(target_df, contract, reader_last_modified)
             all_clause_results.extend(results)
         except Exception as exc:
             all_clause_results.append(ClauseResult(

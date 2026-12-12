@@ -42,7 +42,8 @@ class QualityValidator(Validator):
                 ))
 
             if rule.max_duplicate_percentage is not None:
-                dup_pct = (series.duplicated().sum() / total) * 100
+                non_null_dups = series.dropna().duplicated().sum()
+                dup_pct = (non_null_dups / total) * 100
                 results.append(ClauseResult.check(
                     "quality.duplicate_percentage", rule.column, dup_pct <= rule.max_duplicate_percentage,
                     expected=f"<= {rule.max_duplicate_percentage}%", observed=f"{dup_pct:.2f}%",
@@ -50,19 +51,43 @@ class QualityValidator(Validator):
                 ))
 
             if rule.min_value is not None:
-                min_obs = series.min()
-                results.append(ClauseResult.check(
-                    "quality.min_value", rule.column, min_obs >= rule.min_value,
-                    expected=f">= {rule.min_value}", observed=str(min_obs),
-                    fail_message=f'Column "{rule.column}" min value {min_obs} is below {rule.min_value}',
-                ))
+                results.append(_check_bound(series, rule.column, rule.min_value, is_min=True))
 
             if rule.max_value is not None:
-                max_obs = series.max()
-                results.append(ClauseResult.check(
-                    "quality.max_value", rule.column, max_obs <= rule.max_value,
-                    expected=f"<= {rule.max_value}", observed=str(max_obs),
-                    fail_message=f'Column "{rule.column}" max value {max_obs} exceeds {rule.max_value}',
-                ))
+                results.append(_check_bound(series, rule.column, rule.max_value, is_min=False))
 
         return results
+
+
+def _check_bound(series: pd.Series, column: str, bound: float, *, is_min: bool) -> ClauseResult:
+    clause_type = "quality.min_value" if is_min else "quality.max_value"
+    op_label = ">=" if is_min else "<="
+    non_null = series.dropna()
+    if non_null.empty:
+        return ClauseResult(
+            clause_type=clause_type,
+            clause_target=column,
+            status=ClauseStatus.SKIPPED,
+            expected=f"{op_label} {bound}",
+            observed="all values are null",
+            message=f'Column "{column}" has no non-null values to check {clause_type}',
+        )
+    try:
+        obs = non_null.min() if is_min else non_null.max()
+        passed = bool(obs >= bound) if is_min else bool(obs <= bound)
+    except TypeError as exc:
+        return ClauseResult(
+            clause_type=clause_type,
+            clause_target=column,
+            status=ClauseStatus.ERROR,
+            expected=f"{op_label} {bound}",
+            observed=f"incomparable column dtype ({series.dtype})",
+            message=f'Column "{column}" cannot be compared with numeric bound {bound}: {exc}',
+        )
+    verb = "min value" if is_min else "max value"
+    relation = "is below" if is_min else "exceeds"
+    return ClauseResult.check(
+        clause_type, column, passed,
+        expected=f"{op_label} {bound}", observed=str(obs),
+        fail_message=f'Column "{column}" {verb} {obs} {relation} {bound}',
+    )

@@ -92,7 +92,7 @@ class ColumnSpec(_OmitUnsetExtras):
     type:           ColumnType
     nullable:       bool = True
     description:    str | None = None
-    allowed_values: list[str] | None = None
+    allowed_values: list[str | int | float | bool] | None = None
     timezone_aware: bool | None = None
 
 
@@ -121,9 +121,12 @@ class FreshnessSpec(_OmitUnsetExtras):
         return v
 
 
-class VolumeSpec(_ContractModel):
+class VolumeSpec(_OmitUnsetExtras):
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("scope",)
+
     min_rows: int | None = None
     max_rows: int | None = None
+    scope:    Literal["full", "filtered"] = "full"
 
 
 class QualityRule(_ContractModel):

@@ -131,7 +131,11 @@ class SchemaValidator(Validator):
                 ))
 
             if col.allowed_values is not None:
-                invalid = sorted(set(series.dropna().unique()) - set(col.allowed_values))[:10]
+                allowed_set = set(col.allowed_values)
+                invalid = sorted(
+                    (v for v in series.dropna().unique() if v not in allowed_set),
+                    key=str,
+                )[:10]
                 results.append(ClauseResult.check(
                     "schema.allowed_values", col.name, not invalid,
                     expected=f"values in {col.allowed_values}", observed=f"unexpected values: {invalid}",
