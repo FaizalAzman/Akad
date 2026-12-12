@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [2.6.0] - 2026-12-13
+
+### Added
+- **Fail-closed gate controls (#16):**
+  - `DataContract.on_error` (`"warn" | "fail" | None`) to enforce failing on evaluation errors independently of `on_breach`.
+  - `DataContractValidator(..., on_breach=..., on_error=..., fail_on_skipped=..., strict=...)` overrides for pipeline gates.
+  - `load_contract(..., strict=True)` to reject unknown contract keys with `ValueError`.
+  - `fail_on_skipped=True` on `validate()` / `validate_dataframe()` so any `SKIPPED` clause produces a `BREACH`.
+
+### Fixed
+- **Gate bypass fixes (#16):**
+  - Passing `periods=` when the contract has no `periods` section or the period column is missing now returns `ERROR` instead of silently validating the unfiltered DataFrame.
+  - Quality rules targeting a missing column now return `FAIL` instead of `SKIPPED`, and zero-row datasets emit an explicit `SKIPPED` clause instead of no clause.
+  - Unknown contract keys with `null` values now emit `UnknownContractKeyWarning` (while keeping the three legacy removed registry fields silent when `null`).
+
 ## [2.5.0] - 2026-12-13
 
 ### Added

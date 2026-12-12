@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from akad import engine as eng
 from akad.contract_loader import load_contract
@@ -37,6 +38,10 @@ class DataContractValidator:
         _registry_client: RegistryClient | None = None,  # injectable — used in tests
         periods: str | tuple | None = None,   # months to check, e.g. "2023-12..2024-12"
         max_keys: int = 20,                   # violating keys reported per rule; 0 = all
+        on_breach: Literal["warn", "fail"] | None = None,
+        on_error: Literal["warn", "fail"] | None = None,
+        fail_on_skipped: bool = False,
+        strict: bool = False,
     ):
         if contract_path is not None and contract_name is not None:
             raise ValueError("Provide either contract_path or contract_name, not both.")
@@ -47,7 +52,7 @@ class DataContractValidator:
         )
 
         if contract_path is not None:
-            self.contract = load_contract(contract_path)
+            self.contract = load_contract(contract_path, strict=strict)
         elif contract_name is None:
             raise ValueError("One of contract_path or contract_name is required.")
         elif self.registry is None:
@@ -59,6 +64,9 @@ class DataContractValidator:
         self._notifiers       = notifiers  # None → use defaults; [] → disable
         self.periods          = periods
         self.max_keys         = max_keys
+        self._on_breach       = on_breach
+        self._on_error        = on_error
+        self.fail_on_skipped  = fail_on_skipped
 
     def validate(self) -> ValidationResult:
         """Run validation.
@@ -69,11 +77,15 @@ class DataContractValidator:
           couldn't be evaluated at all (unreadable dataset, erroring rule) —
           a gate that can't see the data must not let the pipeline through.
         """
-        if self.periods is None and self.max_keys == 20:
+        if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
             result = eng.validate(self.contract, self.extra_validators)
         else:
             result = eng.validate(
-                self.contract, self.extra_validators, periods=self.periods, max_keys=self.max_keys,
+                self.contract,
+                self.extra_validators,
+                periods=self.periods,
+                max_keys=self.max_keys,
+                fail_on_skipped=self.fail_on_skipped,
             )
 
         if result.is_breach or result.overall_status == OverallStatus.ERROR:
@@ -82,19 +94,21 @@ class DataContractValidator:
         if self.registry:
             self.registry.post_validation_result(result)
 
-        if self.contract.on_breach == "fail":
-            name = self.contract.metadata.name
-            if result.is_breach:
-                raise DataContractBreachError(
-                    f'Contract "{name}" breached. {len(result.failed_clauses)} clause(s) failed.',
-                    result=result,
-                )
-            if result.overall_status == OverallStatus.ERROR:
-                reason = result.error_message or f"{len(result.errored_clauses)} clause(s) errored"
-                raise DataContractEvaluationError(
-                    f'Contract "{name}" could not be evaluated: {reason}',
-                    result=result,
-                )
+        effective_on_breach = self._on_breach or self.contract.on_breach
+        effective_on_error = self._on_error or self.contract.on_error or effective_on_breach
+        name = self.contract.metadata.name
+
+        if result.is_breach and effective_on_breach == "fail":
+            raise DataContractBreachError(
+                f'Contract "{name}" breached. {len(result.failed_clauses)} clause(s) failed.',
+                result=result,
+            )
+        if result.overall_status == OverallStatus.ERROR and effective_on_error == "fail":
+            reason = result.error_message or f"{len(result.errored_clauses)} clause(s) errored"
+            raise DataContractEvaluationError(
+                f'Contract "{name}" could not be evaluated: {reason}',
+                result=result,
+            )
 
         return result
 

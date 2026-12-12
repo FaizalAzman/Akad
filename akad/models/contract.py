@@ -26,6 +26,9 @@ class UnknownContractKeyWarning(UserWarning):
     """
 
 
+_LEGACY_REMOVED_KEYS = frozenset({"catalog_uri", "namespace", "slack_webhook"})
+
+
 class _ContractModel(BaseModel):
     """Base for every contract section: warns about keys it doesn't define."""
 
@@ -38,9 +41,12 @@ class _ContractModel(BaseModel):
             # `on` for join keys, so give the key its name back.
             if True in data and "on" in known and "on" not in data:
                 data = {("on" if k is True else k): v for k, v in data.items()}
-            # A key set to null declares nothing, so there's no rule to lose. Contracts
-            # published by earlier versions store removed fields that way.
-            unknown = sorted(str(k) for k, v in data.items() if k not in known and v is not None)
+            # Legacy removed fields stored as null in old registry entries stay silent;
+            # any other unknown key warns even when its value is null.
+            unknown = sorted(
+                str(k) for k, v in data.items()
+                if k not in known and not (v is None and str(k) in _LEGACY_REMOVED_KEYS)
+            )
             if unknown:
                 warnings.warn(
                     f"{cls.__name__}: unknown key(s) {unknown} are ignored, so any rule they "
@@ -592,15 +598,16 @@ PRIMARY_ALIAS = "snapshot"
 
 class DataContract(_OmitUnsetExtras):
     _omit_when_default: ClassVar[tuple[str, ...]] = (
-        "datasets", "periods", "row_rules",
+        "on_error", "datasets", "periods", "row_rules",
         "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules",
     )
 
-    api_version:    Literal["datacontract/v1"]    = Field(alias="apiVersion")
+    api_version:    Literal["datacontract/v1"]      = Field(alias="apiVersion")
     kind:           Literal["DataContract"]
     metadata:       MetadataSpec
     dataset:        DatasetSpec
-    on_breach:      Literal["warn", "fail"]       = "warn"
+    on_breach:      Literal["warn", "fail"]         = "warn"
+    on_error:       Literal["warn", "fail"] | None  = None
     consumers:      list[ConsumerSpec]            = []
     schema_:        SchemaSpec | None             = Field(None, alias="schema")
     freshness:      FreshnessSpec | None          = None

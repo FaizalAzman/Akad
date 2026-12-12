@@ -21,16 +21,24 @@ class QualityValidator(Validator):
                 results.append(ClauseResult(
                     clause_type="quality",
                     clause_target=rule.column,
-                    status=ClauseStatus.SKIPPED,
+                    status=ClauseStatus.FAIL,
                     expected="column present",
                     observed="column missing",
-                    message=f'Quality rule skipped: column "{rule.column}" not found',
+                    message=f'Quality rule failed: column "{rule.column}" not found',
                 ))
                 continue
 
             series = df[rule.column]
             total  = len(series)
             if total == 0:
+                results.append(ClauseResult(
+                    clause_type="quality",
+                    clause_target=rule.column,
+                    status=ClauseStatus.SKIPPED,
+                    expected="non-empty dataset",
+                    observed="0 rows",
+                    message=f'Quality rule skipped: column "{rule.column}" has 0 rows',
+                ))
                 continue
 
             if rule.max_null_percentage is not None:

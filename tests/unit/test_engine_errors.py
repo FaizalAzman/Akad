@@ -85,7 +85,8 @@ class TestEmptyDataset:
 
         quality = [c for c in result.clause_results
                    if c.clause_type.startswith("quality")]
-        assert quality == []
+        assert len(quality) == 1
+        assert quality[0].status == ClauseStatus.SKIPPED
         assert result.row_count == 0
 
     def test_empty_dataframe_still_fails_volume(self):

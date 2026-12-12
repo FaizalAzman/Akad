@@ -70,11 +70,11 @@ class TestValueRange:
 
 
 class TestMissingColumn:
-    def test_skipped_when_column_not_found(self):
+    def test_failed_when_column_not_found(self):
         df = pd.DataFrame({"other": [1, 2]})
         contract = make_contract(quality=[{"column": "missing_col", "max_null_percentage": 0.0}])
         results = QualityValidator().validate(df, contract, None)
-        assert results[0].status == ClauseStatus.SKIPPED
+        assert results[0].status == ClauseStatus.FAIL
 
 
 class TestNoQualityRules:

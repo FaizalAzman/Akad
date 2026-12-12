@@ -66,6 +66,7 @@ def validate(
     *,
     periods: Periods = None,
     max_keys: int = 20,
+    fail_on_skipped: bool = False,
 ) -> ValidationResult:
     """Run all validators against the dataset described in *contract*.
 
@@ -111,7 +112,8 @@ def validate(
 
     return validate_dataframe(
         df, contract, extra_validators, last_modified, _now=now,
-        datasets=datasets, periods=periods, max_keys=max_keys, _load_errors=load_errors,
+        datasets=datasets, periods=periods, max_keys=max_keys,
+        _load_errors=load_errors, fail_on_skipped=fail_on_skipped,
     )
 
 
@@ -126,6 +128,7 @@ def validate_dataframe(
     periods: Periods = None,
     max_keys: int = 20,
     _load_errors: dict[str, str] | None = None,
+    fail_on_skipped: bool = False,
 ) -> ValidationResult:
     """Run all validators against a pre-loaded DataFrame.
 
@@ -171,10 +174,11 @@ def validate_dataframe(
             _run_context_validators(df, contract, datasets or {}, periods, max_keys, _load_errors or {})
         )
 
-    has_fail  = any(r.status == ClauseStatus.FAIL  for r in all_clause_results)
-    has_error = any(r.status == ClauseStatus.ERROR for r in all_clause_results)
+    has_fail    = any(r.status == ClauseStatus.FAIL    for r in all_clause_results)
+    has_error   = any(r.status == ClauseStatus.ERROR   for r in all_clause_results)
+    has_skipped = any(r.status == ClauseStatus.SKIPPED for r in all_clause_results)
 
-    if has_fail:
+    if has_fail or (fail_on_skipped and has_skipped):
         overall = OverallStatus.BREACH
     elif has_error:
         overall = OverallStatus.ERROR
@@ -195,9 +199,13 @@ def validate_dataframe(
 def _restrict_to_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) -> pd.DataFrame:
     """Keep the rows of the months being checked, when months were given."""
     batch = parse_periods(periods)
-    column = contract.periods.column if contract.periods else None
-    if batch is None or column is None or column not in df.columns:
+    if batch is None:
         return df
+    column = contract.periods.column if contract.periods else None
+    if column is None:
+        raise ValueError("periods was given, but the contract declares no 'periods' section")
+    if column not in df.columns:
+        raise ValueError(f"period column {column!r} not found in dataset")
     months = to_month_start(df[column])
     return df[(months >= pd.Timestamp(batch[0])) & (months <= pd.Timestamp(batch[1]))]
 
