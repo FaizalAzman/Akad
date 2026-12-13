@@ -6,17 +6,31 @@ non-breaking for a consumer relying on the OLD contract's guarantees.
 The rule applied throughout: loosening a producer guarantee is breaking
 (a consumer that relied on the old, stricter guarantee may now fail);
 tightening one is non-breaking (anything that satisfied the new, stricter
-guarantee also satisfied the old, looser one). Any change to the definition
-of an aggregate, reconciliation, temporal or transition rule, or to the
-periods, is conservatively breaking, because strictness cannot be judged
-statically.
+guarantee also satisfied the old, looser one). Raising a maximum, lowering a
+minimum, removing a check and moving a gate from ``fail`` to ``warn`` are all
+loosening, so all are BREAKING. Any change to the definition of an aggregate,
+reconciliation, temporal or transition rule, or to the periods, is
+conservatively breaking, because strictness cannot be judged statically.
+
+How it stays complete: the differ walks the pydantic ``DataContract`` model
+field by field, so every field is compared, and classifies each change with
+``_POLICY``, a table keyed by field path (``*`` stands for one item of a
+list or mapping: a column name, a rule name, a dataset alias). A field with
+no entry in the table is still reported, as BREAKING, and the unit test
+``test_every_contract_field_has_a_diff_policy`` fails until it is given one.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from enum import StrEnum
+import datetime as dt
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
+from enum import Enum, StrEnum
+from typing import Any, get_args
 
-from akad.models.contract import ColumnSpec, DataContract
+from pydantic import BaseModel
+from pydantic.fields import FieldInfo
+
+from akad.models.contract import DataContract
 
 
 class DiffSeverity(StrEnum):
@@ -31,313 +45,551 @@ class DiffEntry:
     message:  str
 
 
-def _bound_diff(
-    path: str,
-    old: float | None,
-    new: float | None,
-    *,
-    higher_is_looser: bool,
-) -> DiffEntry | None:
-    """Compare an optional numeric bound.
+_BREAKING     = DiffSeverity.BREAKING
+_NON_BREAKING = DiffSeverity.NON_BREAKING
+
+
+@dataclass(frozen=True)
+class _Context:
+    """The two whole contracts, for policies that read a sibling field."""
+
+    old: DataContract
+    new: DataContract
+
+
+# ─── Leaf policies: classify one changed value ───────────────────────────────
+#
+# A leaf receives the old and new values as plain JSON-like data (enums as
+# their value, dates as ISO text, models as dicts). None means "not set".
+
+
+class _Leaf:
+    def classify(self, path: str, old: Any, new: Any, ctx: _Context) -> DiffEntry:
+        raise NotImplementedError
+
+
+@dataclass(frozen=True)
+class _Fixed(_Leaf):
+    """Every change has the same severity.
+
+    *template* formats the message from ``{old}`` and ``{new}``. With
+    *show_values* False the values are left out of the message, for fields
+    that may hold credentials (connection strings, catalog properties).
+    """
+
+    severity:    DiffSeverity
+    template:    str | None = None
+    show_values: bool = True
+
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        if self.template is not None:
+            message = self.template.format(old=old, new=new)
+        elif not self.show_values:
+            message = "changed (values not shown)"
+        elif old is None:
+            message = f"set to {new!r}"
+        elif new is None:
+            message = f"removed (was {old!r})"
+        else:
+            message = f"changed from {old!r} to {new!r}"
+        return DiffEntry(self.severity, path, message)
+
+
+@dataclass(frozen=True)
+class _Bound(_Leaf):
+    """An optional numeric bound; None means no constraint.
 
     *higher_is_looser* is True for an upper-bound-style field (max_rows,
-    max_value, max_age_hours — a bigger number permits more), and False for
-    a lower-bound-style field (min_rows, min_value — a bigger number
+    max_value, max_age_hours: a bigger number permits more), and False for
+    a lower-bound-style field (min_rows, min_value: a bigger number
     permits less).
     """
-    if old == new:
-        return None
-    if old is None:
-        bound = f"<= {new}" if higher_is_looser else f">= {new}"
-        return DiffEntry(DiffSeverity.NON_BREAKING, path, f"added constraint ({bound})")
-    if new is None:
-        return DiffEntry(DiffSeverity.BREAKING, path, f"removed constraint (was {old})")
 
-    loosened = (new > old) if higher_is_looser else (new < old)
-    severity = DiffSeverity.BREAKING if loosened else DiffSeverity.NON_BREAKING
-    return DiffEntry(severity, path, f"changed from {old} to {new}")
+    higher_is_looser: bool
+
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        if old is None:
+            bound = f"<= {new}" if self.higher_is_looser else f">= {new}"
+            return DiffEntry(_NON_BREAKING, path, f"added constraint ({bound})")
+        if new is None:
+            return DiffEntry(_BREAKING, path, f"removed constraint (was {old})")
+        loosened = (new > old) if self.higher_is_looser else (new < old)
+        return DiffEntry(_BREAKING if loosened else _NON_BREAKING, path, f"changed from {old} to {new}")
 
 
-def _diff_column(path: str, old: ColumnSpec, new: ColumnSpec) -> list[DiffEntry]:
-    entries: list[DiffEntry] = []
+@dataclass(frozen=True)
+class _Flag(_Leaf):
+    """A boolean switch. *true_is_stricter* says which way tightens; None
+    (an absent section) counts as *default*."""
 
-    if old.type != new.type:
-        entries.append(DiffEntry(
-            DiffSeverity.BREAKING, f"{path}.type",
-            f"type changed from {old.type.value} to {new.type.value}",
-        ))
+    true_is_stricter: bool
+    default:          bool
+    loosened:         str | None = None
+    tightened:        str | None = None
 
-    if old.nullable != new.nullable:
-        if new.nullable:
-            entries.append(DiffEntry(
-                DiffSeverity.BREAKING, f"{path}.nullable", "became nullable (was guaranteed non-null)",
-            ))
-        else:
-            entries.append(DiffEntry(
-                DiffSeverity.NON_BREAKING, f"{path}.nullable", "became non-nullable (was nullable)",
-            ))
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        old = self.default if old is None else old
+        new = self.default if new is None else new
+        loosened = bool(old) == self.true_is_stricter
+        custom = self.loosened if loosened else self.tightened
+        return DiffEntry(
+            _BREAKING if loosened else _NON_BREAKING, path, custom or f"changed from {old} to {new}",
+        )
 
-    if old.allowed_values != new.allowed_values:
-        old_set = set(old.allowed_values or [])
-        new_set = set(new.allowed_values or [])
+
+@dataclass(frozen=True)
+class _Requirement(_Leaf):
+    """An optional requirement such as ``timezone_aware``: setting it
+    tightens, removing it or flipping it to the other value loosens."""
+
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        if old is None:
+            return DiffEntry(_NON_BREAKING, path, f"added constraint ({new})")
+        if new is None:
+            return DiffEntry(_BREAKING, path, f"removed constraint (was {old})")
+        return DiffEntry(_BREAKING, path, f"changed from {old} to {new}")
+
+
+def _gate_loosened(old: Any, new: Any) -> bool:
+    return bool(old == "fail" and new == "warn")
+
+
+@dataclass(frozen=True)
+class _OnBreach(_Leaf):
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        severity = _BREAKING if _gate_loosened(old, new) else _NON_BREAKING
+        return DiffEntry(severity, path, f"changed from {old!r} to {new!r}")
+
+
+@dataclass(frozen=True)
+class _OnError(_Leaf):
+    """``on_error`` unset falls back to ``on_breach``, so judge the value in effect."""
+
+    def classify(self, path: str, old: Any, new: Any, ctx: _Context) -> DiffEntry:
+        effective_old = old if old is not None else ctx.old.on_breach
+        effective_new = new if new is not None else ctx.new.on_breach
+        message = f"changed from {old!r} to {new!r}"
+        if old is None or new is None:
+            message += f" (in effect: {effective_old!r} -> {effective_new!r})"
+        severity = _BREAKING if _gate_loosened(effective_old, effective_new) else _NON_BREAKING
+        return DiffEntry(severity, path, message)
+
+
+@dataclass(frozen=True)
+class _AllowedValues(_Leaf):
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        old_set, new_set = set(old or []), set(new or [])
         added   = sorted(new_set - old_set, key=str)
         removed = sorted(old_set - new_set, key=str)
-        if old.allowed_values is None:
-            entries.append(DiffEntry(
-                DiffSeverity.NON_BREAKING, f"{path}.allowed_values", f"added constraint: {sorted(new_set, key=str)}",
-            ))
-        elif new.allowed_values is None:
-            entries.append(DiffEntry(
-                DiffSeverity.BREAKING, f"{path}.allowed_values", "removed constraint (no longer limited to a fixed set)",
-            ))
-        elif added:
-            entries.append(DiffEntry(
-                DiffSeverity.BREAKING, f"{path}.allowed_values", f"now allows additional values: {added}",
-            ))
-        else:
-            entries.append(DiffEntry(
-                DiffSeverity.NON_BREAKING, f"{path}.allowed_values", f"no longer allows: {removed}",
-            ))
-
-    return entries
+        if old is None:
+            return DiffEntry(_NON_BREAKING, path, f"added constraint: {sorted(new_set, key=str)}")
+        if new is None:
+            return DiffEntry(_BREAKING, path, "removed constraint (no longer limited to a fixed set)")
+        if added:
+            return DiffEntry(_BREAKING, path, f"now allows additional values: {added}")
+        return DiffEntry(_NON_BREAKING, path, f"no longer allows: {removed}")
 
 
-def _diff_schema(old: DataContract, new: DataContract) -> list[DiffEntry]:
-    old_cols = {c.name: c for c in (old.schema_.columns if old.schema_ else [])}
-    new_cols = {c.name: c for c in (new.schema_.columns if new.schema_ else [])}
+# ─── Container policies: where the walk goes deeper ──────────────────────────
 
-    removed = [
-        DiffEntry(DiffSeverity.BREAKING, f"schema.columns.{name}", "column removed")
-        for name in sorted(old_cols.keys() - new_cols.keys())
-    ]
-    added = [
-        DiffEntry(DiffSeverity.NON_BREAKING, f"schema.columns.{name}", "column added")
-        for name in sorted(new_cols.keys() - old_cols.keys())
-    ]
-    changed = [
-        entry
-        for name in sorted(old_cols.keys() & new_cols.keys())
-        for entry in _diff_column(f"schema.columns.{name}", old_cols[name], new_cols[name])
-    ]
-    extra: list[DiffEntry] = []
-    old_strict = bool(old.schema_.enforce_no_extra_columns) if old.schema_ else False
-    new_strict = bool(new.schema_.enforce_no_extra_columns) if new.schema_ else False
-    if old_strict != new_strict:
-        severity = DiffSeverity.BREAKING if old_strict and not new_strict else DiffSeverity.NON_BREAKING
-        extra.append(DiffEntry(
-            severity,
-            "schema.enforce_no_extra_columns",
-            f"changed from {old_strict} to {new_strict}",
-        ))
-    return [*removed, *added, *changed, *extra]
+_Summary = Callable[[str, Any, Any, list[DiffEntry]], list[DiffEntry]]
 
 
-def _diff_volume(old: DataContract, new: DataContract) -> list[DiffEntry]:
-    old_v, new_v = old.volume, new.volume
-    old_min = old_v.min_rows if old_v else None
-    new_min = new_v.min_rows if new_v else None
-    old_max = old_v.max_rows if old_v else None
-    new_max = new_v.max_rows if new_v else None
+@dataclass(frozen=True)
+class _Section:
+    """A nested (usually optional) model whose fields are compared one by one.
 
-    entries = [
-        _bound_diff("volume.min_rows", old_min, new_min, higher_is_looser=False),
-        _bound_diff("volume.max_rows", old_max, new_max, higher_is_looser=True),
-    ]
-    return [e for e in entries if e is not None]
+    With *summary*, the changes inside are folded into entries at the
+    section's own path instead (see ``_periods_summary``).
+    """
+
+    summary: _Summary | None = None
 
 
-def _diff_freshness(old: DataContract, new: DataContract) -> list[DiffEntry]:
-    old_age = old.freshness.max_age_hours if old.freshness else None
-    new_age = new.freshness.max_age_hours if new.freshness else None
-    e = _bound_diff("freshness.max_age_hours", old_age, new_age, higher_is_looser=True)
-    entries = [e] if e else []
-    # `unit` decides which instant each check_column value means, so any
-    # change to it alters what is checked: conservatively breaking.
-    if old.freshness and new.freshness and old.freshness.unit != new.freshness.unit:
-        entries.append(DiffEntry(
-            DiffSeverity.BREAKING, "freshness.unit",
-            f"epoch unit changed from {old.freshness.unit} to {new.freshness.unit}",
-        ))
-    return entries
+@dataclass(frozen=True)
+class _Keyed:
+    """A list or mapping of models, matched by a stable identity.
+
+    *identity* names the field that identifies a list item (column name,
+    rule name); a mapping is matched by its keys. Items whose identity
+    repeats (two quality rules on one column) are told apart by position:
+    ``quality.amount[2]``. An item on one side only is reported once, as
+    *added* or *removed*; a matched item has its fields compared under
+    ``<path>.*``. With *summary*, a matched item's changes are folded into
+    entries at the item's path (one entry per rule).
+    """
+
+    noun:     str
+    identity: str | None = None
+    added:    DiffSeverity = _NON_BREAKING
+    removed:  DiffSeverity = _BREAKING
+    summary:  _Summary | None = None
 
 
-_QUALITY_BOUND_FIELDS = (
-    ("max_null_percentage", True),
-    ("max_duplicate_percentage", True),
-    ("min_value", False),
-    ("max_value", True),
-)
+_Policy = _Leaf | _Section | _Keyed
 
 
-def _diff_quality(old: DataContract, new: DataContract) -> list[DiffEntry]:
-    old_rules = {r.column: r for r in old.quality}
-    new_rules = {r.column: r for r in new.quality}
+# ─── Summaries: one entry per rule, as `akad diff` has always printed ────────
 
-    removed = [
-        DiffEntry(DiffSeverity.BREAKING, f"quality.{col}", "quality rule removed")
-        for col in sorted(old_rules.keys() - new_rules.keys())
-    ]
-    added = [
-        DiffEntry(DiffSeverity.NON_BREAKING, f"quality.{col}", "quality rule added")
-        for col in sorted(new_rules.keys() - old_rules.keys())
-    ]
-    changed = [
-        e
-        for col in sorted(old_rules.keys() & new_rules.keys())
-        for field, higher_is_looser in _QUALITY_BOUND_FIELDS
-        if (e := _bound_diff(
-            f"quality.{col}.{field}",
-            getattr(old_rules[col], field), getattr(new_rules[col], field),
-            higher_is_looser=higher_is_looser,
-        )) is not None
-    ]
-    return [*removed, *added, *changed]
+def _changed_fields(path: str, entries: list[DiffEntry]) -> dict[str, DiffEntry]:
+    """The first-level field under *path* that each entry is about."""
+    out: dict[str, DiffEntry] = {}
+    for entry in entries:
+        field = entry.path[len(path) + 1:].split(".")[0]
+        if field not in out or entry.severity == _BREAKING:
+            out[field] = entry
+    return out
 
 
-def _diff_business_rules(old: DataContract, new: DataContract) -> list[DiffEntry]:
-    old_rules = {r.name: r for r in old.business_rules}
-    new_rules = {r.name: r for r in new.business_rules}
+_DOC_FIELDS = frozenset({"source", "description"})
 
-    removed = [
-        DiffEntry(DiffSeverity.BREAKING, f"business_rules.{name}", "business rule removed")
-        for name in sorted(old_rules.keys() - new_rules.keys())
-    ]
-    added = [
-        DiffEntry(DiffSeverity.NON_BREAKING, f"business_rules.{name}", "business rule added")
-        for name in sorted(new_rules.keys() - old_rules.keys())
-    ]
+
+def _rule_summary(path: str, _old: Any, _new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
+    fields = _changed_fields(path, entries)
+    if not fields:
+        return []
+    breaking = sorted(f for f, e in fields.items() if e.severity == _BREAKING)
+    if breaking:
+        return [DiffEntry(_BREAKING, path, f"definition changed: {', '.join(breaking)}")]
+    if set(fields) <= _DOC_FIELDS:
+        return [DiffEntry(_NON_BREAKING, path, "source or description changed")]
+    return [DiffEntry(_NON_BREAKING, path, f"changed: {', '.join(sorted(fields))}")]
+
+
+def _business_rule_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
+    fields = _changed_fields(path, entries)
     # An expression's strictness can't be inferred statically, so any change
-    # to an existing rule's logic is conservatively flagged as breaking —
+    # to an existing rule's logic is conservatively flagged as breaking:
     # better a false alarm a human dismisses than a silent gap in coverage.
-    changed: list[DiffEntry] = []
-    for name in sorted(old_rules.keys() & new_rules.keys()):
-        o, n = old_rules[name], new_rules[name]
-        path = f"business_rules.{name}"
-        if o.expression != n.expression:
-            changed.append(DiffEntry(
-                DiffSeverity.BREAKING, path,
-                f"expression changed from {o.expression!r} to {n.expression!r}",
-            ))
-            continue
-        enforcement = sorted(
-            f for f in _ENFORCEMENT_FIELDS if getattr(o, f) != getattr(n, f)
-        )
-        if enforcement:
-            changed.append(DiffEntry(
-                DiffSeverity.BREAKING, path, f"enforcement changed: {', '.join(enforcement)}",
-            ))
-            continue
-        if o.source != n.source:
-            changed.append(DiffEntry(DiffSeverity.NON_BREAKING, path, "source changed"))
-        if o.key != n.key:
+    if "expression" in fields:
+        return [DiffEntry(
+            _BREAKING, path, f"expression changed from {old.expression!r} to {new.expression!r}",
+        )]
+    breaking = sorted(f for f, e in fields.items() if e.severity == _BREAKING)
+    if breaking:
+        return [DiffEntry(_BREAKING, path, f"enforcement changed: {', '.join(breaking)}")]
+    out: list[DiffEntry] = []
+    for field in sorted(fields):
+        if field == "key":
             # The key only names the reported rows: which rows pass is unchanged.
-            changed.append(DiffEntry(
-                DiffSeverity.NON_BREAKING, path, f"key changed from {o.key} to {n.key}",
-            ))
-    return [*removed, *added, *changed]
+            out.append(DiffEntry(_NON_BREAKING, path, f"key changed from {old.key} to {new.key}"))
+        else:
+            out.append(DiffEntry(_NON_BREAKING, path, f"{field} changed"))
+    return out
 
 
-_ENFORCEMENT_FIELDS = ("severity", "override_column", "effective_from", "effective_to")
-
-_RULE_SECTIONS = ("row_rules", "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules")
-
-
-def _diff_rule_sections(old: DataContract, new: DataContract) -> list[DiffEntry]:
-    entries: list[DiffEntry] = []
-    for section in _RULE_SECTIONS:
-        old_rules = {r.name: r for r in getattr(old, section)}
-        new_rules = {r.name: r for r in getattr(new, section)}
-        entries.extend(
-            DiffEntry(DiffSeverity.BREAKING, f"{section}.{name}", "rule removed")
-            for name in sorted(old_rules.keys() - new_rules.keys())
-        )
-        entries.extend(
-            DiffEntry(DiffSeverity.NON_BREAKING, f"{section}.{name}", "rule added")
-            for name in sorted(new_rules.keys() - old_rules.keys())
-        )
-        for name in sorted(old_rules.keys() & new_rules.keys()):
-            o = old_rules[name].model_dump(mode="json", by_alias=True)
-            n = new_rules[name].model_dump(mode="json", by_alias=True)
-            for d in (o, n):
-                d.pop("description", None)
-                d.pop("source", None)
-            path = f"{section}.{name}"
-            # As with business-rule expressions, whether a changed expression,
-            # measure, threshold, tolerance, key or effective date is looser or
-            # stricter can't be judged statically, so any change is breaking.
-            differing = sorted(k for k in o.keys() | n.keys() if o.get(k) != n.get(k))
-            if differing:
-                entries.append(DiffEntry(
-                    DiffSeverity.BREAKING, path, f"definition changed: {', '.join(differing)}",
-                ))
-            elif (
-                old_rules[name].model_dump(mode="json", by_alias=True)
-                != new_rules[name].model_dump(mode="json", by_alias=True)
-            ):
-                entries.append(DiffEntry(
-                    DiffSeverity.NON_BREAKING, path, "source or description changed",
-                ))
-    return entries
+def _periods_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
+    if old is None:
+        return [DiffEntry(_NON_BREAKING, path, "period definition added")]
+    if new is None:
+        return [DiffEntry(_BREAKING, path, "period definition removed")]
+    if not entries:
+        return []
+    severity = _BREAKING if any(e.severity == _BREAKING for e in entries) else _NON_BREAKING
+    return [DiffEntry(severity, path, "period definition changed")]
 
 
-def _diff_datasets_and_periods(old: DataContract, new: DataContract) -> list[DiffEntry]:
-    entries = [
-        DiffEntry(DiffSeverity.BREAKING, f"datasets.{alias}", "dataset removed")
-        for alias in sorted(old.datasets.keys() - new.datasets.keys())
-    ]
-    entries += [
-        DiffEntry(DiffSeverity.NON_BREAKING, f"datasets.{alias}", "dataset added")
-        for alias in sorted(new.datasets.keys() - old.datasets.keys())
-    ]
-    old_p = old.periods.model_dump(mode="json", by_alias=True) if old.periods else None
-    new_p = new.periods.model_dump(mode="json", by_alias=True) if new.periods else None
-    if old_p is None and new_p is not None:
-        entries.append(DiffEntry(DiffSeverity.NON_BREAKING, "periods", "period definition added"))
-    elif old_p is not None and new_p is None:
-        entries.append(DiffEntry(DiffSeverity.BREAKING, "periods", "period definition removed"))
-    elif old_p != new_p:
-        entries.append(DiffEntry(DiffSeverity.BREAKING, "periods", "period definition changed"))
-    return entries
+# ─── The classification table ────────────────────────────────────────────────
+#
+# Every field of DataContract, at every depth, has an entry: a leaf policy
+# (the value is compared whole), _Section (compare the nested model's fields)
+# or _Keyed (match the items, then compare their fields under `.*`).
+
+_INFO     = _Fixed(_NON_BREAKING)   # documentation and ownership: no effect on the data
+_ALWAYS   = _Fixed(_BREAKING)       # any change alters what is read or checked
+_IDENTITY = _Fixed(_NON_BREAKING)   # the matching key of a _Keyed item: equal by construction
+
+# Where the data is read from. A connection string or catalog properties may
+# hold credentials, so their values never appear in the output.
+_DATASET_FIELDS: dict[str, _Policy] = {
+    "format":             _ALWAYS,
+    "location":           _ALWAYS,
+    "table_name":         _ALWAYS,
+    "connection_string":  _Fixed(_BREAKING, show_values=False),
+    "partition_column":   _ALWAYS,
+    "catalog_name":       _ALWAYS,
+    "catalog_properties": _Fixed(_BREAKING, show_values=False),
+}
+
+# Fields every rule type has (RuleMeta). Only the documentation is non-breaking.
+_RULE_META_FIELDS: dict[str, _Policy] = {
+    "name":            _IDENTITY,
+    "description":     _INFO,
+    "source":          _INFO,
+    "severity":        _ALWAYS,
+    "override_column": _ALWAYS,
+    "effective_from":  _ALWAYS,
+    "effective_to":    _ALWAYS,
+    "tolerance":       _ALWAYS,
+}
+
+# The definition of each rule type. Whether a changed expression, measure,
+# key or threshold is looser or stricter can't be judged statically, so
+# every change is breaking. Nested specs (measures, sides, lookups, ...) are
+# compared whole.
+_RULE_SECTIONS: dict[str, tuple[str, ...]] = {
+    "row_rules":            ("dataset", "where", "expect", "key"),
+    "aggregate_rules":      ("dataset", "group_by", "measures", "expect", "unique"),
+    "reconciliation_rules": ("kind", "left", "right", "sides", "by", "on", "match_where", "lookups",
+                             "expect", "missing"),
+    "temporal_rules":       ("kind", "dataset", "key", "when_previous", "current", "previous", "expect",
+                             "cond", "max"),
+    "transition_rules":     ("dataset", "state", "from", "to", "when", "when_exists", "forbid", "requires",
+                             "requires_run", "allowed_transitions"),
+}
 
 
-def _diff_enforcement_and_dataset(old: DataContract, new: DataContract) -> list[DiffEntry]:
-    entries: list[DiffEntry] = []
-    if old.on_breach != new.on_breach:
-        severity = (
-            DiffSeverity.BREAKING
-            if old.on_breach == "fail" and new.on_breach == "warn"
-            else DiffSeverity.NON_BREAKING
-        )
-        entries.append(DiffEntry(
-            severity, "on_breach", f"changed from {old.on_breach!r} to {new.on_breach!r}",
-        ))
-    for field in ("format", "location", "table_name"):
-        old_val = getattr(old.dataset, field)
-        new_val = getattr(new.dataset, field)
-        if old_val != new_val:
-            entries.append(DiffEntry(
-                DiffSeverity.BREAKING,
-                f"dataset.{field}",
-                f"changed from {old_val!r} to {new_val!r}",
-            ))
-    return entries
+def _prefixed(prefix: str, fields: Mapping[str, _Policy]) -> dict[str, _Policy]:
+    return {f"{prefix}.{name}": policy for name, policy in fields.items()}
+
+
+_POLICY: dict[str, _Policy] = {
+    "apiVersion": _ALWAYS,
+    "kind":       _ALWAYS,
+
+    "metadata":             _Section(),
+    "metadata.name":        _INFO,
+    "metadata.version":     _INFO,
+    "metadata.description": _INFO,
+    "metadata.owner":       _Section(),
+    "metadata.owner.team":  _INFO,
+    "metadata.owner.email": _INFO,
+    "metadata.tags":        _INFO,
+
+    "dataset": _Section(),
+    **_prefixed("dataset", _DATASET_FIELDS),
+
+    "on_breach": _OnBreach(),
+    "on_error":  _OnError(),
+
+    "consumers":         _Keyed("consumer", identity="team", removed=_NON_BREAKING),
+    "consumers.*.team":  _IDENTITY,
+    "consumers.*.email": _INFO,
+
+    "schema":                          _Section(),
+    "schema.enforce_no_extra_columns": _Flag(true_is_stricter=True, default=False),
+    "schema.columns":                  _Keyed("column", identity="name"),
+    "schema.columns.*.name":           _IDENTITY,
+    "schema.columns.*.type":           _Fixed(_BREAKING, template="type changed from {old} to {new}"),
+    "schema.columns.*.nullable":       _Flag(
+        true_is_stricter=False, default=True,
+        loosened="became nullable (was guaranteed non-null)",
+        tightened="became non-nullable (was nullable)",
+    ),
+    "schema.columns.*.description":    _INFO,
+    "schema.columns.*.allowed_values": _AllowedValues(),
+    "schema.columns.*.timezone_aware": _Requirement(),
+
+    "freshness":                         _Section(),
+    "freshness.max_age_hours":           _Bound(higher_is_looser=True),
+    "freshness.check_column":            _ALWAYS,   # a different column is checked
+    "freshness.timezone":                _ALWAYS,   # naive values move by hours, either way
+    "freshness.max_future_skew_minutes": _Bound(higher_is_looser=True),
+    # `unit` decides which instant each check_column value means.
+    "freshness.unit":                    _Fixed(_BREAKING, template="epoch unit changed from {old} to {new}"),
+
+    "volume":                      _Section(),
+    "volume.min_rows":             _Bound(higher_is_looser=False),
+    "volume.max_rows":             _Bound(higher_is_looser=True),
+    "volume.scope":                _ALWAYS,   # a different set of rows is counted
+    "volume.max_drop_percentage":  _Bound(higher_is_looser=True),
+    "volume.max_spike_percentage": _Bound(higher_is_looser=True),
+
+    "quality":                            _Keyed("quality rule", identity="column"),
+    "quality.*.column":                   _IDENTITY,
+    "quality.*.max_null_percentage":      _Bound(higher_is_looser=True),
+    "quality.*.max_duplicate_percentage": _Bound(higher_is_looser=True),
+    "quality.*.min_value":                _Bound(higher_is_looser=False),
+    "quality.*.max_value":                _Bound(higher_is_looser=True),
+
+    "business_rules": _Keyed("business rule", identity="name", summary=_business_rule_summary),
+    **_prefixed("business_rules.*", _RULE_META_FIELDS),
+    "business_rules.*.expression": _ALWAYS,
+    "business_rules.*.key":        _INFO,   # names the reported rows; which rows pass is unchanged
+
+    "datasets": _Keyed("dataset"),
+    **_prefixed("datasets.*", _DATASET_FIELDS),
+
+    "periods":        _Section(summary=_periods_summary),
+    "periods.column": _ALWAYS,
+    "periods.grain":  _ALWAYS,
+    "periods.keys":   _ALWAYS,
+
+    **{section: _Keyed("rule", identity="name", summary=_rule_summary) for section in _RULE_SECTIONS},
+    **{
+        f"{section}.*.{field}": policy
+        for section, own in _RULE_SECTIONS.items()
+        for field, policy in {**_RULE_META_FIELDS, **dict.fromkeys(own, _ALWAYS)}.items()
+    },
+}
+
+
+# ─── The walk ────────────────────────────────────────────────────────────────
+
+def _plain(value: Any) -> Any:
+    """*value* as JSON-like data, so equal contracts compare equal."""
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json", by_alias=True)
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, dt.date):
+        return value.isoformat()
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    return value
+
+
+def _model_class(annotation: Any) -> type[BaseModel] | None:
+    """The pydantic model inside a field type such as ``list[X]`` or ``X | None``."""
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation
+    for arg in get_args(annotation):
+        found = _model_class(arg)
+        if found is not None:
+            return found
+    return None
+
+
+def _is_default(info: FieldInfo, value: Any) -> bool:
+    return not info.is_required() and _plain(value) == _plain(info.get_default(call_default_factory=True))
+
+
+@dataclass(frozen=True)
+class _Walk:
+    ctx: _Context
+    out: list[DiffEntry]
+    #: "both" when the enclosing section exists in both contracts; "added" or
+    #: "removed" when it exists in only one, so only its set fields are reported.
+    mode: str = "both"
+
+    def into(self, out: list[DiffEntry], mode: str | None = None) -> _Walk:
+        return _Walk(self.ctx, out, mode or self.mode)
+
+    def model(self, cls: type[BaseModel], old: Any, new: Any, path: str, pattern: str) -> None:
+        for name, info in cls.model_fields.items():
+            key = info.alias or name
+            o = getattr(old, name) if old is not None else None
+            n = getattr(new, name) if new is not None else None
+            if self.mode != "both" and _is_default(info, n if self.mode == "added" else o):
+                continue
+            self.field(
+                info, o, n, f"{path}.{key}" if path else key, f"{pattern}.{key}" if pattern else key,
+            )
+
+    def field(self, info: FieldInfo, old: Any, new: Any, path: str, pattern: str) -> None:
+        policy = _POLICY.get(pattern)
+        if isinstance(policy, _Section):
+            self.section(policy, _required_model(info, pattern), old, new, path, pattern)
+        elif isinstance(policy, _Keyed):
+            self.keyed(policy, _required_model(info, pattern), old, new, path, pattern)
+        elif _plain(old) != _plain(new):
+            if policy is None:
+                entry = DiffEntry(
+                    _BREAKING, path,
+                    "changed; this field has no diff classification, so the change is treated as breaking",
+                )
+            else:
+                entry = policy.classify(path, _plain(old), _plain(new), self.ctx)
+            if self.mode == "added":
+                # A whole new section adds checks: nothing in it loosens one.
+                entry = replace(entry, severity=_NON_BREAKING)
+            self.out.append(entry)
+
+    def section(
+        self, policy: _Section, cls: type[BaseModel], old: Any, new: Any, path: str, pattern: str,
+    ) -> None:
+        if old is None and new is None:
+            return
+        if policy.summary is not None:
+            inner: list[DiffEntry] = []
+            if old is not None and new is not None:
+                self.into(inner).model(cls, old, new, path, pattern)
+            self.out.extend(policy.summary(path, old, new, inner))
+            return
+        mode = self.mode if old is not None and new is not None else ("added" if old is None else "removed")
+        self.into(self.out, mode).model(cls, old, new, path, pattern)
+
+    def keyed(
+        self, policy: _Keyed, cls: type[BaseModel], old: Any, new: Any, path: str, pattern: str,
+    ) -> None:
+        pairs, removed, added = _match(old, new, policy.identity)
+        for label, _item in sorted(removed, key=lambda r: r[0]):
+            self.out.append(DiffEntry(policy.removed, f"{path}.{label}", f"{policy.noun} removed"))
+        for label, _item in sorted(added, key=lambda a: a[0]):
+            self.out.append(DiffEntry(policy.added, f"{path}.{label}", f"{policy.noun} added"))
+        for label, o, n in sorted(pairs, key=lambda p: p[0]):
+            item_path = f"{path}.{label}"
+            inner: list[DiffEntry] = []
+            self.into(inner, "both").model(cls, o, n, item_path, f"{pattern}.*")
+            self.out.extend(policy.summary(item_path, o, n, inner) if policy.summary else inner)
+
+
+def _required_model(info: FieldInfo, pattern: str) -> type[BaseModel]:
+    cls = _model_class(info.annotation)
+    if cls is None:
+        raise TypeError(f"diff policy for {pattern!r} expects a nested model")
+    return cls
+
+
+def _groups(items: Any, identity: str | None) -> dict[str, list[Any]]:
+    """Items grouped by identity, in contract order."""
+    if not items:
+        return {}
+    if isinstance(items, Mapping):
+        return {str(k): [v] for k, v in items.items()}
+    groups: dict[str, list[Any]] = {}
+    for item in items:
+        groups.setdefault(str(getattr(item, identity)) if identity else "", []).append(item)
+    return groups
+
+
+def _label(key: str, index: int, count: int) -> str:
+    if not key:
+        return str(index + 1)   # a list without identity: positional
+    return key if count == 1 else f"{key}[{index + 1}]"
+
+
+def _match(
+    old: Any, new: Any, identity: str | None,
+) -> tuple[list[tuple[str, Any, Any]], list[tuple[str, Any]], list[tuple[str, Any]]]:
+    """Pair the items of two lists or mappings by identity.
+
+    Within one identity, identical items are paired first (so reordering or
+    removing one of two rules on a column is read correctly), then the rest
+    by position. Returns (label, old, new) pairs, removed and added items.
+    """
+    old_groups, new_groups = _groups(old, identity), _groups(new, identity)
+    pairs: list[tuple[str, Any, Any]] = []
+    removed: list[tuple[str, Any]] = []
+    added: list[tuple[str, Any]] = []
+    for key in [*old_groups, *(k for k in new_groups if k not in old_groups)]:
+        olds, news = old_groups.get(key, []), new_groups.get(key, [])
+        old_left, new_left = list(range(len(olds))), list(range(len(news)))
+        for i in range(len(olds)):
+            same = next((j for j in new_left if _plain(news[j]) == _plain(olds[i])), None)
+            if same is not None:
+                old_left.remove(i)
+                new_left.remove(same)
+        for i, j in zip(old_left, new_left, strict=False):
+            pairs.append((_label(key, i, len(olds)), olds[i], news[j]))
+        removed += [(_label(key, i, len(olds)), olds[i]) for i in old_left[len(new_left):]]
+        added += [(_label(key, j, len(news)), news[j]) for j in new_left[len(old_left):]]
+    return pairs, removed, added
 
 
 def diff_contracts(old: DataContract, new: DataContract) -> list[DiffEntry]:
     """Compare *old* and *new* contract versions.
 
     Returns every detected change, classified as BREAKING or NON_BREAKING
-    for a consumer relying on *old*'s guarantees. Pure function — no I/O,
-    no registry access. Metadata, notifications, and consumer lists are not
-    compared — they don't affect what the data looks like to a consumer.
+    for a consumer relying on *old*'s guarantees. Each entry's path is the
+    dotted field path, with list items named by their identity
+    (``schema.columns.amount.type``, ``quality.amount.min_value``,
+    ``datasets.gl.location``) and whole rules by their name
+    (``row_rules.R1``). Metadata, consumers and descriptions are reported
+    as NON_BREAKING. Pure function: no I/O, no registry access.
     """
-    return [
-        *_diff_enforcement_and_dataset(old, new),
-        *_diff_schema(old, new),
-        *_diff_volume(old, new),
-        *_diff_freshness(old, new),
-        *_diff_quality(old, new),
-        *_diff_business_rules(old, new),
-        *_diff_rule_sections(old, new),
-        *_diff_datasets_and_periods(old, new),
-    ]
+    out: list[DiffEntry] = []
+    _Walk(_Context(old, new), out).model(DataContract, old, new, "", "")
+    return out

@@ -214,6 +214,6 @@ if breaking:
     raise SystemExit(f"{len(breaking)} breaking change(s) — see above")
 ```
 
-`diff_contracts()` is a pure function with no I/O, so it works equally well on contracts loaded from files or constructed in memory (for example, in tests asserting that a contract update is non-breaking).
+Each `DiffEntry` has a `severity`, the dotted `path` of the changed field (for example `datasets.gl.location` or `quality.amount.min_value`) and a `message`. `diff_contracts()` is a pure function with no I/O, so it works equally well on contracts loaded from files or constructed in memory (for example, in tests asserting that a contract update is non-breaking).
 
 For auto-generated signatures and docstrings, see the [API Reference](./api-reference.mdx).
