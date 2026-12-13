@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/FaizalAzman/Akad/main/schemas/result-v1.json",
+  "title": "Akad validation result",
+  "description": "The result of one Akad validation run (ValidationResult.to_dict(), `akad validate -o json`), schema_version 1.x.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "contract_name",
+    "contract_version",
+    "dataset_location",
+    "validated_at",
+    "duration_ms",
+    "overall_status",
+    "row_count",
+    "error_message",
+    "clause_counts",
+    "clause_results"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Version of this format. Minor versions only add fields.",
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "run_id": {
+      "description": "Id of the run (32 hex characters); also in the run's log records as akad_run_id.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "contract_name": {
+      "type": "string"
+    },
+    "contract_version": {
+      "type": "string"
+    },
+    "dataset_location": {
+      "description": "Where the dataset was read from, as the contract gives it (credentials masked).",
+      "type": "string"
+    },
+    "validated_at": {
+      "description": "Start of the run, ISO 8601 in UTC.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "duration_ms": {
+      "description": "Milliseconds from the start of the run to the result.",
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "overall_status": {
+      "enum": [
+        "COMPLIANT",
+        "BREACH",
+        "ERROR"
+      ]
+    },
+    "row_count": {
+      "description": "Rows checked; null when the dataset could not be read.",
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "error_message": {
+      "description": "Why the run could not be evaluated (overall_status ERROR without clauses).",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "clause_counts": {
+      "description": "Number of clauses per status.",
+      "type": "object",
+      "required": [
+        "PASS",
+        "FAIL",
+        "SKIPPED",
+        "ERROR"
+      ],
+      "properties": {
+        "PASS": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "FAIL": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "SKIPPED": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ERROR": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "clause_results": {
+      "description": "Every clause checked, whatever its status, in a deterministic order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/clause"
+      }
+    }
+  },
+  "$defs": {
+    "clause": {
+      "type": "object",
+      "required": [
+        "clause_type",
+        "clause_target",
+        "status",
+        "expected",
+        "observed",
+        "message"
+      ],
+      "properties": {
+        "clause_type": {
+          "description": "e.g. schema.allowed_values, business_rule",
+          "type": "string"
+        },
+        "clause_target": {
+          "description": "Column or rule name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "enum": [
+            "PASS",
+            "FAIL",
+            "SKIPPED",
+            "ERROR"
+          ]
+        },
+        "expected": {
+          "description": "What the contract asks for. Any JSON value. Numbers stay numbers; Decimal values are strings (every digit kept); dates and datetimes are ISO 8601 strings; NaN and infinities are the strings \"NaN\", \"Infinity\" and \"-Infinity\".",
+          "type": [
+            "null",
+            "boolean",
+            "number",
+            "string",
+            "array",
+            "object"
+          ]
+        },
+        "observed": {
+          "description": "What the data showed. Any JSON value. Numbers stay numbers; Decimal values are strings (every digit kept); dates and datetimes are ISO 8601 strings; NaN and infinities are the strings \"NaN\", \"Infinity\" and \"-Infinity\".",
+          "type": [
+            "null",
+            "boolean",
+            "number",
+            "string",
+            "array",
+            "object"
+          ]
+        },
+        "message": {
+          "description": "Human-readable explanation; empty for a pass.",
+          "type": "string"
+        },
+        "rule_id": {
+          "description": "Present for rules that carry one.",
+          "type": "string"
+        },
+        "source": {
+          "description": "The clause(s) the rule enforces. Present when set.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "violating_keys": {
+          "description": "Keys of violating rows, sorted, at most max_keys. Present when set.",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

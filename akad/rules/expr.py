@@ -54,6 +54,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from akad.errors import AkadError
 from akad.rules import grain as grains
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -101,7 +102,7 @@ _COMPARE = {
 _ARITHMETIC = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/"}
 
 
-class ExpressionError(ValueError):
+class ExpressionError(AkadError, ValueError):
     """The expression is outside the grammar, or names something unknown."""
 
 

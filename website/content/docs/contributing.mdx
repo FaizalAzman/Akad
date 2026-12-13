@@ -57,13 +57,17 @@ akad/
 │   ├── trace.py            # akad trace — regulatory traceability matrix
 │   ├── secrets.py          # ${ENV_VAR} interpolation & result redaction
 │   ├── policy.py           # SecurityPolicy: what a contract's dataset may reach
-│   ├── metrics.py          # Lightweight operational counters
+│   ├── errors.py           # AkadError base, ContractLoadError
+│   ├── run.py              # run_id and the akad_* log fields
+│   ├── result_schema.py    # JSON Schema of the result format (writes schemas/result-v1.json)
+│   ├── schemas/            # packaged copy of result-v1.json
 │   └── cli.py              # akad CLI
 ├── tests/
 │   ├── unit/               # Validator, engine, CLI, SDK unit tests
 │   ├── integration/        # Multi-table/multi-month & Parquet integration tests
 │   └── fixtures/           # Sample contract YAML & golden JSON files
 ├── contracts/              # Example contracts
+├── schemas/                # Published JSON Schema of the result format
 ├── website/                # This site: Next.js + Fumadocs, docs in website/content/docs
 ├── .github/workflows/      # CI (OS × Python matrix, lowest-direct, extras, lint, site build), site deploy, release
 ├── .github/dependabot.yml  # Weekly updates: GitHub Actions (pinned by SHA), Python (uv), website (npm)

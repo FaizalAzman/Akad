@@ -1,0 +1,156 @@
+---
+title: "Result format"
+description: "The JSON shape of a validation result, its schema_version promise, and Akad's log fields."
+---
+
+Every validation run produces one `ValidationResult`. `result.to_dict()` turns it into plain JSON data, and `akad validate -o json` prints exactly that dict. Downstream tools (a results table, a dashboard, an alerting job) can depend on this shape.
+
+```python
+import json
+from akad import DataContractValidator, ValidationResult
+
+result = DataContractValidator(contract_path="contracts/sales.yaml").validate()
+payload = result.to_dict()                       # JSON data, no default= needed
+text = json.dumps(payload)
+
+same = ValidationResult.from_dict(json.loads(text))   # and back
+assert same.to_dict() == payload
+```
+
+## The shape
+
+```json
+{
+  "schema_version": "1.0",
+  "run_id": "3f2a9c0e8b7d4e61a5c2f0d9b8e7a6c5",
+  "contract_name": "daily_sales_silver",
+  "contract_version": "1.2.0",
+  "dataset_location": "s3://lake/silver/daily_sales/",
+  "validated_at": "2026-12-13T02:00:00.123456+00:00",
+  "duration_ms": 842.17,
+  "overall_status": "BREACH",
+  "row_count": 10432,
+  "error_message": null,
+  "clause_counts": {"PASS": 14, "FAIL": 1, "SKIPPED": 0, "ERROR": 0},
+  "clause_results": [
+    {
+      "clause_type": "quality.min_value",
+      "clause_target": "amount",
+      "status": "FAIL",
+      "expected": ">= 0.0",
+      "observed": "-250.0",
+      "message": "Column \"amount\" min value -250.0 is below 0.0"
+    },
+    {
+      "clause_type": "business_rule",
+      "clause_target": "positive_amount",
+      "status": "PASS",
+      "expected": "0 violating rows",
+      "observed": "0 violating row(s)",
+      "message": "",
+      "rule_id": "positive_amount",
+      "source": [{"doc": "sales-policy", "clause": "4.2", "status": "VERIFIED"}],
+      "violating_keys": []
+    }
+  ]
+}
+```
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schema_version` | string | Version of this format, `"1.0"` today. See [Stability](#stability). |
+| `run_id` | string | Id of the run, 32 hex characters. The engine creates it when the run starts; the same id is on every log record of the run. `null` only in results rebuilt from a payload that had none. |
+| `contract_name`, `contract_version` | string | From the contract's `metadata`. |
+| `dataset_location` | string | The contract's `dataset.location` (or `table_name`), with credentials masked. It comes from the contract and is not redacted. |
+| `validated_at` | string | Start of the run, ISO 8601 in UTC. |
+| `duration_ms` | number | Milliseconds from the start of the run to the result. |
+| `overall_status` | string | `COMPLIANT`, `BREACH` or `ERROR`. |
+| `row_count` | integer or null | Rows checked; `null` when the dataset could not be read. |
+| `error_message` | string or null | Why the run could not be evaluated (unreadable dataset, security policy refusal). |
+| `clause_counts` | object | Number of clauses per status: `PASS`, `FAIL`, `SKIPPED`, `ERROR`. Derived from `clause_results`. |
+| `clause_results` | array | **Every** clause, whatever its status, in a deterministic order. |
+
+Each clause has `clause_type`, `clause_target` (column or rule name, or `null`), `status`, `expected`, `observed` and `message` (a human-readable explanation, empty for a pass). Rules that carry them add `rule_id`, `source` (the clause or clauses the rule enforces) and `violating_keys` (sorted, at most `max_keys`); these three keys are left out when unset.
+
+### `expected` and `observed`
+
+These are JSON values, not always strings. The built-in validators report display strings (`">= 0.0"`, `"25.00%"`), so their output is as before. A custom validator may put numbers, lists, dicts or dates in a `ClauseResult`, and `to_dict()` converts them as follows (the same rules apply to `source` and `violating_keys`):
+
+| Python value | JSON |
+|---|---|
+| `int`, finite `float`, NumPy numbers | number |
+| `Decimal` | **string**, every digit kept (`Decimal("12.50")` → `"12.50"`) |
+| NaN, infinity | the strings `"NaN"`, `"Infinity"`, `"-Infinity"` (JSON has no such numbers) |
+| `date`, `datetime`, `pd.Timestamp` | ISO 8601 string |
+| `timedelta` | ISO 8601 duration (`"P0DT0H5M0S"`) |
+| `pd.NaT`, `pd.NA`, `None` | `null` |
+| tuple, list, array, set | array (sets sorted) |
+| dict | object with string keys |
+| enum | its value |
+| anything else | `str(value)` |
+
+`json.dumps(result.to_dict(), allow_nan=False)` therefore always works.
+
+## JSON Schema
+
+The schema is published at [`schemas/result-v1.json`](https://github.com/FaizalAzman/Akad/blob/main/schemas/result-v1.json) (JSON Schema draft 2020-12) and ships inside the package:
+
+```python
+import jsonschema
+from akad.result_schema import load_result_schema
+
+jsonschema.validate(result.to_dict(), load_result_schema())
+```
+
+Akad's own tests validate results against it, and fail if the committed file differs from the code that generates it (`uv run python -m akad.result_schema`).
+
+## Stability
+
+- Within `schema_version` 1.x, fields are only **added**, never removed, renamed or retyped. A new optional field raises the minor version (`1.1`).
+- A change that removes or retypes a field would be `2.0`. `ValidationResult.from_dict()` refuses a major version it does not know.
+- Objects in the schema allow further keys, so ignore keys you do not know.
+- The `message` texts are for people and may change in any release. Match on `clause_type`, `clause_target`, `status` and `rule_id` instead.
+- `from_dict()` also reads results written by earlier releases, which had no `schema_version`.
+
+### Changes from earlier releases
+
+- `to_dict()` gained `schema_version`, `clause_counts`, and always has `run_id` and `duration_ms` (the engine now sets them; before, only `DataContractValidator` did).
+- `expected` and `observed` used to be passed through `str()`. They are now JSON values (see above). Built-in clauses are unchanged; custom validators that put non-string values there now get structured JSON.
+- `akad validate -o json` used to print a reduced shape (`status`, `row_count`, `error_message`, `failed_clauses`, `errored_clauses`). It now prints `to_dict()`: read `overall_status` instead of `status`, and filter `clause_results` by `status` instead of reading `failed_clauses` and `errored_clauses`.
+
+## Redaction
+
+With redaction on (`--redact`, `redact_values=True` or `AKAD_REDACT_VALUES=1`), `akad validate -o json` prints `redact_result(result).to_dict()`: same shape, values read from the data masked. The result returned by `validate()` is not redacted; pass it through `akad.redact_result` before sending it anywhere. See [Redaction](./sdk-reference.mdx#redaction).
+
+## Logging
+
+Akad logs to the `akad.*` loggers (`akad.engine`, `akad.sdk`) and adds no handlers. Every record carries structured fields through `extra=`, prefixed `akad_` so they never clash with `LogRecord` attributes. The message text stays human-readable and names the run as `run_id=...`.
+
+| Field | On | Meaning |
+|---|---|---|
+| `akad_run_id` | every record | The run's id, the same as `result.run_id` |
+| `akad_contract` | every record | Contract name |
+| `akad_contract_version` | every record | Contract version |
+| `akad_status` | run summary, run error | `COMPLIANT`, `BREACH` or `ERROR` |
+| `akad_row_count` | engine run summary (`Validated ...`) | Rows checked |
+| `akad_clause_counts` | run summaries | Clauses per status, as in `clause_counts` |
+| `akad_duration_ms` | SDK run summary (`Validation ...`) | As in the result |
+| `akad_error_message` | run error (`Validation error ...`) | The run-level error, redacted when redaction is on |
+
+A JSON log formatter can pick these up directly. For example, with the standard library only:
+
+```python
+import json, logging
+
+class JsonFormatter(logging.Formatter):
+    def format(self, record):
+        fields = {k: v for k, v in vars(record).items() if k.startswith("akad_")}
+        return json.dumps({"level": record.levelname, "message": record.getMessage(), **fields})
+
+handler = logging.StreamHandler()
+handler.setFormatter(JsonFormatter())
+logging.getLogger("akad").addHandler(handler)
+logging.getLogger("akad").setLevel(logging.INFO)
+```
+
+Akad keeps no metrics of its own. To count runs or time them, read `overall_status`, `clause_counts` and `duration_ms` from the result or from these log fields, and send them to your metrics system.

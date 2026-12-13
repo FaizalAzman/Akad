@@ -5,6 +5,7 @@ from abc import ABC, abstractmethod
 import pandas as pd
 import pyarrow as pa
 
+from akad.errors import AkadError
 from akad.models.contract import DatasetSpec
 
 # Arrow types whose NumPy conversion loses information: an integer column with
@@ -36,7 +37,7 @@ def arrow_to_pandas(table: pa.Table) -> pd.DataFrame:
     return table.to_pandas(types_mapper=_NULLABLE_DTYPES.get)
 
 
-class DataReadError(Exception):
+class DataReadError(AkadError):
     """Raised when a DataReader cannot load the requested dataset."""
 
 

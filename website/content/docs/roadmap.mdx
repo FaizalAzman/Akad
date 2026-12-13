@@ -195,7 +195,7 @@ Goal: a team already using Airflow, Dagster, dbt or a catalog can adopt Akad wit
 - [ ] **Airflow provider package** (`apache-airflow-providers-akad` style): operator, deferrable sensor, connection type, lineage integration.
 - [ ] **Dagster integration** *(lower priority)*: contract → asset checks factory.
 - [ ] **dbt import** *(lower priority)*: `akad import dbt --manifest target/manifest.json`.
-- [ ] **Structured results schema** (JSON Schema published, versioned) so downstream tools can depend on it.
+- [x] **Structured results schema** (JSON Schema published, versioned) so downstream tools can depend on it. See [Result format](./result-format.mdx).
 - [ ] Row-level evidence: each failed clause carries the violating row count, a capped sample of primary keys, and the SQL or expression that found them.
 
 **Exit criteria:** the same contract runs from the CLI and Airflow, and its results appear in Marquez or DataHub with no custom glue.

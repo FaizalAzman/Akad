@@ -90,7 +90,7 @@ class TestCliOutput:
     def test_json_keeps_what_the_contract_says(self, tmp_path):
         res = runner.invoke(app, ["validate", "-c", str(_write_case(tmp_path)), "-o", "json", "--redact"])
         payload = json.loads(res.stdout)
-        by_type = {c["clause_type"]: c for c in payload["failed_clauses"]}
+        by_type = {c["clause_type"]: c for c in payload["clause_results"] if c["status"] == "FAIL"}
         assert by_type["quality.min_value"]["observed"] == REDACTED
         assert by_type["quality.min_value"]["clause_target"] == "amount"
         assert by_type["business_rule"]["violating_keys"] == [{"acct": REDACTED}]
@@ -122,7 +122,14 @@ class TestCliOutput:
         res = runner.invoke(app, ["validate", "-c", str(path), "-o", output])
         assert res.exit_code == 2
         assert f"Failed to read dataset: {REDACTED}" in res.output
-        _assert_clean(res.output)  # covers what the engine logs to stderr as well
+        text = res.output
+        if output == "json":
+            # The JSON is the full result (#52), so it carries dataset_location,
+            # which comes from the contract and is documented as not masked.
+            location = json.loads(res.stdout)["dataset_location"]
+            assert location == _missing_location(tmp_path)
+            text = text.replace(location, "<location>")
+        _assert_clean(text)  # covers what the engine logs to stderr as well
 
 
 # ─── engine and SDK logs ──────────────────────────────────────────────────────

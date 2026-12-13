@@ -32,6 +32,16 @@ akad validate -c contracts/financing_book.yaml --periods 2023-12..2024-12 --max-
 
 See [Rules across rows, tables and months](./rule-types.mdx#setup) for how months are chosen.
 
+## `akad validate`: JSON output
+
+`-o json` prints exactly `ValidationResult.to_dict()`: `schema_version`, `run_id`, contract name and version, `validated_at`, `duration_ms`, `overall_status`, `clause_counts` and every clause (passed, failed, errored and skipped). See [Result format](./result-format.mdx) for the fields and the JSON Schema.
+
+```bash
+akad validate -c contracts/sales.yaml -o json | jq '.clause_results[] | select(.status == "FAIL")'
+```
+
+Earlier releases printed a reduced shape (`status`, `failed_clauses`, `errored_clauses`); read `overall_status` and filter `clause_results` by `status` instead.
+
 The DuckDB session these rules run on reads three environment variables: `AKAD_DUCKDB_MEMORY_LIMIT` (for example `2GB`), `AKAD_DUCKDB_THREADS` and `AKAD_RULE_TIMEOUT_SECONDS` (a rule that runs longer reports `ERROR`). See [The DuckDB session](./rule-types.mdx#the-duckdb-session).
 
 ```bash

@@ -1,4 +1,10 @@
 {
+  "clause_counts": {
+    "ERROR": 1,
+    "FAIL": 5,
+    "PASS": 12,
+    "SKIPPED": 0
+  },
   "clause_results": [
     {
       "clause_target": "transaction_id",
@@ -148,8 +154,11 @@
   "contract_name": "daily_transactions",
   "contract_version": "1.0.0",
   "dataset_location": "tests/fixtures/datasets/transactions.parquet",
+  "duration_ms": null,
   "error_message": null,
   "overall_status": "BREACH",
   "row_count": 4,
+  "run_id": null,
+  "schema_version": "1.0",
   "validated_at": "2026-01-01T00:00:00+00:00"
 }

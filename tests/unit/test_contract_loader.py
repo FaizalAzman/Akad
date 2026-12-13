@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from akad.contract_loader import load_contract
+from akad.errors import ContractLoadError
 from akad.models.contract import DataContract
 
 
@@ -61,8 +62,9 @@ class TestLoadContractInvalid:
               location: /tmp/x.parquet
             on_breach: warn
         """)
-        with pytest.raises(ValidationError):
+        with pytest.raises(ContractLoadError) as info:
             load_contract(p)
+        assert isinstance(info.value.__cause__, ValidationError)
 
     def test_raises_on_invalid_format(self, tmp_path):
         p = _write_contract(tmp_path, """
@@ -79,8 +81,9 @@ class TestLoadContractInvalid:
               location: /tmp/x.csv
             on_breach: warn
         """)
-        with pytest.raises(ValidationError):
+        with pytest.raises(ContractLoadError) as info:
             load_contract(p)
+        assert isinstance(info.value.__cause__, ValidationError)
 
     def test_raises_on_invalid_on_breach(self, tmp_path):
         p = _write_contract(tmp_path, """
@@ -97,9 +100,11 @@ class TestLoadContractInvalid:
               location: /tmp/x.parquet
             on_breach: maybe   # invalid
         """)
-        with pytest.raises(ValidationError):
+        with pytest.raises(ContractLoadError) as info:
             load_contract(p)
+        assert isinstance(info.value.__cause__, ValidationError)
 
     def test_raises_on_missing_file(self, tmp_path):
-        with pytest.raises(FileNotFoundError):
+        with pytest.raises(ContractLoadError, match="not found") as info:
             load_contract(tmp_path / "nonexistent.yaml")
+        assert isinstance(info.value.__cause__, FileNotFoundError)

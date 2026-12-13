@@ -25,7 +25,10 @@ DOCS = ROOT / "website" / "content" / "docs"
 
 API = [
     ("Validating", ["akad.sdk.DataContractValidator", "akad.engine.validate", "akad.engine.validate_dataframe"]),
-    ("Exceptions", ["akad.sdk.DataContractError", "akad.sdk.DataContractBreachError", "akad.sdk.DataContractEvaluationError"]),
+    ("Results", ["akad.models.result.ValidationResult", "akad.models.result.ClauseResult",
+                 "akad.models.result.json_safe", "akad.result_schema.load_result_schema"]),
+    ("Exceptions", ["akad.errors.AkadError", "akad.errors.ContractLoadError", "akad.sdk.DataContractError",
+                    "akad.sdk.DataContractBreachError", "akad.sdk.DataContractEvaluationError"]),
     ("Contracts", ["akad.contract_loader.load_contract", "akad.differ.diff_contracts", "akad.differ.DiffEntry",
                    "akad.differ.DiffSeverity"]),
     ("Profiling", ["akad.profiler.profile_dataframe", "akad.profiler.generate_contract",
