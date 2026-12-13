@@ -66,6 +66,10 @@ These rules run on an in-memory DuckDB session with no file, network or extensio
 
 Pass `on_breach_callback` to `DataContractValidator` to integrate with your orchestrator's alerting (Airflow callbacks, Slack, PagerDuty, SNS).
 
+### Integrations
+
+Optional adapters, none of them a core dependency: `assert_contract(df, "contract.yaml")` for tests (`akad.testing`, also the pytest fixture `akad_assert_contract`), `AkadValidateOperator` for Apache Airflow, `akad_asset_check` for Dagster, the OpenLineage data-quality assertions facet, and OpenTelemetry spans per run. See [Integrations](https://faizalazman.github.io/Akad/docs/integrations/).
+
 ### Redaction
 
 Set `AKAD_REDACT_VALUES=1` (or `redact_values=True`, or `akad validate --redact`) to keep values read from the data out of everything that leaves the process: `akad validate` output, Akad's logs, `DataContractError.result` and the result passed to `on_breach_callback`. The result returned by `validate()` stays complete for the caller; pass it through `akad.secrets.redact_result()` before sending it on. With redaction on, a run-level error is logged as Akad's own prefix only (`Failed to read dataset: [REDACTED]`).
@@ -85,7 +89,9 @@ pip install akad-framework                   # core — Airflow/Glue workers, CI
 pip install "akad-framework[rules]"          # + DuckDB for multi-row/multi-table/multi-month rules
 pip install "akad-framework[iceberg]"        # + Apache Iceberg reader (pyiceberg)
 pip install "akad-framework[polars]"         # + Polars DataFrame/LazyFrame input
-pip install "akad-framework[all]"            # everything
+pip install "akad-framework[otel]"           # + OpenTelemetry spans per run
+pip install "akad-framework[openlineage]"    # + OpenLineage client facet object
+pip install "akad-framework[all]"            # everything (Airflow and Dagster: install them yourself)
 ```
 
 Python 3.11 to 3.14 (tested on Linux and Windows). Minimum dependency versions are listed in the [installation guide](https://faizalazman.github.io/Akad/docs/installation/). pandas 2.2.2 and later work, but pandas 3 is recommended for large datasets: pandas 2 measured 1.7 to 3.2 times slower on the same contracts.

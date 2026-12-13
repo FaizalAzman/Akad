@@ -3,19 +3,21 @@ title: "Installation"
 description: "Install the core package and optional extras."
 ---
 
-Install the core package for standard contract validation, or add optional extras for DuckDB regulatory rules, Apache Iceberg support and Polars input.
+Install the core package for standard contract validation, or add optional extras for DuckDB regulatory rules, Apache Iceberg support, Polars input, OpenTelemetry spans and the OpenLineage client.
 
 ```bash
 pip install akad-framework                   # core — Airflow workers, pipelines
 pip install "akad-framework[rules]"          # + DuckDB for row, aggregate, reconciliation, temporal, and transition rules
 pip install "akad-framework[iceberg]"        # + Apache Iceberg reader (pyiceberg)
 pip install "akad-framework[polars]"         # + Polars DataFrame/LazyFrame input to validate_dataframe()
+pip install "akad-framework[otel]"           # + OpenTelemetry API for akad.integrations.otel
+pip install "akad-framework[openlineage]"    # + OpenLineage client for akad.integrations.openlineage
 pip install "akad-framework[all]"            # all optional extras
 ```
 
 Requires Python 3.11+ (tested on 3.11, 3.12, 3.13 and 3.14, on Linux and Windows). The core install pulls in only what a pipeline worker needs to run validation: `pandas`, `pyarrow`, `pydantic`, `pyyaml`, `sqlalchemy`, and `typer`.
 
-Minimum versions, checked in CI: pandas 2.2.2, pyarrow 17, pydantic 2.4.2, PyYAML 6.0, SQLAlchemy 2.0 and Typer 0.13; DuckDB 1.1 for `[rules]`; PyIceberg 0.10 for `[iceberg]`; Polars 1.0 for `[polars]` (Polars 2 is supported too).
+Minimum versions, checked in CI: pandas 2.2.2, pyarrow 17, pydantic 2.4.2, PyYAML 6.0, SQLAlchemy 2.0 and Typer 0.13; DuckDB 1.1 for `[rules]`; PyIceberg 0.10 for `[iceberg]`; Polars 1.0 for `[polars]` (Polars 2 is supported too); opentelemetry-api 1.24 for `[otel]`; openlineage-python 1.16 for `[openlineage]`.
 
 **Use pandas 3 for speed.** Akad works with pandas 2.2.2 and later, but pandas 3 is recommended for large datasets: pandas 2 holds string columns as Python objects, and on the same contracts it measured 1.7 to 3.2 times slower than pandas 3 (the schema checks are the slowest part). `pip install "akad-framework" "pandas>=3"` picks it up; pandas 3 needs Python 3.11 or later, as Akad does.
 
@@ -25,6 +27,10 @@ Minimum versions, checked in CI: pandas 2.2.2, pyarrow 17, pydantic 2.4.2, PyYAM
 | `[rules]` | DuckDB | Row, aggregate, reconciliation, temporal, and state-transition rules |
 | `[iceberg]` | PyIceberg | Reading Apache Iceberg tables (`format: iceberg`) |
 | `[polars]` | Polars | Passing a `polars.DataFrame` or `polars.LazyFrame` to `validate_dataframe()` (see [SDK Reference](./sdk-reference.mdx#polars-input)) |
-| `[all]` | DuckDB + PyIceberg + Polars | Full lakehouse and regulatory rule engine |
+| `[otel]` | opentelemetry-api | Spans per validation run (see [Integrations](./integrations.mdx#opentelemetry)) |
+| `[openlineage]` | openlineage-python | The client's data-quality facet object (the plain facet dict needs no extra; see [Integrations](./integrations.mdx#openlineage)) |
+| `[all]` | DuckDB + PyIceberg + Polars + OpenTelemetry API + OpenLineage client | Full lakehouse and regulatory rule engine |
 
 Polars is never imported unless you pass a Polars object, so the core install does not need it.
+
+Apache Airflow and Dagster have no extra: install Akad into the environment that already runs them (Airflow with its constraints file). The pytest helper needs nothing extra. See [Integrations](./integrations.mdx).

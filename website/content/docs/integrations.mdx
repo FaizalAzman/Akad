@@ -1,0 +1,142 @@
+---
+title: "Integrations"
+description: "Use Akad from pytest, Apache Airflow, Dagster, OpenLineage and OpenTelemetry."
+---
+
+Akad ships thin, optional adapters for the tools a pipeline already uses. None of them is a core dependency, and `import akad` loads none of these libraries: each adapter imports its tool when you import the adapter, and raises an `ImportError` that says what to install when the tool is missing.
+
+| Tool | Import | Install |
+|---|---|---|
+| pytest | `from akad.testing import assert_contract`, or the fixture `akad_assert_contract` | nothing extra |
+| Apache Airflow | `from akad.integrations.airflow import AkadValidateOperator` | Airflow 2.9+, installed by you |
+| Dagster | `from akad.integrations.dagster import akad_asset_check` | Dagster 1.7+, installed by you |
+| OpenLineage | `from akad.integrations.openlineage import to_openlineage_facet` | nothing extra; `[openlineage]` for the client's facet object |
+| OpenTelemetry | `from akad.integrations.otel import traced_validate` | `pip install "akad-framework[otel]"` |
+
+**Why there is no `[airflow]` or `[dagster]` extra.** Both have large dependency trees. Declared as extras, they would change the versions resolved for every Akad user and developer (DuckDB among them), and Airflow is meant to be installed with its own constraints file, which an extra would bypass. Install Akad into the environment that already runs Airflow or Dagster. `[all]` includes `[otel]` and `[openlineage]`.
+
+## pytest
+
+`assert_contract(data, contract, **kwargs)` validates a frame (pandas, PyArrow or Polars) against a contract file or a loaded `DataContract`, and raises `AssertionError` listing the clauses that did not pass:
+
+```python
+from akad.testing import assert_contract
+
+def test_orders_meet_their_contract(orders_df):
+    assert_contract(orders_df, "contracts/orders.yaml")
+```
+
+```text
+AssertionError: Contract "orders" 1.0.0: BREACH (run_id 3f2c9a...)
+2 failed, 0 errored, 0 warned, 0 skipped, 9 passed
+  FAIL    quality.min_value(amount): min value -5.0 is below 0
+  FAIL    business_rule(positive_total): 3 row(s) violate total > 0
+```
+
+- The assertion fails on a `BREACH`, an `ERROR` run or any errored clause. `WARN` clauses (checks set to `on_fail: warn`) are listed but pass, unless `fail_on_warn=True`. The contract's `on_breach` does not matter: a test asserts that the data complies.
+- Other keyword arguments go to `validate_dataframe()`: `datasets`, `periods`, `fail_on_skipped`, `max_keys`, `rule_limits` and so on. A contract path is loaded strictly (`strict=False` only warns about unknown keys).
+- With redaction on (`redact_values=True`, or `AKAD_REDACT_VALUES=1`), the message carries no values read from the data.
+- It returns the result when the assertion holds, and works under any test runner.
+
+Installing Akad also registers a pytest plugin that offers the same function as a fixture, so no import is needed:
+
+```python
+def test_orders(akad_assert_contract, orders_df):
+    akad_assert_contract(orders_df, "contracts/orders.yaml")
+```
+
+The plugin adds that fixture and nothing else (no hooks, options or markers), and it imports Akad only when a test asks for the fixture, so other test runs are unchanged. Disable it with `-p no:akad`.
+
+## Apache Airflow
+
+`AkadValidateOperator` validates the dataset of a contract as a task:
+
+```python
+from akad.integrations.airflow import AkadValidateOperator
+
+validate_orders = AkadValidateOperator(
+    task_id="validate_orders",
+    contract_path="contracts/orders.yaml",
+    location="s3://lake/orders/dt={{ ds }}/",
+    periods="{{ ds[:7] }}",
+    on_breach="fail",
+)
+```
+
+- `contract_path`, `location` and `periods` are templated. `location` replaces the contract's `dataset.location` for the run; the security policy still applies to it.
+- The result (`result.to_dict()`, the [result format](./result-format.mdx)) is the task's XCom return value, also when the task fails, so a downstream task with `trigger_rule="all_done"` can read it. With redaction on, the XCom holds the redacted result.
+- The task fails with `AirflowException` on a breach under `on_breach="fail"` and on an evaluation error under `on_error="fail"`; the message names the clauses. `None` (the default) follows the contract's `on_breach` and `on_error`. `WARN` clauses never fail the task.
+- `fail_on_skipped`, `max_keys`, `strict`, `redact_values` and the `failed_rows_*` arguments mean what they mean for `DataContractValidator`; any other argument goes to Airflow's `BaseOperator` (`retries`, `pool` ...).
+
+Works with Airflow 3 (Task SDK) and Airflow 2.9+.
+
+## Dagster
+
+`akad_asset_check` builds an asset check that reads the dataset the contract describes:
+
+```python
+import dagster as dg
+from akad.integrations.dagster import akad_asset_check
+
+orders_contract = akad_asset_check(orders, "contracts/orders.yaml", blocking=True)
+
+defs = dg.Definitions(assets=[orders], asset_checks=[orders_contract])
+```
+
+The check returns an `AssetCheckResult`:
+
+| Run | `passed` | `severity` |
+|---|---|---|
+| no clause failed, warned or errored | `True` | |
+| only `WARN` clauses failed | `False` | `WARN` |
+| breach | `False` | `ERROR` under `on_breach: fail`, else `WARN` |
+| evaluation error | `False` | `ERROR` under `on_error: fail`, else `WARN` |
+
+With `blocking=True`, an `ERROR` result stops downstream assets. The metadata holds the run id, contract name and version, status, duration, row count, the clause counts per status and the names of the clauses that did not pass. The contract is loaded when the factory is called, so a broken contract fails when the code location loads. `location`, `periods`, `on_breach`, `on_error`, `name` and `description` are optional arguments; `contract=` takes a loaded `DataContract` instead of a path.
+
+## OpenLineage
+
+`to_openlineage_facet(result)` returns the result as an OpenLineage `DataQualityAssertionsDatasetFacet` (spec version 1-0-1), as plain JSON data; it needs no OpenLineage package:
+
+```python
+from akad.integrations.openlineage import FACET_KEY, to_openlineage_facet
+
+input_dataset = {
+    "namespace": "s3://lake",
+    "name": "orders",
+    "inputFacets": {FACET_KEY: to_openlineage_facet(result)},   # "dataQualityAssertions"
+}
+```
+
+```json
+{
+  "_producer": "https://github.com/FaizalAzman/Akad/tree/v3.4.0",
+  "_schemaURL": "https://openlineage.io/spec/facets/1-0-1/DataQualityAssertionsDatasetFacet.json#/$defs/DataQualityAssertionsDatasetFacet",
+  "assertions": [
+    {"assertion": "quality.min_value", "success": false, "column": "amount"},
+    {"assertion": "business_rule(positive_total)", "success": true}
+  ]
+}
+```
+
+Each clause that ran is one assertion: `success` is true only for `PASS`; `column` is set for schema and quality clauses; rules carry their name in `assertion`. `SKIPPED` clauses did not run and are left out. The facet holds no data values.
+
+With the client installed (`pip install "akad-framework[openlineage]"`), `to_openlineage_facet_object(result)` returns the client's facet object for its `InputDataset`.
+
+## OpenTelemetry
+
+`traced_validate` runs a validation inside an `akad.validate` span, a child of the current span:
+
+```python
+from akad.integrations.otel import traced_validate
+
+result = traced_validate("contracts/orders.yaml", on_breach="fail")   # reads the dataset
+result = traced_validate(validator, orders_df)                        # a DataContractValidator, in memory
+```
+
+- Span attributes: `akad.run_id`, `akad.contract`, `akad.contract_version`, `akad.status`, `akad.duration_ms`, `akad.row_count` and `akad.clauses.pass` / `.fail` / `.warn` / `.error` / `.skipped`.
+- One `akad.clause` span event per clause, with `akad.clause.type`, `akad.clause.target`, `akad.clause.status` and `akad.clause.rule_id` (`clause_events=False` turns them off).
+- A `BREACH` or `ERROR` run sets the span status to `ERROR`. When a gate raises, the span still gets the attributes and records the exception, and the exception propagates.
+- Spans carry contract names and counts only, never data values or messages.
+
+It needs only the OpenTelemetry API; configure the SDK and an exporter in your application as usual. `record_result(span, result)` adds the same attributes and events to a span you manage yourself.

@@ -70,10 +70,11 @@ jobs:
         run: uv run --no-sync pytest --cov-fail-under=85
 
   extras:
-    # The iceberg and polars extras are not part of the default install; this
-    # job runs the suite with them, including the tests against a real
-    # pyiceberg catalog and the Polars input tests.
-    name: test (iceberg and polars extras, ${{ matrix.os }})
+    # The iceberg, polars and openlineage extras are not part of the default
+    # install; this job runs the suite with them, including the tests against
+    # a real pyiceberg catalog, the Polars input tests and the OpenLineage
+    # client facet test.
+    name: test (iceberg, polars and openlineage extras, ${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -89,11 +90,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies with the iceberg and polars extras
-        run: uv sync --locked --extra iceberg --extra polars
+      - name: Install dependencies with the iceberg, polars and openlineage extras
+        run: uv sync --locked --extra iceberg --extra polars --extra openlineage
 
-      - name: Check pyiceberg and polars are installed (so their tests do not skip)
-        run: uv run python -c "import pyiceberg, polars; print('pyiceberg', pyiceberg.__version__, 'polars', polars.__version__)"
+      - name: Check pyiceberg, polars and openlineage are installed (so their tests do not skip)
+        run: uv run python -c "import pyiceberg, polars, openlineage.client; print('pyiceberg', pyiceberg.__version__, 'polars', polars.__version__)"
 
       - name: Run tests with coverage gate
         run: uv run pytest --cov-fail-under=85

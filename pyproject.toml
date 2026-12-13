@@ -62,15 +62,37 @@ iceberg = [
 polars = [
     "polars>=1.0,<3",
 ]
-# pip install akad-framework[all]  — everything
+# pip install akad-framework[otel]  — OpenTelemetry spans for validation runs
+# (akad.integrations.otel; the API only, you bring the SDK and exporter)
+otel = [
+    "opentelemetry-api>=1.24,<2",
+]
+# pip install akad-framework[openlineage]  — the client's facet object from
+# akad.integrations.openlineage (the plain dict needs no extra); 1.16 has
+# the facet_v2 classes it builds
+openlineage = [
+    "openlineage-python>=1.16,<2",
+]
+# Apache Airflow and Dagster have no extra on purpose: their dependency trees
+# are large, would change the versions this lock picks for everyone (DuckDB
+# among them), and Airflow is meant to be installed with its own constraints
+# file. akad.integrations.airflow and .dagster use the one already installed.
+# pip install akad-framework[all]  — every extra above
 all = [
     "akad-framework[rules]",
     "akad-framework[iceberg]",
     "akad-framework[polars]",
+    "akad-framework[otel]",
+    "akad-framework[openlineage]",
 ]
 
 [project.scripts]
 akad = "akad.cli:app"
+
+# assert_contract as a pytest fixture (akad_assert_contract). The plugin is a
+# top-level module so that pytest runs that do not use it never import akad.
+[project.entry-points.pytest11]
+akad = "_akad_pytestplugin"
 
 [dependency-groups]
 dev = [
@@ -82,6 +104,8 @@ dev = [
     "jsonschema>=4.18",
     # property-based tests (tests/property/)
     "hypothesis>=6.100",
+    # the otel integration's tests record spans with the SDK's in-memory exporter
+    "opentelemetry-sdk>=1.24",
 ]
 # Drivers for the integration tests against real services (the postgres CI job).
 integration = [
@@ -106,6 +130,9 @@ markers = [
 [tool.coverage.run]
 source   = ["akad"]
 omit     = ["tests/*"]
+
+[tool.setuptools]
+py-modules = ["_akad_pytestplugin"]
 
 [tool.setuptools.packages.find]
 where   = ["."]
