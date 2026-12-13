@@ -234,13 +234,13 @@ Both express row-level checks and read `NULL` the same way. `business_rules` (in
 | Language | Python-like expression: columns, `col('name')`, `and`/`or`/`not` (also `&`, `\|`, `~`), comparisons, `in`, `+ - * / // %`, `isnull`, `notnull`, `abs`, `coalesce` | expression language on this page |
 | Guard | none (write `not guard or assertion`) | `where`; a `NULL` guard skips the row |
 | Assertion evaluates to `NULL` | counted as a violation | counted as a violation |
-| Rounding | none | `tolerance` and `round(x, n)` |
+| Rounding | `tolerance` | `tolerance` and `round(x, n)` |
 | Calendar months | none | `add_months`, `period_of`, `period_end` |
 | Checked when the contract loads | grammar, length and depth | grammar, length and depth |
 | Result | violation count (or `violating_keys` when `key` is set) | sorted `violating_keys` |
 | Requires DuckDB | no | yes |
 
-Prefer `row_rules` for new contracts that involve monetary rounding or calendar-month logic. Keep `business_rules` when a contract must run without DuckDB.
+Prefer `row_rules` for new contracts that need `round(x, n)` inside an expression or calendar-month logic. Keep `business_rules` when a contract must run without DuckDB.
 
 In a business rule, `None` is refused (write `isnull(x)` or `notnull(x)`), `*` and `%` refuse text (so `'x' * 100000000` cannot allocate memory), and an expression may be at most 10,000 characters long and 100 levels deep, as in the expression language. On an empty dataset each business rule reports `SKIPPED`, so `fail_on_skipped` catches it.
 
@@ -580,9 +580,18 @@ tolerance: {abs: 0.01, round: 2}
 ```
 
 - `round`: rounds both sides of each numeric comparison to this many decimal places first.
-- `abs`: maximum absolute difference still considered equal. It also relaxes `<=` and `>=` by the same margin; strict `<` and `>` receive no slack. It must be a finite number of 0 or more: `.inf` and `.nan` are rejected at load time.
+- `abs`: maximum absolute difference still considered equal. With `abs: e`, `a == b` reads as `abs(a - b) <= e`, `a != b` as `abs(a - b) > e`, `a <= b` as `a <= b + e` and `a >= b` as `a >= b - e`; strict `<` and `>` receive no slack. It must be a finite number of 0 or more: `.inf` and `.nan` are rejected at load time.
 
-`tolerance` applies to **every numeric comparison in the rule's assertion** (`expect`, `requires`). Comparisons over strings, booleans, or dates are untouched, so in `segment == 'retail' or ecl <= cap`, only the second comparison is rounded. `tolerance` does not apply to guards or `in` expressions (use `round(x, n)` inside a guard). Rules without an assertion (`unique`, `exists`, `not_exists`, `continuity`, `max_run`, `forbid`) and `business_rules` ignore `tolerance`.
+`tolerance` applies to **every numeric comparison in the rule's assertion** (`expect`, `requires`, or a business rule's `expression`). Comparisons over strings, booleans, or dates are untouched, so in `segment == 'retail' or ecl <= cap`, only the second comparison is rounded. `tolerance` does not apply to guards or `in` expressions (use `round(x, n)` inside a guard). A `NULL` side still makes the comparison `NULL`. Rules without an assertion (`unique`, `exists`, `not_exists`, `continuity`, `max_run`, `forbid`) ignore `tolerance`.
+
+`business_rules` apply `tolerance` exactly as `row_rules` do, so the same expression and tolerance give the same violating rows on pandas and on DuckDB. A comparison counts as numeric when both sides are numbers (by the column's dtype); `round` rounds half away from zero on the stored value, as DuckDB's `ROUND` does (a float `2.675` is stored just below 2.675 and rounds to `2.67`; a literal written as `2.675` rounds to `2.68`), and leaves whole-number columns as they are. Before release 3.3, `business_rules` accepted `tolerance` but ignored it.
+
+```yaml
+business_rules:
+  - name: balance_matches
+    expression: "principal + interest == balance"
+    tolerance: {abs: 0.01}        # rows within 0.01 of the balance pass
+```
 
 ## Results
 

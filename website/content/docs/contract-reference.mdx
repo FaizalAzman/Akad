@@ -174,7 +174,7 @@ These sections are optional; contracts that omit them continue to work unchanged
 | `temporal_rules` | Multi-month checks for a single entity: `continuity`, `compare_previous`, `max_run`. |
 | `transition_rules` | Allowed and forbidden state-column transitions between consecutive months. |
 
-Entries in `business_rules` also accept `source` (the regulatory or policy clause enforced), `severity` (`hard` or `soft`), `override_column` (soft rules only; booleans, `1`/`0`, or the text `true`/`false`, `yes`/`no`, `y`/`n`, `1`/`0` in any case), `effective_from`, and `effective_to`. Rules in the five SQL-backed sections above accept the same fields plus `tolerance`.
+Entries in `business_rules` also accept `source` (the regulatory or policy clause enforced), `severity` (`hard` or `soft`), `override_column` (soft rules only; booleans, `1`/`0`, or the text `true`/`false`, `yes`/`no`, `y`/`n`, `1`/`0` in any case), `effective_from`, `effective_to`, and `tolerance` (rounding and slack for the numeric comparisons of the expression, as in `row_rules`). Rules in the five SQL-backed sections above accept the same fields.
 
 ```yaml
 reconciliation_rules:

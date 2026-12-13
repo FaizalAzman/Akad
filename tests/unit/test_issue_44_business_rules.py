@@ -203,13 +203,26 @@ print(result.clause_results[0].status.value, result.clause_results[0].observed)
 class _Expressions:
     """Random expressions in the grammar business_rules and row_rules share."""
 
-    def __init__(self, seed: int) -> None:
+    # Literals that both paths hold exactly: DuckDB reads 0.125 as a DECIMAL
+    # and pandas as a float, which agree only for binary fractions.
+    FRACTIONS = ("0.5", "-1.25", "2.125", "0.375", "-0.625")
+    # Decimal literals, compared with the float column y only (DuckDB adds a
+    # DECIMAL literal to a BIGINT column exactly, pandas in floating point).
+    DECIMALS = ("1.005", "2.675", "-0.285", "1.115", "0.01", "-2.5")
+
+    def __init__(self, seed: int, fractional: bool = False) -> None:
         self.rng = random.Random(seed)  # noqa: S311 - test data
+        self.fractional = fractional
+
+    def literal(self) -> str:
+        if self.fractional and self.rng.random() < 0.5:
+            return self.rng.choice(self.FRACTIONS)
+        return str(self.rng.randint(-3, 3))
 
     def number(self, depth: int) -> str:
         r = self.rng.random()
         if depth <= 0 or r < 0.45:
-            return self.rng.choice(["x", "y", "x", "y", str(self.rng.randint(-3, 3))])
+            return self.rng.choice(["x", "y", "x", "y", self.literal()])
         if r < 0.65:
             return f"({self.number(depth - 1)} {self.rng.choice(['+', '-'])} {self.number(depth - 1)})"
         if r < 0.75:
@@ -235,19 +248,38 @@ class _Expressions:
             lambda: f"({self.condition(depth - 1)}) and ({self.condition(depth - 1)})",
             lambda: f"({self.condition(depth - 1)}) or ({self.condition(depth - 1)})",
         ]
+        if self.fractional:
+            choices += [
+                lambda: f"y {op} {self.rng.choice(self.DECIMALS)}",
+                lambda: f"{self.rng.choice(self.DECIMALS)} {op} y",
+                lambda: f"y {op} {self.number(1)}",
+            ]
         return self.rng.choice(choices)()
 
 
-def _random_frame(seed: int, rows: int = 120) -> dict[str, list[Any]]:
+def _fractional_values() -> list[float]:
+    """Values of y for the tolerance test: near rounding midpoints and at
+    the slack boundaries. DuckDB before 2.0 rounds a double such as 2.675
+    from its product with 100 (giving 2.68, not 2.67); with it, only binary
+    fractions are used, which every version rounds alike."""
+    duckdb = pytest.importorskip("duckdb")
+    if int(duckdb.__version__.split(".")[0]) < 2:
+        return [k / 8 for k in range(-24, 25)]
+    special = [2.675, 1.005, -0.285, 1.115, 0.125, 2.5, -2.5, 0.01, -0.01, 1.01, 2.345, -1.25, 0.49]
+    return special + [k / 1000 for k in range(-3000, 3001, 7)]
+
+
+def _random_frame(seed: int, rows: int = 120, fractional: bool = False) -> dict[str, list[Any]]:
     rng = random.Random(seed)  # noqa: S311 - test data
 
     def maybe(value: Any) -> Any:
         return None if rng.random() < 0.25 else value
 
+    y_values = _fractional_values() if fractional else list(range(-3, 4))
     return {
         "id": list(range(rows)),
         "x": [maybe(rng.randint(-3, 3)) for _ in range(rows)],
-        "y": [maybe(rng.randint(-3, 3)) for _ in range(rows)],
+        "y": [maybe(rng.choice(y_values)) for _ in range(rows)],
         "s": [maybe(rng.choice("ABC")) for _ in range(rows)],
         "f": [maybe(rng.random() < 0.5) for _ in range(rows)],
     }
@@ -301,6 +333,50 @@ def test_business_rules_equal_row_rules_on_random_data(flavour, seed):
         assert business.status is not ClauseStatus.ERROR, (expression, business.message)
         assert row.status is not ClauseStatus.ERROR, (expression, row.message)
         assert (business.violating_keys or []) == (row.violating_keys or []), expression
+
+
+@pytest.mark.parametrize("flavour", ["numpy", "nullable", "str", "arrow"])
+@pytest.mark.parametrize("seed", [1, 2, 3, 4])
+def test_business_rules_equal_row_rules_with_random_tolerances(flavour, seed):
+    """Issue #86: a rule's tolerance (abs and round) gives the same rows in
+    business_rules (pandas) as in row_rules (the SQL compiler)."""
+    pytest.importorskip("duckdb")
+    if flavour == "str" and not PANDAS_3:
+        pytest.skip("the str dtype is new in pandas 3")
+    generator = _Expressions(seed, fractional=True)
+    rng = random.Random(seed)  # noqa: S311 - test data
+    expressions = sorted({generator.condition(3) for _ in range(120)})
+    tolerances = [
+        {"abs": rng.choice([0, 0, 0.01, 0.25, 0.5, 1.0, 1.5]), "round": rng.choice([None, None, 0, 1, 2, 3])}
+        for _ in expressions
+    ]
+    df = _frame(_random_frame(seed, rows=200, fractional=True), flavour)
+    c = _contract(
+        business_rules=[
+            {"name": f"b{i}", "expression": e, "key": ["id"], "tolerance": t}
+            for i, (e, t) in enumerate(zip(expressions, tolerances, strict=True))
+        ],
+        row_rules=[
+            {"name": f"r{i}", "expect": e, "key": ["id"], "tolerance": t}
+            for i, (e, t) in enumerate(zip(expressions, tolerances, strict=True))
+        ],
+    )
+    result = engine.validate_dataframe(df, c, max_keys=0)
+    by_name = {r.clause_target: r for r in result.clause_results}
+    differs_from_exact = 0
+    for i, expression in enumerate(expressions):
+        business, row = by_name[f"b{i}"], by_name[f"r{i}"]
+        assert business.status is not ClauseStatus.ERROR, (expression, business.message)
+        assert row.status is not ClauseStatus.ERROR, (expression, row.message)
+        keys = business.violating_keys or []
+        assert keys == (row.violating_keys or []), (expression, tolerances[i])
+        exact = BusinessRuleValidator().validate(
+            df, _contract(business_rules=[{"name": "e", "expression": expression, "key": ["id"]}]), None,
+            max_keys=0,
+        )[0]
+        differs_from_exact += keys != (exact.violating_keys or [])
+    # the tolerance changed the outcome of many rules, so the test exercises it
+    assert differs_from_exact >= len(expressions) // 10
 
 
 # ─── 2. override column ──────────────────────────────────────────────────────

@@ -298,6 +298,10 @@ class _Compiler:
         if isinstance(node, ast.UnaryOp):
             return isinstance(node.op, ast.Not)
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            names = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+            if node.func.id == "col" and len(names) == len(node.args) and len(names) in (1, 2):
+                # col('name') and col('prefix', 'name') are columns like any other
+                return self.scope.is_non_numeric(None if len(names) == 1 else names[0], names[-1])
             if node.func.id in _NON_NUMERIC_RESULT:
                 return True
             if node.func.id in ("coalesce", "min", "max"):

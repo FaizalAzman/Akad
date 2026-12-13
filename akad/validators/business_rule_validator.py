@@ -8,6 +8,7 @@ import pandas as pd
 from akad.models.contract import BusinessRule, DataContract
 from akad.models.result import ClauseResult, ClauseStatus
 from akad.rules.business_expr import BusinessExpressionEvaluator
+from akad.rules.expr import Tolerance
 from akad.validators.base import Validator
 
 #: Text accepted in an ``override_column`` (case and surrounding spaces ignored).
@@ -111,6 +112,8 @@ class BusinessRuleValidator(Validator):
     whitelist of nodes and helpers (never ``eval()`` or ``df.eval()``), see
     :mod:`akad.rules.business_expr`. NULL follows SQL, as in ``row_rules``,
     for every dtype: a row whose expression is NULL counts as a violation.
+    A rule's ``tolerance`` rounds and widens its numeric comparisons exactly
+    as it does in ``row_rules``.
     An empty dataset gives a SKIPPED clause per rule.
     """
 
@@ -144,7 +147,8 @@ class BusinessRuleValidator(Validator):
                 missing = [c for c in rule.key or [] if c not in df.columns]
                 if missing:
                     raise ValueError(f"key column(s) {missing} not found in dataset")
-                satisfied = evaluator.satisfied(rule.expression)
+                tolerance = Tolerance(rule.tolerance.abs, rule.tolerance.round) if rule.tolerance else None
+                satisfied = evaluator.satisfied(rule.expression, tolerance)
                 exempt = _exempt_rows(df, rule, contract)
                 if exempt is not None:
                     satisfied = satisfied | exempt
