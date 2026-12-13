@@ -83,7 +83,7 @@ class TestExitCodes:
         path.write_text("apiVersion: datacontract/v1\nkind: DataContract\n", encoding="utf-8")
         result = runner.invoke(app, ["check", "-c", str(path)])
         assert result.exit_code == 2
-        assert result.stderr.startswith("Error: Contract")
+        assert result.stderr.startswith(f"Error: {path}: ")
         assert "Traceback" not in result.output
         assert isinstance(result.exception, SystemExit)
 
@@ -112,7 +112,7 @@ class TestExitCodes:
         bad.write_text("not: [valid", encoding="utf-8")
         result = runner.invoke(app, ["diff", "--old", str(old), "--new", str(bad)])
         assert result.exit_code == 2
-        assert "is not valid YAML" in result.stderr
+        assert "not valid YAML" in result.stderr
 
     def test_diff_json_and_exit_one_on_breaking(self, tmp_path):
         old = _contract(tmp_path, "x.parquet", extra="volume:\n  min_rows: 10\n", name="old.yaml")

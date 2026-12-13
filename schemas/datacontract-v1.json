@@ -1,0 +1,2123 @@
+{
+  "$defs": {
+    "AggregateRule": {
+      "additionalProperties": false,
+      "description": "A rule over groups of rows of one dataset.\n\nEither ``measures`` plus ``expect`` (an assertion over the named measures\nof each group), or ``unique`` (a compound key that must not repeat).",
+      "properties": {
+        "dataset": {
+          "default": "snapshot",
+          "title": "Dataset",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective From"
+        },
+        "effective_to": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective To"
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expect"
+        },
+        "group_by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Group By",
+          "type": "array"
+        },
+        "measures": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MeasureSpec"
+          },
+          "default": {},
+          "title": "Measures",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "override_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Override Column"
+        },
+        "severity": {
+          "default": "hard",
+          "enum": [
+            "hard",
+            "soft"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleSource"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/RuleSource"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToleranceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "unique": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unique"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "title": "AggregateRule",
+      "type": "object"
+    },
+    "BusinessRule": {
+      "additionalProperties": false,
+      "description": "A row-level rule, evaluated by pandas so that it runs without DuckDB.\n\nThe expression is checked against the grammar of\n:mod:`akad.rules.business_expr` when the contract loads. NULL is read as\nin ``row_rules`` (a NULL assertion is a violation). New contracts that can\nuse DuckDB may prefer :class:`RowRule` (``row_rules``): it can round and\nhas the calendar functions.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective From"
+        },
+        "effective_to": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective To"
+        },
+        "expression": {
+          "title": "Expression",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "override_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Override Column"
+        },
+        "severity": {
+          "default": "hard",
+          "enum": [
+            "hard",
+            "soft"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleSource"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/RuleSource"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToleranceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "expression"
+      ],
+      "title": "BusinessRule",
+      "type": "object"
+    },
+    "ColumnSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_values": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allowed Values"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "nullable": {
+          "default": true,
+          "title": "Nullable",
+          "type": "boolean"
+        },
+        "timezone_aware": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timezone Aware"
+        },
+        "type": {
+          "$ref": "#/$defs/ColumnType"
+        }
+      },
+      "required": [
+        "name",
+        "type"
+      ],
+      "title": "ColumnSpec",
+      "type": "object"
+    },
+    "ColumnType": {
+      "enum": [
+        "string",
+        "integer",
+        "long",
+        "float",
+        "boolean",
+        "date",
+        "timestamp",
+        "decimal",
+        "array",
+        "struct"
+      ],
+      "title": "ColumnType",
+      "type": "string"
+    },
+    "ConsumerSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "team": {
+          "title": "Team",
+          "type": "string"
+        }
+      },
+      "required": [
+        "team",
+        "email"
+      ],
+      "title": "ConsumerSpec",
+      "type": "object"
+    },
+    "DatasetSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "catalog_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalog Name"
+        },
+        "catalog_properties": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Catalog Properties"
+        },
+        "connection_string": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Connection String"
+        },
+        "format": {
+          "title": "Format",
+          "type": "string"
+        },
+        "location": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location"
+        },
+        "partition_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Partition Column"
+        },
+        "table_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table Name"
+        }
+      },
+      "required": [
+        "format"
+      ],
+      "title": "DatasetSpec",
+      "type": "object"
+    },
+    "ExistsSpec": {
+      "additionalProperties": false,
+      "description": "A matching row in another dataset (used as a guard of a transition).",
+      "properties": {
+        "dataset": {
+          "title": "Dataset",
+          "type": "string"
+        },
+        "match_where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Where"
+        },
+        "on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "On",
+          "type": "array"
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Where"
+        }
+      },
+      "required": [
+        "dataset",
+        "on"
+      ],
+      "title": "ExistsSpec",
+      "type": "object"
+    },
+    "FreshnessSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "check_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check Column"
+        },
+        "max_age_hours": {
+          "title": "Max Age Hours",
+          "type": "number"
+        },
+        "max_future_skew_minutes": {
+          "default": 5.0,
+          "title": "Max Future Skew Minutes",
+          "type": "number"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Timezone"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "enum": [
+                "s",
+                "ms",
+                "us",
+                "ns"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        }
+      },
+      "required": [
+        "max_age_hours"
+      ],
+      "title": "FreshnessSpec",
+      "type": "object"
+    },
+    "LookupSpec": {
+      "additionalProperties": false,
+      "description": "Measures computed for each left row from the matching rows of another dataset.",
+      "properties": {
+        "dataset": {
+          "title": "Dataset",
+          "type": "string"
+        },
+        "match_where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Where"
+        },
+        "measures": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MeasureSpec"
+          },
+          "title": "Measures",
+          "type": "object"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "on": {
+          "items": {
+            "type": "string"
+          },
+          "title": "On",
+          "type": "array"
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Where"
+        }
+      },
+      "required": [
+        "name",
+        "dataset",
+        "on",
+        "measures"
+      ],
+      "title": "LookupSpec",
+      "type": "object"
+    },
+    "MeasureSpec": {
+      "additionalProperties": false,
+      "description": "One aggregate over a column, with an optional row filter.\n\nExactly one of sum / count / min / max names the column, for example\n``{sum: amount, where: \"account == 'ECL_S3'\"}``. ``count: \"*\"`` counts rows.\n\nNULL values are skipped. If every selected row holds NULL, a sum, min or\nmax is NULL (so the assertion fails), not 0; ``null_as_zero: true`` counts\nNULL values as 0 instead. A sum over no rows is 0; a min or max over no\nrows is NULL. ``count`` is never NULL.",
+      "properties": {
+        "count": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Count"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "null_as_zero": {
+          "default": false,
+          "title": "Null As Zero",
+          "type": "boolean"
+        },
+        "sum": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sum"
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Where"
+        }
+      },
+      "title": "MeasureSpec",
+      "type": "object"
+    },
+    "MetadataSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "owner": {
+          "$ref": "#/$defs/OwnerSpec"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Tags",
+          "type": "array"
+        },
+        "version": {
+          "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "owner"
+      ],
+      "title": "MetadataSpec",
+      "type": "object"
+    },
+    "OwnerSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "team": {
+          "title": "Team",
+          "type": "string"
+        }
+      },
+      "required": [
+        "team",
+        "email"
+      ],
+      "title": "OwnerSpec",
+      "type": "object"
+    },
+    "PeriodsSpec": {
+      "additionalProperties": false,
+      "description": "Which column holds the reporting period, how long a period is\n(``grain``: a day, an ISO week starting on Monday, a calendar month,\nquarter or year), and the entity key of each dataset that has one. The\nperiods of a run are given at run time.",
+      "properties": {
+        "column": {
+          "default": "period",
+          "title": "Column",
+          "type": "string"
+        },
+        "grain": {
+          "default": "month",
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "quarter",
+            "year"
+          ],
+          "title": "Grain",
+          "type": "string"
+        },
+        "keys": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "default": {},
+          "title": "Keys",
+          "type": "object"
+        }
+      },
+      "title": "PeriodsSpec",
+      "type": "object"
+    },
+    "QualityRule": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "max_duplicate_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Duplicate Percentage"
+        },
+        "max_null_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Null Percentage"
+        },
+        "max_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Value"
+        },
+        "min_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Value"
+        }
+      },
+      "required": [
+        "column"
+      ],
+      "title": "QualityRule",
+      "type": "object"
+    },
+    "ReconciliationRule": {
+      "additionalProperties": false,
+      "description": "A rule that relates two or more datasets.\n\n- ``equal``: one measure on each side, equal for every ``by`` key.\n- ``compare``: named measures on each side and a free ``expect`` over them.\n- ``exists``: every selected left row has a matching right row.\n- ``not_exists``: no selected left row has a matching right row.\n- ``lookup``: per-row measures from other datasets, used in ``expect``.",
+      "properties": {
+        "by": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "By",
+          "type": "array"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective From"
+        },
+        "effective_to": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective To"
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expect"
+        },
+        "kind": {
+          "enum": [
+            "equal",
+            "compare",
+            "exists",
+            "not_exists",
+            "lookup"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "left": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReconciliationSide"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "lookups": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/LookupSpec"
+          },
+          "title": "Lookups",
+          "type": "array"
+        },
+        "match_where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Where"
+        },
+        "missing": {
+          "default": "zero",
+          "enum": [
+            "zero",
+            "violation"
+          ],
+          "title": "Missing",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "on": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "On",
+          "type": "array"
+        },
+        "override_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Override Column"
+        },
+        "right": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReconciliationSide"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "severity": {
+          "default": "hard",
+          "enum": [
+            "hard",
+            "soft"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "sides": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ReconciliationSide"
+          },
+          "default": {},
+          "title": "Sides",
+          "type": "object"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleSource"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/RuleSource"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToleranceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "ReconciliationRule",
+      "type": "object"
+    },
+    "ReconciliationSide": {
+      "additionalProperties": false,
+      "description": "One dataset taking part in a reconciliation rule.",
+      "properties": {
+        "dataset": {
+          "title": "Dataset",
+          "type": "string"
+        },
+        "measure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MeasureSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "measures": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MeasureSpec"
+          },
+          "default": {},
+          "title": "Measures",
+          "type": "object"
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Where"
+        }
+      },
+      "required": [
+        "dataset"
+      ],
+      "title": "ReconciliationSide",
+      "type": "object"
+    },
+    "RowFilter": {
+      "additionalProperties": false,
+      "properties": {
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Where"
+        }
+      },
+      "title": "RowFilter",
+      "type": "object"
+    },
+    "RowRule": {
+      "additionalProperties": false,
+      "description": "A rule on each row of one dataset.\n\n``where`` selects the rows the rule applies to (a guard: NULL selects\nnothing) and ``expect`` must hold on each of them (an assertion: NULL is a\nviolation). Both use the rule expression language, so ``tolerance``,\n``round()``, soft overrides and effective dates work as in the other\nsections. The violating rows are reported by ``key``, by default the key\nthat ``periods.keys`` declares for the dataset plus the period column; a\ndataset without one is reported by row number.",
+      "properties": {
+        "dataset": {
+          "default": "snapshot",
+          "title": "Dataset",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective From"
+        },
+        "effective_to": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective To"
+        },
+        "expect": {
+          "title": "Expect",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "override_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Override Column"
+        },
+        "severity": {
+          "default": "hard",
+          "enum": [
+            "hard",
+            "soft"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleSource"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/RuleSource"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToleranceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Where"
+        }
+      },
+      "required": [
+        "name",
+        "expect"
+      ],
+      "title": "RowRule",
+      "type": "object"
+    },
+    "RuleSource": {
+      "additionalProperties": false,
+      "description": "The regulatory clause a rule enforces. Copied into the clause result.",
+      "properties": {
+        "clause": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clause"
+        },
+        "doc": {
+          "title": "Doc",
+          "type": "string"
+        },
+        "quote_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quote Sha256"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "status": {
+          "$ref": "#/$defs/SourceStatus"
+        },
+        "version_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version Date"
+        }
+      },
+      "required": [
+        "doc",
+        "status"
+      ],
+      "title": "RuleSource",
+      "type": "object"
+    },
+    "RunSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "cond": {
+          "title": "Cond",
+          "type": "string"
+        },
+        "min": {
+          "minimum": 1,
+          "title": "Min",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "cond",
+        "min"
+      ],
+      "title": "RunSpec",
+      "type": "object"
+    },
+    "SchemaSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": {
+            "$ref": "#/$defs/ColumnSpec"
+          },
+          "title": "Columns",
+          "type": "array"
+        },
+        "enforce_no_extra_columns": {
+          "default": false,
+          "title": "Enforce No Extra Columns",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "columns"
+      ],
+      "title": "SchemaSpec",
+      "type": "object"
+    },
+    "SourceStatus": {
+      "description": "How well the link between a rule and its source clause is evidenced.",
+      "enum": [
+        "VERIFIED",
+        "SECONDARY",
+        "UNVERIFIED-NUM",
+        "INFERRED"
+      ],
+      "title": "SourceStatus",
+      "type": "string"
+    },
+    "TemporalRule": {
+      "additionalProperties": false,
+      "description": "A rule over the months of one entity.\n\n- ``continuity``: an entity whose row in month t-1 satisfies\n  ``when_previous`` has a row in month t.\n- ``compare_previous``: ``expect`` over the current row (``cur.``) and the\n  row of the same key one month earlier (``prev.``).\n- ``max_run``: ``cond`` holds for at most ``max`` consecutive months.",
+      "properties": {
+        "cond": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cond"
+        },
+        "current": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowFilter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "dataset": {
+          "default": "snapshot",
+          "title": "Dataset",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective From"
+        },
+        "effective_to": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective To"
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expect"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "kind": {
+          "enum": [
+            "continuity",
+            "compare_previous",
+            "max_run"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "override_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Override Column"
+        },
+        "previous": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowFilter"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "severity": {
+          "default": "hard",
+          "enum": [
+            "hard",
+            "soft"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleSource"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/RuleSource"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToleranceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "when_previous": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Previous"
+        }
+      },
+      "required": [
+        "name",
+        "kind"
+      ],
+      "title": "TemporalRule",
+      "type": "object"
+    },
+    "ToleranceSpec": {
+      "additionalProperties": false,
+      "description": "How strictly the comparisons of a rule are read.\n\n``round``: both sides of each comparison are rounded to this many decimal\nplaces first. ``abs``: the largest difference that still counts as equal\n(and the slack given to ``<=`` and ``>=``); a finite number, so ``.inf``\nand ``.nan`` are rejected.",
+      "properties": {
+        "abs": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Abs",
+          "type": "number"
+        },
+        "round": {
+          "anyOf": [
+            {
+              "maximum": 10,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Round"
+        }
+      },
+      "title": "ToleranceSpec",
+      "type": "object"
+    },
+    "TransitionRule": {
+      "additionalProperties": false,
+      "description": "A rule on the change of a state column between consecutive months.\n\nThe change ``from`` -> ``to`` (guarded by ``when`` and ``when_exists``) is\nforbidden (``forbid``), or allowed only if ``requires`` holds on the later\nrow and/or ``requires_run.cond`` has held for ``min`` consecutive months\nending in the month of the change. ``allowed_transitions`` instead lists\nevery permitted change; an empty list makes the column immutable.\n\n``from``, ``to`` and the states in ``allowed_transitions`` may be ``null``\n(a missing state). NULL to NULL is not a change.",
+      "properties": {
+        "allowed_transitions": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  {
+                    "anyOf": [
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Allowed Transitions"
+        },
+        "dataset": {
+          "default": "snapshot",
+          "title": "Dataset",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "effective_from": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective From"
+        },
+        "effective_to": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Effective To"
+        },
+        "forbid": {
+          "default": false,
+          "title": "Forbid",
+          "type": "boolean"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "From"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "override_column": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Override Column"
+        },
+        "requires": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requires"
+        },
+        "requires_run": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "severity": {
+          "default": "hard",
+          "enum": [
+            "hard",
+            "soft"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleSource"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/RuleSource"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToleranceSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When"
+        },
+        "when_exists": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExistsSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "title": "TransitionRule",
+      "type": "object"
+    },
+    "VolumeSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "max_drop_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Drop Percentage"
+        },
+        "max_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Rows"
+        },
+        "max_spike_percentage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Spike Percentage"
+        },
+        "min_rows": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Rows"
+        },
+        "scope": {
+          "default": "full",
+          "enum": [
+            "full",
+            "filtered"
+          ],
+          "title": "Scope",
+          "type": "string"
+        }
+      },
+      "title": "VolumeSpec",
+      "type": "object"
+    }
+  },
+  "$id": "https://raw.githubusercontent.com/FaizalAzman/Akad/main/schemas/datacontract-v1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "An Akad data contract, apiVersion datacontract/v1. Generated from akad.models.contract.DataContract by akad.schema.contract_json_schema().",
+  "properties": {
+    "aggregate_rules": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AggregateRule"
+      },
+      "title": "Aggregate Rules",
+      "type": "array"
+    },
+    "apiVersion": {
+      "const": "datacontract/v1",
+      "title": "Apiversion",
+      "type": "string"
+    },
+    "business_rules": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/BusinessRule"
+      },
+      "title": "Business Rules",
+      "type": "array"
+    },
+    "consumers": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ConsumerSpec"
+      },
+      "title": "Consumers",
+      "type": "array"
+    },
+    "dataset": {
+      "$ref": "#/$defs/DatasetSpec"
+    },
+    "datasets": {
+      "additionalProperties": {
+        "$ref": "#/$defs/DatasetSpec"
+      },
+      "default": {},
+      "title": "Datasets",
+      "type": "object"
+    },
+    "freshness": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FreshnessSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "kind": {
+      "const": "DataContract",
+      "title": "Kind",
+      "type": "string"
+    },
+    "metadata": {
+      "$ref": "#/$defs/MetadataSpec"
+    },
+    "on_breach": {
+      "default": "warn",
+      "enum": [
+        "warn",
+        "fail"
+      ],
+      "title": "On Breach",
+      "type": "string"
+    },
+    "on_error": {
+      "anyOf": [
+        {
+          "enum": [
+            "warn",
+            "fail"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "On Error"
+    },
+    "periods": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PeriodsSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "quality": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/QualityRule"
+      },
+      "title": "Quality",
+      "type": "array"
+    },
+    "reconciliation_rules": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ReconciliationRule"
+      },
+      "title": "Reconciliation Rules",
+      "type": "array"
+    },
+    "row_rules": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/RowRule"
+      },
+      "title": "Row Rules",
+      "type": "array"
+    },
+    "schema": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SchemaSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "temporal_rules": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TemporalRule"
+      },
+      "title": "Temporal Rules",
+      "type": "array"
+    },
+    "transition_rules": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/TransitionRule"
+      },
+      "title": "Transition Rules",
+      "type": "array"
+    },
+    "volume": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VolumeSpec"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    }
+  },
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "dataset"
+  ],
+  "title": "Akad data contract",
+  "type": "object"
+}

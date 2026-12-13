@@ -126,6 +126,12 @@ quality:
     max_duplicate_percentage: 0.0
 ```
 
+Unknown keys (usually typos such as `freshnes:`) are errors: Akad names the file, the key path and the closest valid key. For completion and typo checks in your editor, start the contract with the line below; the schema, [`schemas/datacontract-v1.json`](schemas/datacontract-v1.json), is generated from the contract model.
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/FaizalAzman/Akad/main/schemas/datacontract-v1.json
+```
+
 ### 2. Validate via CLI or Python SDK
 
 ```bash
@@ -133,6 +139,7 @@ akad check --contract contracts/sales.yaml --strict
 akad diff --old contracts/sales_v1.yaml --new contracts/sales_v2.yaml
 akad validate --contract contracts/sales.yaml --output json
 akad trace --contract contracts/example_financing_book.yaml --format md
+akad schema --output datacontract-v1.json
 ```
 
 Every command exits `0` on success, `1` on a breach or a breaking change, and `2` on invalid input or when it could not evaluate (missing or invalid contract, unreadable dataset, bad option). `akad --version` prints the version; `akad validate --on-breach warn` reports a breach without failing the job. See the [CLI reference](https://faizalazman.github.io/Akad/docs/cli-reference/) for every option.

@@ -5,11 +5,56 @@ description: "Every key of the contract YAML."
 
 This reference documents every top-level key in an Akad data contract YAML file.
 
-<Callout type="warn" title="Unknown keys are ignored, with a warning">
+<Callout type="warn" title="Unknown keys are errors (since 3.3.0)">
 
-Akad ignores unrecognized keys—typically typos such as `freshnes:` or `max_null_percentag:`—which means the intended rule is **not enforced**. Akad emits a warning whenever it loads a contract with unknown keys, and `akad check --strict` fails on them. Run `akad check --strict` in CI; unknown keys will become a hard error in the next major version.
+A key Akad does not recognise is usually a typo, such as `freshnes:` or `max_null_percentag:`, and the rule it was meant to declare would not be enforced. Since 3.3.0, loading such a contract fails: `load_contract()`, `DataContractValidator(contract_path=...)`, `akad check`, `akad validate`, `akad diff` and `akad trace` all stop with an error. Before 3.3.0 Akad printed a warning and carried on. The error names the file, the key path and the closest valid key:
+
+```text
+contracts/sales.yaml: freshnes: unknown key; did you mean 'freshness'?
+contracts/sales.yaml: schema.columns[1].nulable: unknown key; did you mean 'nullable'?
+Unknown keys are errors since Akad 3.3.0. Fix or remove them, or pass strict=False to load_contract() or DataContractValidator() (--no-strict in the CLI) to only warn about them.
+```
+
+To go back to warnings while you fix a contract, pass `strict=False`: `load_contract(path, strict=False)` or `DataContractValidator(contract_path=path, strict=False)`, or `--no-strict` on the command line (`akad check --no-strict -c contract.yaml`). Each unknown key then raises an `UnknownContractKeyWarning` that names the file and the key path, and the key is ignored. A `DataContract` built from a Python dict (`DataContract.model_validate(...)`) still only warns.
 
 </Callout>
+
+## Editor support: the JSON Schema
+
+Akad publishes a JSON Schema of the contract format, [`schemas/datacontract-v1.json`](https://github.com/FaizalAzman/Akad/blob/main/schemas/datacontract-v1.json), generated from the contract model. Put this line at the top of a contract and editors that use yaml-language-server (the YAML extension for VS Code, JetBrains IDEs, Neovim) complete keys, show allowed values and underline typos as you type:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/FaizalAzman/Akad/main/schemas/datacontract-v1.json
+apiVersion: datacontract/v1
+kind: DataContract
+metadata:
+  name: daily_sales
+  version: "1.0.0"
+  owner: {team: Data Engineering, email: data@example.com}
+dataset:
+  format: parquet
+  location: /data/sales/daily.parquet
+```
+
+The schema is also installed with Akad: `akad schema` prints it (`akad schema -o datacontract-v1.json` writes it to a file), `akad.schema.load_contract_schema()` returns it, and `akad.schema.contract_json_schema()` builds it from the model. Use it to check contracts in CI with any JSON Schema validator. It checks structure (keys, types, allowed values); rule expressions, unique rule names and registered dataset formats are checked only by `akad check`.
+
+## Load errors
+
+`load_contract()` raises `ContractLoadError` (also a `ValueError`) with one line per problem, `<file>: <key path>: <what is wrong>`:
+
+```text
+contracts/sales.yaml: metadata.version: expected a semantic version such as 1.0.0 (MAJOR.MINOR.PATCH); got '1.0'
+contracts/sales.yaml: schema.columns[2].type: expected one of string, integer, long, float, boolean, date, timestamp, decimal, array, struct; got 'strng'
+contracts/sales.yaml: quality: expected a list; got a mapping
+```
+
+A YAML syntax error gives the line and column (`contracts/sales.yaml: line 5, column 11: not valid YAML: mapping values are not allowed here`). An empty file, or a file whose top level is not a mapping, gets its own message. The underlying `pydantic.ValidationError` or `yaml.YAMLError` is the exception's `__cause__`.
+
+## `apiVersion`
+
+`apiVersion` names the version of the contract format. Akad reads `datacontract/v1`, and any other value is refused with the list of versions this release supports (`akad.contract_loader.SUPPORTED_API_VERSIONS`). A future format version will be added next to v1 and both will load; see [Stability and deprecation](./stability.mdx).
+
+## Full example
 
 ```yaml
 apiVersion: datacontract/v1

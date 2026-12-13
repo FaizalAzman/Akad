@@ -69,8 +69,8 @@ class TraceFormat(StrEnum):
 _LOG_FORMAT = "%(levelname)s %(name)s: %(message)s"
 
 _STRICT_HELP = (
-    "--strict: unknown contract keys (usually typos) are an error. "
-    "--no-strict: they are a warning. Default: the loader's default"
+    "--strict (the default since 3.3.0): unknown contract keys (usually typos) are an error. "
+    "--no-strict: they are a warning"
 )
 
 
@@ -250,8 +250,8 @@ def check(
 ) -> None:
     """Validate contract YAML syntax without accessing data.
 
-    Exit codes: 0 valid (unknown keys are printed as warnings unless --strict),
-    2 missing or invalid contract (also unknown keys under --strict).
+    Exit codes: 0 valid (with --no-strict, unknown keys are printed as
+    warnings), 2 missing or invalid contract (also unknown keys, unless --no-strict).
     """
     c, unknown_keys = _load_contract_with_warnings(contract, strict)
     _echo_unknown_key_warnings(unknown_keys)
@@ -447,6 +447,27 @@ def trace(
     if output:
         _write_output(output, text)
         typer.echo(f"Wrote {len(rows)} trace line(s) to {output}")
+    else:
+        typer.echo(text, nl=False)
+
+
+@app.command()
+def schema(
+    output: Path | None = typer.Option(None, "--output", "-o", help="Write to this path instead of stdout"),
+) -> None:
+    """Print the JSON Schema of the contract format (apiVersion datacontract/v1).
+
+    Point an editor or a CI schema check at it. It is the same schema as
+    schemas/datacontract-v1.json for this version of Akad.
+
+    Exit codes: 0 printed or written, 2 unwritable output file.
+    """
+    from akad.schema import schema_text
+
+    text = schema_text()
+    if output:
+        _write_output(output, text)
+        typer.echo(f"Wrote the contract JSON Schema to {output}")
     else:
         typer.echo(text, nl=False)
 

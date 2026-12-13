@@ -1,0 +1,63 @@
+---
+title: "Stability and deprecation"
+description: "What a version number promises for the contract format, the result format and the Python API, and how features are deprecated."
+---
+
+Akad uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. A patch release fixes bugs. A minor release adds features and does not break code or contracts that follow the documentation. Only a major release removes or changes something public, and only after a deprecation period. This page says what that means for each part of Akad you can depend on. It applies from 3.3.0 on.
+
+## What is public
+
+| Surface | What is covered | Versioned by |
+|---|---|---|
+| Contract format | The keys and values of a contract with `apiVersion: datacontract/v1`, as described in the [Contract Reference](./contract-reference.mdx), [Rule types](./rule-types.mdx) and [`schemas/datacontract-v1.json`](https://github.com/FaizalAzman/Akad/blob/main/schemas/datacontract-v1.json) | `apiVersion` |
+| Result format | `ValidationResult.to_dict()` and `akad validate -o json`, as described in [Result format](./result-format.mdx) and `schemas/result-v1.json` | `schema_version` |
+| Python API | Every name in `akad.__all__`, the modules `akad.schema` and `akad.result_schema`, and the parameters, return values and exception types documented in the [SDK Reference](./sdk-reference.mdx) | Akad's version |
+| CLI | Commands, options and exit codes in the [CLI Reference](./cli-reference.mdx) | Akad's version |
+
+Not covered, so it may change in any release: names that start with `_`; modules and classes not listed above (for example the validator and rule classes inside `akad.validators` and `akad.rules`); the exact wording of error messages, warnings and log lines (only documented prefixes, such as `Refused by the security policy`, are kept); the human-readable CLI output (use `-o json` for machine reading); and the descriptions inside the JSON Schemas.
+
+## Contract format
+
+- A contract that loads and validates in one 3.x release loads in every later 3.x release and means the same thing, except for contracts that were already wrong (see below).
+- A minor release may add optional keys, rule kinds and allowed values. The JSON Schema gains them in the same release.
+- Keys are never removed from `datacontract/v1`, and their meaning does not change. A change that needs that would be a new format version, `datacontract/v2`. Akad picks the model for a contract from its `apiVersion`, and once v2 exists, v1 stays readable for at least one more major release.
+- An `apiVersion` that a release does not support is refused with the list of versions it does support.
+
+The JSON Schema link in the [Contract Reference](./contract-reference.mdx#editor-support-the-json-schema) points at the `main` branch, which can have keys that are not released yet. To match an installed version, use its tag instead: `https://raw.githubusercontent.com/FaizalAzman/Akad/v3.3.0/schemas/datacontract-v1.json`. The installed copy is always available from `akad.schema.load_contract_schema()`.
+
+### Contracts that were wrong but loaded
+
+A minor release can start refusing a contract that loaded before, when the contract was already wrong and the old behaviour hid it: a rule the author wrote was not being enforced. Such a change is listed under **Changed** in the changelog with the exact message users will see, and it comes with a way to get the old behaviour back for at least one minor release.
+
+The one such change so far is in 3.3.0: unknown keys, usually typos such as `freshnes:`, are errors. Akad had warned about them since 2.0.0 and announced that they would become errors in the next major version; they became errors in a minor release instead, because a typo in a contract means a rule is silently not enforced. To go back to warnings, pass `strict=False` to `load_contract()` or `DataContractValidator()`, or `--no-strict` to the CLI; see [Unknown keys](./contract-reference.mdx).
+
+## Result format
+
+`schema_version` is `MAJOR.MINOR`. A minor version only adds fields; readers should ignore keys they do not know. Removing, renaming or retyping a field needs a new major version, and `ValidationResult.from_dict()` refuses a major version it does not know. See [Result format: Stability](./result-format.mdx#stability).
+
+## Python API and CLI
+
+- A minor release may add functions, classes, parameters with a default, CLI options and exception subclasses. New exceptions derive from an existing documented exception where they replace one, so existing `except` clauses keep matching.
+- Removing or renaming a public name, parameter, CLI command or option, or changing what it does in a way that breaks working code, happens only in a major release, after deprecation.
+- Exit codes keep their documented meaning.
+
+## Deprecation policy
+
+Before anything public is removed or changes meaning:
+
+1. It is **deprecated** in a minor release. It keeps working, and using it emits a warning that names the replacement:
+   - Python API: a `DeprecationWarning`, raised at the caller's line.
+   - Contract keys and values: a warning when the contract loads, naming the file and the key path.
+   - CLI options: a warning on stderr.
+2. The deprecation stays in place for **at least one minor release** before removal, and removal happens only in a major release. So a feature deprecated in 3.4.0 is removed in 4.0.0 at the earliest.
+3. The changelog lists every deprecation under **Deprecated**, with the replacement and the release that is expected to remove it, and every removal under **Removed**.
+
+To find deprecated calls early, run your tests with deprecation warnings as errors:
+
+```bash
+python -W error::DeprecationWarning -m pytest
+```
+
+## Earlier releases
+
+This policy did not exist before 3.3.0. 3.0.0 removed the registry server, the dashboard, the built-in notifiers and their contract fields without a deprecation release (see the [changelog](./changelog.mdx)). Contracts published by earlier versions that still carry those removed fields as `null` keep loading.

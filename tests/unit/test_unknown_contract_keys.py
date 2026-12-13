@@ -1,6 +1,6 @@
 """Unknown keys in a contract (usually typos) are ignored, so the rule they were
-meant to declare silently disappears. Akad warns about them, and
-`akad check --strict` fails on them."""
+meant to declare silently disappears. Since 3.3.0 loading a contract file fails
+on them (issue #54); a DataContract built from a dict warns."""
 from __future__ import annotations
 
 import warnings
@@ -73,20 +73,21 @@ class TestCli:
         path.write_text(CONTRACT_WITH_TYPO)
         return path
 
-    def test_check_warns_but_passes(self, tmp_path):
+    def test_check_fails_without_strict(self, tmp_path):
+        # Was: warns but passes. Unknown keys are errors since 3.3.0 (#54).
         result = self.runner.invoke(app, ["check", "--contract", str(self._write(tmp_path))])
-        assert result.exit_code == 0
-        assert "Warning:" in result.output
-        assert "freshnes" in result.output
+        assert result.exit_code == 2  # invalid contract: exit 2 since #53
+        assert "freshnes: unknown key; did you mean 'freshness'?" in result.output
 
     def test_check_strict_fails(self, tmp_path):
         result = self.runner.invoke(app, ["check", "--contract", str(self._write(tmp_path)), "--strict"])
         assert result.exit_code == 2  # invalid contract: exit 2 since #53 (was 1)
         assert "freshnes" in result.output
 
-    def test_validate_prints_the_warning(self, tmp_path, tmp_parquet):
+    def test_validate_fails_on_unknown_keys(self, tmp_path, tmp_parquet):
+        # Was: prints a warning and validates. Unknown keys are errors since 3.3.0 (#54).
         path = tmp_path / "c.yaml"
         path.write_text(CONTRACT_WITH_TYPO.replace("/tmp/x.parquet", tmp_parquet.as_posix()))
         result = self.runner.invoke(app, ["validate", "--contract", str(path)])
-        assert result.exit_code == 0
-        assert "Warning: DataContract: unknown key(s) ['freshnes']" in result.output
+        assert result.exit_code == 2
+        assert f"Error: {path}: freshnes: unknown key; did you mean 'freshness'?" in result.output

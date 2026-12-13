@@ -28,6 +28,8 @@ uv run mypy                  # type-check
 
 CI runs all three checks on every push and pull request, and all of them must pass before merge. It runs the suite on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; once more with the lowest dependency versions `pyproject.toml` allows (`uv sync --resolution lowest-direct --all-extras`), so a stale version floor fails in CI; and once with the `iceberg` extra installed. CI installs from `uv.lock` with `--locked`: if you change a dependency range, run `uv lock` and commit `uv.lock`. Include tests for new behavior—the project maintains ~95% coverage (with an 85% minimum enforced in CI). Place unit tests in `tests/unit/` using `validate_dataframe()` with no real storage or network calls; place Parquet, SQLite, DuckDB, and Iceberg tests in `tests/integration/`.
 
+If you change the contract model (`akad/models/contract.py`), regenerate its JSON Schema with `uv run python -m akad.schema` and commit both copies (`schemas/datacontract-v1.json` and `akad/schemas/datacontract-v1.json`); a test fails while they are stale. Changes to the contract format, the result format or the public API follow the [Stability and deprecation](./stability.mdx) policy.
+
 ## Issues, branches and releases
 
 Every change starts with a GitHub issue, a dedicated branch (`fix/<n>-…`, `feat/<n>-…`, or `chore/<n>-…`), and a pull request that closes the issue. The pull request template asks for the problem, the changes, behaviour changes for users, the tests, and a ready-to-paste changelog entry.
@@ -59,15 +61,18 @@ akad/
 │   ├── policy.py           # SecurityPolicy: what a contract's dataset may reach
 │   ├── errors.py           # AkadError base, ContractLoadError
 │   ├── run.py              # run_id and the akad_* log fields
+│   ├── contract_loader.py  # load_contract, apiVersion dispatch
+│   ├── contract_errors.py  # readable contract load errors, unknown-key detection
+│   ├── schema.py           # JSON Schema of the contract format (writes schemas/datacontract-v1.json)
 │   ├── result_schema.py    # JSON Schema of the result format (writes schemas/result-v1.json)
-│   ├── schemas/            # packaged copy of result-v1.json
+│   ├── schemas/            # packaged copies of the JSON Schemas
 │   └── cli.py              # akad CLI
 ├── tests/
 │   ├── unit/               # Validator, engine, CLI, SDK unit tests
 │   ├── integration/        # Multi-table/multi-month & Parquet integration tests
 │   └── fixtures/           # Sample contract YAML & golden JSON files
 ├── contracts/              # Example contracts
-├── schemas/                # Published JSON Schema of the result format
+├── schemas/                # Published JSON Schemas of the contract and result formats
 ├── website/                # This site: Next.js + Fumadocs, docs in website/content/docs
 ├── .github/workflows/      # CI (OS × Python matrix, lowest-direct, extras, lint, site build), site deploy, release
 ├── .github/dependabot.yml  # Weekly updates: GitHub Actions (pinned by SHA), Python (uv), website (npm)
