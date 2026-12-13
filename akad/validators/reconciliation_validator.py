@@ -1,10 +1,19 @@
 from __future__ import annotations
 
-from akad.models.contract import DataContract, MeasureSpec, ReconciliationRule, ReconciliationSide
+from akad.models.contract import DataContract, ReconciliationRule, ReconciliationSide
 from akad.models.result import ClauseResult
 from akad.rules.context import RuleContext, RuleEvaluationError
 from akad.rules.expr import Scope, Tolerance, guard, quote, violated
-from akad.rules.runner import CompiledRule, columns, measure_sql, need, run_rule, same_key, zero_if_missing
+from akad.rules.runner import (
+    CompiledRule,
+    all_null_sql,
+    columns,
+    measure_sql,
+    missing_side,
+    need,
+    run_rule,
+    same_key,
+)
 from akad.validators.base import ContextValidator
 
 
@@ -38,13 +47,18 @@ class ReconciliationValidator(ContextValidator):
         self, rule: ReconciliationRule, ctx: RuleContext, sides: dict[str, ReconciliationSide], expect: str,
     ) -> CompiledRule:
         """Aggregate each side by the `by` keys, then assert `expect` for every
-        key present on any side. Each periodic side counts the rows of its
-        batch and its rows without a period (a NULL period is a key of its own). A side with no rows for a key counts as 0
-        (SUM, COUNT) or NULL (MIN, MAX), unless `missing: violation`."""
+        key present on any side (an outer join). Each periodic side counts the
+        rows of its batch and its rows without a period (a NULL period, like
+        any NULL `by` value, is a key of its own). A side with no rows for a
+        key counts as 0 (SUM, COUNT) or NULL (MIN, MAX), unless `missing:
+        violation`; a side whose rows hold only NULL values gives NULL (see
+        measure_sql)."""
         ctes: list[str] = []
         names: dict[str | tuple[str, str], str] = {c: f"k.{quote(c)}" for c in rule.by}
         joins: list[str] = []
         absent: list[str] = []
+        null_measures: dict[str, str] = {}
+        flags: list[str] = []
 
         for side_name, side in sides.items():
             table = ctx.table(side.dataset)
@@ -54,6 +68,14 @@ class ReconciliationValidator(ContextValidator):
             period = ctx.period_ref(side.dataset, "t")
             selected = [f"t.{quote(c)} AS {quote(c)}" for c in rule.by]
             selected += [f"{measure_sql(m, 't', scope)} AS {quote(n)}" for n, m in side.measures.items()]
+            for measure_name, measure in side.measures.items():
+                if measure.function == "count" or measure.null_as_zero:
+                    continue
+                flag = f"__akad_null_{len(null_measures)}"
+                label = side_name if rule.kind == "equal" else f"{side_name}.{measure_name}"
+                null_measures[label] = flag
+                selected.append(f"{all_null_sql(measure, 't', scope)} AS {quote(flag)}")
+                flags.append(f"COALESCE({cte}.{quote(flag)}, FALSE) AS {quote(flag)}")
             group_by = f" GROUP BY {', '.join(f't.{quote(c)}' for c in rule.by)}" if rule.by else ""
             ctes.append(
                 f"{cte} AS (SELECT {', '.join(selected)}, TRUE AS \"__present\" FROM {table} t "
@@ -64,7 +86,9 @@ class ReconciliationValidator(ContextValidator):
             joins.append(f"LEFT JOIN {cte} ON {on}")
             absent.append(f'{cte}."__present" IS NULL')
             for measure_name, measure in side.measures.items():
-                names[(side_name, measure_name)] = zero_if_missing(measure, f"{cte}.{quote(measure_name)}")
+                names[(side_name, measure_name)] = missing_side(
+                    measure, f"{cte}.{quote(measure_name)}", f'{cte}."__present"',
+                )
 
         if rule.by:
             by = ", ".join(quote(c) for c in rule.by)
@@ -76,17 +100,18 @@ class ReconciliationValidator(ContextValidator):
         failed = violated(expect, Scope(names=names, grain=ctx.grain), _tolerance(rule))
         if rule.missing == "violation":
             failed = f"({failed} OR {' OR '.join(absent)})"
-        sql = f"WITH {', '.join(ctes)} SELECT {columns('k', rule.by)} FROM \"__keys\" k {' '.join(joins)} WHERE {failed}"
-        return CompiledRule(sql, rule.by, expect)
+        selected_keys = ", ".join([columns("k", rule.by), *flags])
+        sql = f"WITH {', '.join(ctes)} SELECT {selected_keys} FROM \"__keys\" k {' '.join(joins)} WHERE {failed}"
+        return CompiledRule(sql, rule.by, expect, null_measures=null_measures)
 
     # ── exists, not_exists ──────────────────────────────────────────────────
 
     def _exists(self, rule: ReconciliationRule, ctx: RuleContext) -> CompiledRule:
         """Every selected left row needs (exists) or must not have (not_exists)
-        a right row with equal `on` keys that satisfies `match_where`. The
-        match condition is tested inside the sub-query, not afterwards. The
-        left rows are those of the batch (and those without a period); the
-        right rows are the whole right dataset, history included."""
+        a right row with equal `on` keys (NULL matching NULL) that satisfies
+        `match_where`. The match condition is tested inside the sub-query, not
+        afterwards. The left rows are those of the batch (and those without a
+        period); the right rows are the whole right dataset, history included."""
         lside, rside = need(rule.left, "left"), need(rule.right, "right")
         left, right = ctx.table(lside.dataset), ctx.table(rside.dataset)
         ctx.require_columns(lside.dataset, rule.on)
@@ -108,7 +133,10 @@ class ReconciliationValidator(ContextValidator):
             f"AND {wanted} ({match})"
         )
         verb = "a matching row" if rule.kind == "exists" else "no matching row"
-        return CompiledRule(sql, keys, f"{verb} in {rside.dataset} on {rule.on}")
+        return CompiledRule(
+            sql, keys, f"{verb} in {rside.dataset} on {rule.on}",
+            null_keys=[(lside.dataset, rule.on), (rside.dataset, rule.on)],
+        )
 
     # ── lookup ──────────────────────────────────────────────────────────────
 
@@ -116,19 +144,24 @@ class ReconciliationValidator(ContextValidator):
         """For each selected left row, compute the measures of every lookup
         from its matching rows, then assert `expect` on the row. Lookups are
         independent: one cannot use the result of another. As for exists, the
-        left rows are those of the batch and the lookups read every row."""
+        left rows are those of the batch, the lookups read every row and NULL
+        matches NULL in `on`. Left rows are told apart by their row number
+        (``__akad_row``), so a lookup's measures always belong to its row."""
         lside, expect = need(rule.left, "left"), need(rule.expect, "expect")
         left = ctx.table(lside.dataset)
         left_scope = ctx.scope("left", left=(lside.dataset, "l"))
         period = ctx.period_ref(lside.dataset, "l")
         ctes = [
-            f'"__left" AS (SELECT l.*, ROW_NUMBER() OVER () AS "__row" FROM {left} l '
+            f'"__left" AS (SELECT l.* FROM {left} l '
             f"WHERE {ctx.in_batch(lside.dataset, 'l', keep_missing=True)} "
             f"AND {guard(lside.where, left_scope)} AND {ctx.effective(rule, period)} "
             f"AND {ctx.not_overridden(rule, lside.dataset, 'l')})"
         ]
         joins: list[str] = []
         names: dict[str | tuple[str, str], str] = {}
+        null_measures: dict[str, str] = {}
+        flags: list[str] = []
+        null_keys: list[tuple[str, list[str]]] = []
 
         for lookup in rule.lookups:
             right = ctx.table(lookup.dataset)
@@ -137,29 +170,35 @@ class ReconciliationValidator(ContextValidator):
             cte = quote(f"__lookup_{lookup.name}")
             right_scope = ctx.scope("right", right=(lookup.dataset, "r"))
             both = ctx.scope(left=(lside.dataset, "l"), right=(lookup.dataset, "r"))
-            measures = ", ".join(
-                f"{measure_sql(m, 'r', right_scope)} AS {quote(n)}" for n, m in lookup.measures.items()
-            )
-            ctes.append(
-                f'{cte} AS (SELECT l."__row", {measures} FROM "__left" l JOIN {right} r '
-                f"ON {same_key('l', 'r', lookup.on)} AND {guard(lookup.where, right_scope)} "
-                f'AND {guard(lookup.match_where, both)} GROUP BY l."__row")'
-            )
-            joins.append(f'LEFT JOIN {cte} ON {cte}."__row" = l."__row"')
+            null_keys += [(lside.dataset, lookup.on), (lookup.dataset, lookup.on)]
+            measures = [f"{measure_sql(m, 'r', right_scope)} AS {quote(n)}" for n, m in lookup.measures.items()]
             for measure_name, measure in lookup.measures.items():
-                names[(lookup.name, measure_name)] = _lookup_value(measure, f"{cte}.{quote(measure_name)}")
+                if measure.function == "count" or measure.null_as_zero:
+                    continue
+                flag = f"__akad_null_{len(null_measures)}"
+                null_measures[f"{lookup.name}.{measure_name}"] = flag
+                measures.append(f"{all_null_sql(measure, 'r', right_scope)} AS {quote(flag)}")
+                flags.append(f"COALESCE({cte}.{quote(flag)}, FALSE) AS {quote(flag)}")
+            ctes.append(
+                f'{cte} AS (SELECT l."__akad_row", {", ".join(measures)}, TRUE AS "__present" '
+                f'FROM "__left" l JOIN {right} r '
+                f"ON {same_key('l', 'r', lookup.on)} AND {guard(lookup.where, right_scope)} "
+                f'AND {guard(lookup.match_where, both)} GROUP BY l."__akad_row")'
+            )
+            joins.append(f'LEFT JOIN {cte} ON {cte}."__akad_row" = l."__akad_row"')
+            for measure_name, measure in lookup.measures.items():
+                names[(lookup.name, measure_name)] = missing_side(
+                    measure, f"{cte}.{quote(measure_name)}", f'{cte}."__present"',
+                )
 
         keys = ctx.row_key(lside.dataset) or list(dict.fromkeys(c for lk in rule.lookups for c in lk.on))
         if not keys:
             raise RuleEvaluationError(f"no key to report for dataset {lside.dataset!r}")
         row_scope = ctx.scope("left", left=(lside.dataset, "l"))
         row_scope.names = names
+        selected = ", ".join([columns("l", keys), *flags])
         sql = (
-            f"WITH {', '.join(ctes)} SELECT {columns('l', keys)} FROM \"__left\" l {' '.join(joins)} "
+            f"WITH {', '.join(ctes)} SELECT {selected} FROM \"__left\" l {' '.join(joins)} "
             f"WHERE {violated(expect, row_scope, _tolerance(rule))}"
         )
-        return CompiledRule(sql, keys, expect)
-
-
-def _lookup_value(measure: MeasureSpec, sql: str) -> str:
-    return zero_if_missing(measure, sql)
+        return CompiledRule(sql, keys, expect, null_measures=null_measures, null_keys=null_keys)

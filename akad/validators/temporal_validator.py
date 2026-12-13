@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from akad.models.contract import DataContract, TemporalRule
 from akad.models.result import ClauseResult
-from akad.rules.context import RuleContext, RuleEvaluationError
+from akad.rules.context import RuleContext
 from akad.rules.expr import Tolerance, guard, quote, violated
 from akad.rules.runner import CompiledRule, columns, need, run_lengths, run_rule, same_key
 from akad.validators.base import ContextValidator
@@ -14,7 +14,8 @@ class TemporalValidator(ContextValidator):
     The previous period is always found by key (same entity, period minus one
     period of the contract's grain), never by row order, so a missing period
     is not bridged. The current period is one of the batch; the previous one
-    may lie just before it. Rows without a period are skipped.
+    may lie just before it. Rows without a period are skipped. NULL matches
+    NULL in the key, so rows whose key holds NULL form one entity.
     """
 
     def validate(self, ctx: RuleContext, contract: DataContract) -> list[ClauseResult]:
@@ -47,13 +48,15 @@ class TemporalValidator(ContextValidator):
         )
         return CompiledRule(
             sql, [*key, ctx.require_periodic(rule.dataset)], f"a row in the {ctx.grain} after a live {ctx.grain}",
-            [rule.dataset],
+            [rule.dataset], null_keys=[(rule.dataset, key)],
         )
 
     def _compare_previous(self, rule: TemporalRule, ctx: RuleContext) -> CompiledRule:
         """`expect` over the current row (cur.) and the row with the same key
         one period earlier (prev.). Where no earlier row exists the rule is not
-        checked. Two earlier rows for one key are an error."""
+        checked. A checked row that finds two earlier rows is an error: the
+        check is part of the rule's query (a count over the previous rows the
+        rule can use), not a separate scan of the dataset."""
         table = ctx.table(rule.dataset)
         period = quote(ctx.require_periodic(rule.dataset))
         key = ctx.entity_key(rule.dataset, rule.key)
@@ -62,31 +65,34 @@ class TemporalValidator(ContextValidator):
         cur_where = guard(rule.current.where if rule.current else None, cur)
         prev_where = guard(rule.previous.where if rule.previous else None, prev)
 
-        by = ", ".join(f"prev.{quote(k)}" for k in [*key])
-        # Only the previous rows the rule can use: those of the period before a batch period.
+        by = ", ".join(f"prev.{quote(k)}" for k in key)
+        # Only the previous rows the rule can use: those of the period before
+        # a batch period. Each counts the usable rows of its key and period.
         usable = ctx.batch_contains(rule.dataset, ctx.shift(f"prev.{period}", 1))
-        repeated = ctx.con.execute(
-            f"SELECT COUNT(*) FROM (SELECT 1 FROM {table} prev WHERE {prev_where} AND {usable} "
-            f"GROUP BY {by}, prev.{period} HAVING COUNT(*) > 1)"
-        ).fetchone()[0]
-        if repeated:
-            raise RuleEvaluationError(
-                f"{repeated} key(s) of {rule.dataset!r} have more than one previous row; "
-                f"narrow `key` or `previous.where`"
-            )
+        previous = (
+            f'(SELECT prev.*, COUNT(*) OVER (PARTITION BY {by}, prev.{period}) AS "__akad_previous" '
+            f"FROM {table} prev WHERE {prev_where} AND {usable}) prev"
+        )
+        repeated = 'prev."__akad_previous" > 1'
 
         both = ctx.scope("cur", cur=(rule.dataset, "cur"), prev=(rule.dataset, "prev"))
         tolerance = Tolerance(rule.tolerance.abs, rule.tolerance.round) if rule.tolerance else None
         expect = need(rule.expect, "expect")
         report = [*key, ctx.require_periodic(rule.dataset)]
         sql = (
-            f"SELECT {columns('cur', report)} FROM {table} cur JOIN {table} prev "
+            f'SELECT {columns("cur", report)}, {repeated} AS "__akad_repeated" FROM {table} cur JOIN {previous} '
             f"ON {same_key('prev', 'cur', key)} AND prev.{period} = {ctx.shift(f'cur.{period}', -1)} "
-            f"WHERE {ctx.in_batch(rule.dataset, 'cur')} AND {cur_where} AND {prev_where} "
+            f"WHERE {ctx.in_batch(rule.dataset, 'cur')} AND {cur_where} "
             f"AND {ctx.effective(rule, f'cur.{period}')} AND {ctx.not_overridden(rule, rule.dataset, 'cur')} "
-            f"AND {violated(expect, both, tolerance)}"
+            f"AND ({repeated} OR {violated(expect, both, tolerance)})"
         )
-        return CompiledRule(sql, report, expect, [rule.dataset])
+        return CompiledRule(
+            sql, report, expect, [rule.dataset], null_keys=[(rule.dataset, key)],
+            error_flag=(
+                "__akad_repeated",
+                f"{{n}} key(s) of {rule.dataset!r} have more than one previous row; narrow `key` or `previous.where`",
+            ),
+        )
 
     def _max_run(self, rule: TemporalRule, ctx: RuleContext) -> CompiledRule:
         """`cond` may hold for at most `max` consecutive periods. Every period
@@ -105,4 +111,5 @@ class TemporalValidator(ContextValidator):
         )
         return CompiledRule(
             sql, report, f"at most {rule.max} consecutive {ctx.grain}(s) of: {rule.cond}", [rule.dataset],
+            null_keys=[(rule.dataset, key)],
         )

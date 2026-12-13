@@ -25,6 +25,10 @@ or else every period from its own earliest to its own latest one. Rules see:
   ``when_exists``: every row of the dataset, so a record from before the
   batch is still on record.
 
+Keys. Rules join rows by key with ``IS NOT DISTINCT FROM``: a NULL key value
+matches another NULL, so rows whose key holds NULL form one entity of their
+own. A rule says in its message how many rows of a dataset have such a key.
+
 The primary dataset is only kept for the batch, the period before it, and its
 rows without a period.
 
@@ -347,6 +351,7 @@ class RuleContext:
     # Per dataset, why some of its period values cannot be read.
     period_errors: dict[str, str] = field(default_factory=dict)
     _non_numeric:  dict[str, frozenset[str]] = field(default_factory=dict, repr=False)
+    _null_keys:    dict[tuple[str, tuple[str, ...]], int] = field(default_factory=dict, repr=False)
 
     # ── construction ────────────────────────────────────────────────────────
 
@@ -565,6 +570,26 @@ class RuleContext:
         if not parts:
             return None
         return f"{' and '.join(parts)} have no {self.grain} (missing or unreadable) and were not checked by this rule"
+
+    def null_key_rows(self, alias: str, key: list[str]) -> int:
+        """The rows of *alias* with a NULL in at least one of the *key* columns."""
+        cache = (alias, tuple(key))
+        if cache not in self._null_keys:
+            frame = self.frames.get(alias)
+            present = [c for c in key if frame is not None and c in frame.columns]
+            self._null_keys[cache] = int(frame[present].isna().any(axis=1).sum()) if frame is not None and present else 0
+        return self._null_keys[cache]
+
+    def null_key_note(self, keys: list[tuple[str, list[str]]]) -> str | None:
+        """"2 row(s) of 'snapshot' have a NULL in key ['fid'] ...", or None."""
+        parts = []
+        for alias, key in dict.fromkeys((a, tuple(k)) for a, k in keys):
+            count = self.null_key_rows(alias, list(key))
+            if count:
+                parts.append(f"{count} row(s) of {alias!r} have a NULL in key {list(key)}")
+        if not parts:
+            return None
+        return f"{' and '.join(parts)}; NULL is matched as a key value of its own (NULL matches NULL)"
 
     # ── conditions shared by every rule type ────────────────────────────────
 

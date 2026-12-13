@@ -181,6 +181,11 @@ Notes on the last four functions:
 
 When `NULL` is an acceptable outcome, allow it explicitly: `isnull(end_date) or end_date >= start_date`.
 
+Two more cases follow from the same rule:
+
+- A **measure** (`sum`, `min`, `max`) skips `NULL` values. If every row it reads holds `NULL`, the measure is `NULL`, not `0`, so the assertion that uses it fails. The result names the measure: `measure "left" is NULL in 1 of these key(s) because every value it read is NULL; set null_as_zero: true on the measure to count NULL as 0`. Add `null_as_zero: true` to a measure to count `NULL` values as `0`. `count` never returns `NULL` and does not take `null_as_zero`.
+- A **key** (an entity key from `periods.keys` or `key`, and `on` / `by` columns) matches `NULL` to `NULL`: rows whose key holds `NULL` are one entity of their own, not rows that match nothing. Their next month is found, their previous month is compared, and an `exists` row with a `NULL` `on` value matches a right row with a `NULL` there. The result says how many rows that concerns, for example `2 row(s) of 'snapshot' have a NULL in key ['facility_id']; NULL is matched as a key value of its own (NULL matches NULL)`. Add `nullable: false` on the key column if a `NULL` key is a defect.
+
 `business_rules` run on pandas but follow the same rule: an expression that evaluates to `NULL` is a violation, whatever the column dtype (numpy `float64` with `NaN`, nullable `Float64`/`Int64`/`boolean`, `object` with `None`, the pandas `str` dtype, or `ArrowDtype`). `and`, `or` and `not` use three-valued logic, so `NULL or true` is true and `NULL and false` is false. `NaN` counts as `NULL`.
 
 ## Row rules
@@ -259,7 +264,14 @@ aggregate_rules:
 
 *Worked example.* In `2024-05`, the ledger records `ECL_S1 = 700`, `ECL_S2 = 300`, `REG_RESERVE = 100`, `FLOOR_BASE = 200,000`, and `ECL_S3 = 10,000`. The left side evaluates to `1,000 + 100 = 1,100`, while the right side is `0.01 × (200,000 - 10,000) = 1,900`, so the rule fails for `{period: 2024-05}`.
 
-For an empty group, `sum` and `count` return `0`, whereas `min` and `max` return `NULL`. An `expect` expression that references `min` or `max` on an empty group fails unless wrapped in `coalesce`.
+For an empty group, `sum` and `count` return `0`, whereas `min` and `max` return `NULL`. An `expect` expression that references `min` or `max` on an empty group fails unless wrapped in `coalesce`. A group whose rows all hold `NULL` in a measure's column gives `NULL` for `sum`, `min` and `max`, and the rule fails unless the measure sets `null_as_zero: true` (see [The NULL rule](#the-null-rule)):
+
+```yaml
+    measures:
+      ecl: {sum: amount, where: "account == 'ECL'", null_as_zero: true}   # a NULL amount counts as 0
+```
+
+**Periods without rows.** When `group_by` contains the period column, every period of the dataset's batch is checked, including a period in which the dataset has no rows (a month missing from `gl`). Such a period is evaluated as empty groups: `sum` and `count` are `0`, `min` and `max` are `NULL`. If `group_by` has other columns, the empty period gets one group per combination of their values that occurs in the batch; a period that has rows is not filled in. Without `--periods`, the batch runs from the dataset's first to its last period, so a gap inside the data is checked. Periods outside `effective_from` / `effective_to` are not filled in. With `expect: "n > 0"` and `n: {count: "*"}`, a month missing from the ledger fails with `{period: 2024-06}`.
 
 **`unique`** flags compound keys that appear more than once. It cannot be combined with `measures`, `expect`, or `group_by`.
 
@@ -383,18 +395,18 @@ For each selected left row, computes aggregate measures from matching rows in on
 
 *Worked example.* In `2024-06`, facility F3 has `dpd = 45` and no moratorium (`mor.n = 0`). Its oldest unpaid instalment fell due on `2024-05-15`, and `days_between(2024-05-15, 2024-06-30)` is `46`, so F3 fails.
 
-**Lookups are independent.** One lookup cannot reference another lookup's output, so chained lookups (for example, computing moratorium days between the oldest due date and month end) are not supported. When a lookup matches no rows, `sum` and `count` return `0` while `min` and `max` return `NULL`.
+**Lookups are independent.** One lookup cannot reference another lookup's output, so chained lookups (for example, computing moratorium days between the oldest due date and month end) are not supported. When a lookup matches no rows, `sum` and `count` return `0` while `min` and `max` return `NULL`. When it matches rows whose values are all `NULL`, `sum`, `min` and `max` return `NULL` unless the measure sets `null_as_zero: true`. Each left row gets its own lookup values, even when two left rows hold the same values.
 
 ### `by` and `on`, one-sided keys and `missing`
 
 - `by` (`equal`, `compare`) specifies **grouping columns**: each side is aggregated per `by` value before the sides are compared. All `by` columns must exist on both sides.
-- `on` (`exists`, `not_exists`, `lookup`) specifies **join columns**: a left row and a right row match when all `on` columns are equal.
+- `on` (`exists`, `not_exists`, `lookup`) specifies **join columns**: a left row and a right row match when all `on` columns are equal, `NULL` matching `NULL`.
 
-For `equal` and `compare`, the evaluated key set is the union of `by` keys present on **either** side. By default (`missing: zero`), a side with no rows for a given key contributes `0` for `sum` and `count` and `NULL` for `min` and `max`. That way, a month with no stage 3 facilities and a ledger balance of `0.00` passes, while a truncated extract with a lower total still fails. Set `missing: violation` to also flag any key absent from one side.
+For `equal` and `compare`, the evaluated key set is the union of `by` keys present on **either** side, so a key present on one side and empty on the other is still checked. By default (`missing: zero`), a side with no rows for a given key contributes `0` for `sum` and `count` and `NULL` for `min` and `max`. That way, a month with no stage 3 facilities and a ledger balance of `0.00` passes, while a truncated extract with a lower total still fails. Set `missing: violation` to also flag any key absent from one side. A side that has rows for the key but only `NULL` values in the measure's column contributes `NULL`, not `0`: an all-`NULL` balance column does not reconcile with a zero ledger unless the measure sets `null_as_zero: true`. A `NULL` `by` value is a key of its own.
 
 ## Temporal rules
 
-Temporal rules evaluate an entity across consecutive months. The previous month is always **matched by entity key and calendar month (`t - 1`)**—never by row order—so a missing month is never silently bridged.
+Temporal rules evaluate an entity across consecutive months. The previous month is always **matched by entity key and calendar month (`t - 1`)**—never by row order—so a missing month is never silently bridged. A `NULL` in the entity key matches `NULL`, so rows with the same key, `NULL` included, are one entity (see [The NULL rule](#the-null-rule)).
 
 ### `continuity`
 
@@ -428,7 +440,7 @@ Evaluates `expect` over the current month's row (`cur.`) and the matching entity
     expect: "cur.amount == prev.amount"
 ```
 
-*Worked example.* Stage 2 closes `2024-01` at `5,000` and opens `2024-02` at `4,900`, reporting `{stage: 2, period: 2024-02}`. The same is reported with `--periods 2024-02`, because the month before the batch is read. If stage 2 has no row in `2024-01`, `2024-02` is **not checked** because there is no prior row to compare against (use `continuity` to catch gaps). If the filters leave multiple rows for the same key and month, the rule reports `ERROR`—narrow `key` or `previous.where`.
+*Worked example.* Stage 2 closes `2024-01` at `5,000` and opens `2024-02` at `4,900`, reporting `{stage: 2, period: 2024-02}`. The same is reported with `--periods 2024-02`, because the month before the batch is read. If stage 2 has no row in `2024-01`, `2024-02` is **not checked** because there is no prior row to compare against (use `continuity` to catch gaps). If a checked row finds more than one previous row for its key, the rule reports `ERROR` with the number of such keys—narrow `key` or `previous.where`. Repeated previous rows that no checked row uses are not an error. The check is part of the rule's own query, so it costs no extra pass over the dataset.
 
 ### `max_run`
 
@@ -503,6 +515,8 @@ Instead of specifying `from` and `to`, list every permitted `[from, to]` pair. A
     state: stage
     allowed_transitions: [[1, 2], [2, 1], [2, 3], [3, 2]]     # 1 -> 3 and 3 -> 1 are not allowed
 ```
+
+**`NULL` states.** `from`, `to` and either state of an `allowed_transitions` pair may be `null`, for a change from or to a missing state: `from: null` with `to: 1` selects a state that is set for the first time, and `allowed_transitions: [[null, 1], [1, 2]]` lets a missing stage become `1` but flags `1 -> null`. A state that stays `NULL` is not a change. `from` and `to` must both be written, `null` included.
 
 ## Fields every rule accepts
 

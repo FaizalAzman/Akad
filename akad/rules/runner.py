@@ -5,6 +5,15 @@ one row per group, entity-month or row that breaks the rule. This module adds
 the part that is the same for all of them: run the query, count and sort the
 keys, keep the first ``max_keys``, and attach the rule's source. A rule that
 cannot be compiled or run gives ERROR, never PASS.
+
+NULL semantics shared by every rule type:
+
+- Key joins (same entity, same ``on`` / ``by`` keys) use ``IS NOT DISTINCT
+  FROM``: a NULL key value matches another NULL, so the rows whose key holds
+  NULL form one entity of their own. The result says how many rows that is.
+- A measure (sum, min, max) over rows whose values are all NULL is NULL, so
+  the assertion fails; the result names the measure. ``null_as_zero: true``
+  counts NULL values as 0 instead. A sum or count over no rows is 0.
 """
 from __future__ import annotations
 
@@ -38,6 +47,15 @@ class CompiledRule:
     # the datasets whose rows without a period the rule skips (it groups them
     # by period); the result says how many rows that was
     skips_unperiodised: list[str] = field(default_factory=list)
+    # measure label -> a BOOLEAN column of the SELECT, true where that measure
+    # is NULL because every value it read was NULL (see all_null_sql)
+    null_measures: dict[str, str] = field(default_factory=dict)
+    # (BOOLEAN column, message): a key where the column is true makes the rule
+    # an ERROR; "{n}" in the message is replaced by the number of such keys
+    error_flag: tuple[str, str] | None = None
+    # (dataset, key columns) joined by the rule: rows with a NULL key value
+    # are counted and reported in the result's message
+    null_keys: list[tuple[str, list[str]]] = field(default_factory=list)
 
 
 def columns(sql_alias: str, names: list[str]) -> str:
@@ -48,21 +66,44 @@ def columns(sql_alias: str, names: list[str]) -> str:
 
 
 def same_key(left: str, right: str, names: list[str]) -> str:
-    """Join condition: equal values in every key column."""
-    return " AND ".join(f"{left}.{quote(n)} = {right}.{quote(n)}" for n in names) or "TRUE"
+    """Join condition: the same value in every key column, NULL matching NULL
+    (a NULL key value is an entity of its own, not a key that matches nothing)."""
+    return " AND ".join(f"{left}.{quote(n)} IS NOT DISTINCT FROM {right}.{quote(n)}" for n in names) or "TRUE"
 
 
 def measure_sql(measure: MeasureSpec, sql_alias: str, scope: Scope) -> str:
-    """One aggregate. SUM and COUNT of no rows are 0; MIN and MAX are NULL."""
-    column = "*" if measure.column == "*" else f"{sql_alias}.{quote(measure.column)}"
-    call = f"{measure.function.upper()}({column}) FILTER (WHERE {guard(measure.where, scope)})"
-    return f"COALESCE({call}, 0)" if measure.function in ("sum", "count") else call
+    """One aggregate. NULL values are skipped. COUNT is never NULL; SUM of no
+    rows is 0; MIN and MAX of no rows are NULL; SUM, MIN and MAX of rows that
+    are all NULL are NULL. With ``null_as_zero``, a NULL value counts as 0."""
+    where = guard(measure.where, scope)
+    if measure.function == "count":
+        column = "*" if measure.column == "*" else f"{sql_alias}.{quote(measure.column)}"
+        return f"COUNT({column}) FILTER (WHERE {where})"
+    column = f"{sql_alias}.{quote(measure.column)}"
+    value = f"COALESCE({column}, 0)" if measure.null_as_zero else column
+    call = f"{measure.function.upper()}({value}) FILTER (WHERE {where})"
+    if measure.function == "sum":
+        return f"(CASE WHEN COUNT(*) FILTER (WHERE {where}) = 0 THEN 0 ELSE {call} END)"
+    return call
 
 
-def zero_if_missing(measure: MeasureSpec, sql: str) -> str:
-    """A measure read through an outer join: a missing side counts as 0 for
-    SUM and COUNT and stays NULL for MIN and MAX."""
-    return f"COALESCE({sql}, 0)" if measure.function in ("sum", "count") else sql
+def all_null_sql(measure: MeasureSpec, sql_alias: str, scope: Scope) -> str:
+    """True where *measure* read at least one row and every value was NULL
+    (so it is NULL); always false for COUNT and for ``null_as_zero``."""
+    if measure.function == "count" or measure.null_as_zero:
+        return "FALSE"
+    where = guard(measure.where, scope)
+    column = f"{sql_alias}.{quote(measure.column)}"
+    return f"(COUNT(*) FILTER (WHERE {where}) > 0 AND COUNT({column}) FILTER (WHERE {where}) = 0)"
+
+
+def missing_side(measure: MeasureSpec, sql: str, present_sql: str) -> str:
+    """A measure read through an outer join. Where the joined side has no
+    rows (*present_sql* is NULL), SUM and COUNT are 0 and MIN and MAX are
+    NULL; otherwise the side's value, which may be NULL (see measure_sql)."""
+    if measure.function in ("sum", "count"):
+        return f"(CASE WHEN {present_sql} IS NULL THEN 0 ELSE {sql} END)"
+    return sql
 
 
 def month_index(period_sql: str) -> str:
@@ -124,14 +165,15 @@ def run_rule(
     try:
         with watchdog:
             compiled = compile_rule(rule, ctx)
-            limit = f" LIMIT {int(ctx.max_keys)}" if ctx.max_keys > 0 else ""
-            query = (
-                f'SELECT *, COUNT(*) OVER () AS "__n" FROM (SELECT DISTINCT * FROM ({compiled.sql})) '
-                f"ORDER BY ALL{limit}"
-            )
-            cursor = ctx.con.execute(query)
+            cursor = ctx.con.execute(_report_query(compiled, ctx.max_keys))
             names = [d[0] for d in cursor.description]
             rows = cursor.fetchall()
+            flagged = {
+                f: int(rows[0][names.index(_flag_count(f))]) if rows else 0 for f in _flags(compiled)
+            }
+            if compiled.error_flag is not None and flagged[compiled.error_flag[0]]:
+                column, message = compiled.error_flag
+                raise RuleEvaluationError(message.replace("{n}", str(flagged[column])))
     except Exception as exc:
         if watchdog.expired:
             return attach_rule(ClauseResult(
@@ -171,7 +213,44 @@ def run_rule(
         observed=f"{total} violating key(s)",
         fail_message=f'Rule "{rule.name}" violated by {total} key(s){suffix}',
     )
-    note = ctx.skipped_note(compiled.skips_unperiodised)
-    if note is not None:
+    notes = [
+        f'measure "{label}" is NULL in {flagged[column]} of these key(s) because every value it read is NULL; '
+        f"set null_as_zero: true on the measure to count NULL as 0"
+        for label, column in compiled.null_measures.items() if flagged[column]
+    ]
+    notes += [n for n in (ctx.skipped_note(compiled.skips_unperiodised), ctx.null_key_note(compiled.null_keys)) if n]
+    for note in notes:
         result.message = f"{result.message}; {note}" if result.message else f'Rule "{rule.name}": {note}'
     return attach_rule(result, rule, keys)
+
+
+def _flags(compiled: CompiledRule) -> list[str]:
+    flags = list(compiled.null_measures.values())
+    if compiled.error_flag is not None:
+        flags.append(compiled.error_flag[0])
+    return list(dict.fromkeys(flags))
+
+
+def _flag_count(flag: str) -> str:
+    return f"__n_{flag}"
+
+
+def _report_query(compiled: CompiledRule, max_keys: int) -> str:
+    """The violating keys, distinct and sorted, the first *max_keys* of them,
+    each with the total count; with flag columns, one row per key holding
+    whether any of its rows had each flag, and per flag the number of keys
+    that had it."""
+    limit = f" LIMIT {int(max_keys)}" if max_keys > 0 else ""
+    flags = _flags(compiled)
+    if not flags:
+        return (
+            f'SELECT *, COUNT(*) OVER () AS "__n" FROM (SELECT DISTINCT * FROM ({compiled.sql})) '
+            f"ORDER BY ALL{limit}"
+        )
+    keys = ", ".join(quote(c) for c in compiled.key_columns or ["violated"])
+    any_row = ", ".join(f"BOOL_OR({quote(f)}) AS {quote(f)}" for f in flags)
+    counts = "".join(f", COUNT(*) FILTER (WHERE {quote(f)}) OVER () AS {quote(_flag_count(f))}" for f in flags)
+    return (
+        f'SELECT *, COUNT(*) OVER () AS "__n"{counts} '
+        f"FROM (SELECT {keys}, {any_row} FROM ({compiled.sql}) GROUP BY {keys}) ORDER BY ALL{limit}"
+    )
