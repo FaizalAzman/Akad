@@ -207,12 +207,75 @@ class TestSqlConnectionString:
         with use_policy(SecurityPolicy(allowed_connection_query_params=("timeout",))):
             assert list(SQLReader().read(spec)["id"]) == [1]
 
-    def test_query_parameters_from_env_values_are_checked_too(self, monkeypatch):
-        monkeypatch.setenv("WAREHOUSE_DSN", "mysql://u@db.example/x?local_infile=1")
-        spec = DatasetSpec(format="sql", table_name="t", connection_string="${WAREHOUSE_DSN}")
-        with use_policy(SecurityPolicy(allowed_env_vars=("WAREHOUSE_DSN",))), \
-             pytest.raises(SecurityPolicyError, match="local_infile"):
+    def test_operator_dsn_with_query_parameters_passes(self, monkeypatch, tmp_path):
+        # Values of allowed variables are the operator's: their query parameters are trusted.
+        monkeypatch.setenv("DATABASE_URL", f"sqlite:///{_sqlite_db(tmp_path)}?timeout=5")
+        spec = DatasetSpec(format="sql", table_name="items", connection_string="${DATABASE_URL}")
+        with use_policy(SecurityPolicy(allowed_env_vars=("DATABASE_URL",))):
+            assert list(SQLReader().read(spec)["id"]) == [1]
+
+    def test_operator_dsn_sslmode_needs_no_allowlist(self, monkeypatch):
+        monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@h/db?sslmode=require")
+        spec = DatasetSpec(format="sql", table_name="t", connection_string="${DATABASE_URL}")
+        with use_policy(SecurityPolicy(allowed_env_vars=("DATABASE_URL",))), \
+             patch("akad.readers.sql_reader.create_engine", side_effect=RuntimeError("stop here")) as ce, \
+             pytest.raises(DataReadError, match="stop here"):
             SQLReader().read(spec)
+        assert ce.call_args.args[0] == "postgresql://u:p@h/db?sslmode=require"
+
+    @pytest.mark.parametrize("connection_string", [
+        "${DATABASE_URL}&local_infile=1",
+        "mysql://u:${DB_PASS}@db.example/x?local_infile=1",
+        "mysql://db.example/x?${PARAMS}&local_infile=1",
+        "mysql://db.example/x?local_infile=1&${PARAMS}",
+        "mysql://db.example/x?local${PARAMS}",
+    ])
+    def test_contract_written_parameters_refused_when_mixed_with_placeholders(
+        self, monkeypatch, connection_string,
+    ):
+        monkeypatch.setenv("DATABASE_URL", "mysql://u:p@db.example/x?ssl_mode=REQUIRED")
+        monkeypatch.setenv("DB_PASS", "pw-value")
+        monkeypatch.setenv("PARAMS", "_infile=1" if "local${" in connection_string else "charset=utf8")
+        spec = DatasetSpec(format="sql", table_name="t", connection_string=connection_string)
+        with use_policy(SecurityPolicy(allowed_env_vars=("DATABASE_URL", "DB_PASS", "PARAMS"))), \
+             pytest.raises(SecurityPolicyError) as exc:
+            SQLReader().read(spec)
+        assert "local_infile" in str(exc.value)
+        assert "ssl_mode" not in str(exc.value)
+        assert "charset" not in str(exc.value)
+
+    def test_placeholder_in_query_part_is_operator_provided(self, monkeypatch):
+        monkeypatch.setenv("PARAMS", "sslmode=require&connect_timeout=5")
+        policy = SecurityPolicy(allowed_env_vars=("PARAMS",))
+        from akad.secrets import interpolate_env_vars
+        resolved = interpolate_env_vars("postgresql://h/db?${PARAMS}", policy)
+        assert resolved.value == "postgresql://h/db?sslmode=require&connect_timeout=5"
+        policy.check_connection_url(resolved.value, resolved.from_operator)  # no error
+        with pytest.raises(SecurityPolicyError, match="connect_timeout, sslmode"):
+            policy.check_connection_url(resolved.value)  # without origins, all is contract text
+
+    def test_interpolation_marks_operator_characters(self, monkeypatch):
+        monkeypatch.setenv("HOST_PART", "db")
+        from akad.secrets import interpolate_env_vars
+        resolved = interpolate_env_vars("a${HOST_PART}b", SecurityPolicy(allowed_env_vars=("HOST_PART",)))
+        assert resolved.value == "adbb"
+        assert resolved.from_operator == [False, True, True, False]
+        assert resolved.secrets == ["db"]
+
+    def test_operator_sqlite_path_is_trusted_but_contract_path_is_checked(self, monkeypatch, tmp_path):
+        outside = _sqlite_db(tmp_path, "other.db")
+        monkeypatch.setenv("DATABASE_URL", f"sqlite:///{outside}")
+        monkeypatch.setenv("DB_FILE", outside)
+        policy = SecurityPolicy(
+            allowed_env_vars=("DATABASE_URL", "DB_FILE"), allowed_locations=(str(tmp_path / "allowed"),),
+        )
+        with use_policy(policy):
+            for raw in ("${DATABASE_URL}", "sqlite:///${DB_FILE}"):
+                spec = DatasetSpec(format="sql", table_name="items", connection_string=raw)
+                assert list(SQLReader().read(spec)["id"]) == [1]
+            literal = DatasetSpec(format="sql", table_name="items", connection_string=f"sqlite:///{outside}")
+            with pytest.raises(SecurityPolicyError, match="database file outside"):
+                SQLReader().read(literal)
 
     def test_sqlite_file_outside_allowed_locations_refused(self, tmp_path):
         (tmp_path / "allowed").mkdir()

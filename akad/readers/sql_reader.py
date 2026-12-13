@@ -29,13 +29,14 @@ def _resolve_connection(connection_string: str) -> tuple[str, list[str]]:
     """
     policy = current_policy()
     try:
-        conn_str, used = interpolate_env_vars(connection_string, policy)
+        resolved = interpolate_env_vars(connection_string, policy)
     except SecurityPolicyError:
         raise
     except ValueError as exc:
         raise DataReadError(str(exc)) from exc
-    policy.check_connection_url(conn_str)
-    return conn_str, [conn_str, connection_string, *used]
+    # Only what the contract wrote is checked: values of allowed variables are the operator's.
+    policy.check_connection_url(resolved.value, resolved.from_operator)
+    return resolved.value, [resolved.value, connection_string, *resolved.secrets]
 
 
 class SQLReader(DataReader):

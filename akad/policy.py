@@ -17,7 +17,7 @@ import contextlib
 import fnmatch
 import os
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
@@ -90,9 +90,9 @@ class SecurityPolicy:
       (``?endpoint_override=...``) and embedded credentials
       (``s3://key:secret@bucket``) in Parquet locations.
     - ``allowed_connection_query_params``: ``fnmatch`` patterns of query
-      parameter names allowed in SQL connection strings (``?sslmode=require``).
-      Applies to the resolved string, including parts that come from
-      environment variables.
+      parameter names a contract may write in a SQL connection string
+      (``?sslmode=require``). Parameters that come from the value of an
+      allowed environment variable are the operator's and always pass.
     - ``allow_iceberg_catalog_overrides``: allow ``catalog_properties`` keys
       that set where the catalog is or how to authenticate (``uri``,
       ``credential``, ``token``, ...). Keys containing ``impl`` are refused
@@ -250,12 +250,23 @@ class SecurityPolicy:
 
     # ── SQL ─────────────────────────────────────────────────────────────
 
-    def check_connection_url(self, connection_string: str) -> None:
+    def check_connection_url(
+        self,
+        connection_string: str,
+        from_operator: Sequence[bool] | None = None,
+    ) -> None:
         """Check a resolved SQLAlchemy connection string.
 
         Refuses query parameters not in ``allowed_connection_query_params``
         and, when ``allowed_locations`` is set, file databases (SQLite,
-        DuckDB) outside it. A string SQLAlchemy cannot parse is left for
+        DuckDB) outside it.
+
+        Only what the contract wrote is checked. ``from_operator[i]`` is True
+        when character *i* came from the value of an allowed environment
+        variable (see :func:`akad.secrets.interpolate_env_vars`). A query
+        parameter or database path made only of such characters is the
+        operator's and passes. ``None`` treats every character as written by
+        the contract. A string SQLAlchemy cannot parse is left for
         ``create_engine`` to reject.
         """
         from sqlalchemy.engine import make_url
@@ -264,23 +275,34 @@ class SecurityPolicy:
             url = make_url(connection_string)
         except Exception:
             return
-        refused = sorted(
-            k for k in url.query
-            if not any(fnmatch.fnmatchcase(k, p) for p in self.allowed_connection_query_params)
-        )
+
+        def written_by_contract(start: int, end: int) -> bool:
+            return from_operator is None or not all(from_operator[start:end])
+
+        refused = [
+            key for key in _contract_query_keys(connection_string, url.query, written_by_contract)
+            if not any(fnmatch.fnmatchcase(key, p) for p in self.allowed_connection_query_params)
+        ]
         if refused:
+            refused = sorted(set(refused))
             raise SecurityPolicyError(
                 f"dataset.connection_string sets query parameter(s) {', '.join(refused)}, which the "
                 "security policy does not allow. Query parameters go to the database driver and can "
-                "change what it does (for example MySQL local_infile). To allow them, the operator sets "
+                "change what it does (for example MySQL local_infile). Put them in the operator's "
+                f"environment variable instead, or have the operator set "
                 f"{ENV_ALLOWED_CONNECTION_PARAMS}={','.join(refused)}."
             )
         database = url.database
+        match = _SQLALCHEMY_URL.match(connection_string)
+        database_written = (
+            match is None or match.group("database") is None or written_by_contract(*match.span("database"))
+        )
         if (
             self.allowed_locations is not None
             and url.get_backend_name() in _FILE_BACKENDS
             and database
             and database != ":memory:"
+            and database_written
             and not self.location_allowed(database)
         ):
             raise SecurityPolicyError(
@@ -385,6 +407,53 @@ def location_secrets(location: str) -> list[str]:
         found += [userinfo, *userinfo.split(":", 1), unquote(userinfo)]
     found += [v for _, v in parse_qsl(parts.query, keep_blank_values=True)]
     return found
+
+
+# SQLAlchemy 2.0's own URL pattern (sqlalchemy.engine.url._parse_url), so the
+# query part found here is the one SQLAlchemy passes to the driver.
+_SQLALCHEMY_URL = re.compile(
+    r"""
+        (?P<name>[\w\+]+)://
+        (?:
+            (?P<username>[^:/]*)
+            (?::(?P<password>[^@]*))?
+        @)?
+        (?:
+            (?:
+                \[(?P<ipv6host>[^/\?]+)\] |
+                (?P<ipv4host>[^/:\?]+)
+            )?
+            (?::(?P<port>[^/\?]*))?
+        )?
+        (?:/(?P<database>[^\?]*))?
+        (?:\?(?P<query>.*))?
+        """,
+    re.X,
+)
+
+
+def _contract_query_keys(
+    connection_string: str,
+    parsed_query: Mapping[str, Any],
+    written_by_contract: Callable[[int, int], bool],
+) -> list[str]:
+    """Names of the query parameters whose name contains contract-written text."""
+    match = _SQLALCHEMY_URL.match(connection_string)
+    if match is None:
+        # Not the shape SQLAlchemy parses with its pattern: check every key.
+        return list(parsed_query)
+    query = match.group("query")
+    if query is None:
+        return []
+    keys: list[str] = []
+    pos = match.start("query")
+    for segment in query.split("&"):
+        pairs = parse_qsl(segment)  # what SQLAlchemy keeps: no blank values
+        name_end = pos + len(segment.partition("=")[0])
+        if pairs and written_by_contract(pos, name_end):
+            keys.append(pairs[0][0])
+        pos += len(segment) + 1
+    return keys
 
 
 def catalog_secrets(properties: Mapping[str, Any] | None) -> list[str]:

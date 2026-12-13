@@ -36,7 +36,7 @@ To keep it working, set `AKAD_ALLOWED_ENV_VARS=WAREHOUSE_DSN` on the worker, or 
 | `AKAD_ALLOWED_ENV_VARS` | `allowed_env_vars` | none | `${NAME}` interpolation for these names. Comma-separated, `fnmatch` patterns, case-sensitive: `WAREHOUSE_DSN,DB_*` |
 | `AKAD_ALLOWED_LOCATIONS` | `allowed_locations` | any location | Only locations under these prefixes. Comma-separated local directories or URIs: `/data/lake,s3://bucket/sales` |
 | `AKAD_ALLOW_URI_OPTIONS` | `allow_uri_options` | off | Query options (`?endpoint_override=...`) and embedded credentials (`user:password@`) in Parquet locations. `1`/`true`/`yes` |
-| `AKAD_ALLOWED_CONNECTION_PARAMS` | `allowed_connection_query_params` | none | These query parameters in SQL connection strings (`?sslmode=require`). Comma-separated `fnmatch` patterns |
+| `AKAD_ALLOWED_CONNECTION_PARAMS` | `allowed_connection_query_params` | none | These query parameters where the contract writes them in a SQL connection string (`?sslmode=require`). Comma-separated `fnmatch` patterns |
 | `AKAD_ALLOW_ICEBERG_CATALOG_OVERRIDES` | `allow_iceberg_catalog_overrides` | off | Connection and credential keys in Iceberg `catalog_properties`. `1`/`true`/`yes` |
 
 Every setting applies to `akad validate`, `DataContractValidator.validate()` and `akad.validate()`. `validate_dataframe()` reads nothing from storage, so the policy does not apply to it.
@@ -70,17 +70,27 @@ akad validate -c contracts/daily_sales.yaml
 
 ## SQL connection options
 
-SQLAlchemy passes URL query parameters to the database driver, and some of them change what the driver does. For example, MySQL's `local_infile=1` lets the server ask the client to upload local files. Akad refuses every query parameter that is not in `AKAD_ALLOWED_CONNECTION_PARAMS`. The check runs on the final connection string, after interpolation, so list the parameters your own connection strings use too:
+SQLAlchemy passes URL query parameters to the database driver, and some of them change what the driver does. For example, MySQL's `local_infile=1` lets the server ask the client to upload local files. Akad refuses every query parameter the contract writes that is not in `AKAD_ALLOWED_CONNECTION_PARAMS`.
+
+Values of allowed environment variables come from the operator, so their query parameters are trusted. With `connection_string: ${DATABASE_URL}` and `DATABASE_URL=postgresql://u:p@h/db?sslmode=require`, no setting is needed. Akad tracks which characters of the final connection string came from a variable and checks a parameter only if its name contains text the contract wrote:
+
+| Contract writes | Variable values | Result |
+|---|---|---|
+| `${DATABASE_URL}` | `DATABASE_URL=...?sslmode=require` | Allowed: the operator wrote `sslmode` |
+| `postgresql://h/db?${PG_PARAMS}` | `PG_PARAMS=sslmode=require&connect_timeout=5` | Allowed |
+| `postgresql://h/db?sslmode=require` | | Refused unless `AKAD_ALLOWED_CONNECTION_PARAMS=sslmode` |
+| `${DATABASE_URL}&local_infile=1` | `DATABASE_URL=mysql://...?ssl_mode=REQUIRED` | Refused: the contract wrote `local_infile` |
+| `mysql://h/x?${PARAMS}&local_infile=1` | `PARAMS=charset=utf8` | Refused: `local_infile` |
 
 ```bash
-export AKAD_ALLOWED_CONNECTION_PARAMS=sslmode,connect_timeout
+export AKAD_ALLOWED_CONNECTION_PARAMS=sslmode,connect_timeout   # parameters contracts may write themselves
 ```
 
-When `AKAD_ALLOWED_LOCATIONS` is set, a SQLite or DuckDB database file must also be under one of its prefixes. In-memory databases are always allowed.
+When `AKAD_ALLOWED_LOCATIONS` is set, a SQLite or DuckDB database file whose path the contract writes must also be under one of its prefixes. A path that comes entirely from an allowed variable is the operator's and is not checked. In-memory databases are always allowed.
 
 ## Parquet locations
 
-`dataset.location` decides which file or object the worker reads, with the worker's own credentials.
+`dataset.location` decides which file or object the worker reads, with the worker's own credentials. Akad does not interpolate `${VAR}` in locations, so every part of a location is contract text and every check below applies to all of it.
 
 - **URI options are refused.** pyarrow reads filesystem options from the URI. `s3://bucket/key?endpoint_override=10.0.0.5:9000&scheme=http` would send requests signed with the worker's AWS credentials to another host. Set `AKAD_ALLOW_URI_OPTIONS=1` to allow options.
 - **Embedded credentials are refused.** `s3://KEY:SECRET@bucket/key` would put the credentials in the result, error messages and logs. Give the worker its credentials through its environment instead. `AKAD_ALLOW_URI_OPTIONS=1` allows them too.

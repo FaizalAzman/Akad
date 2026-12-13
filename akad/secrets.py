@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
+from typing import NamedTuple
 
 from akad.models.result import ClauseResult, ClauseStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, current_policy
@@ -28,7 +29,19 @@ def resolve_env_vars(
     Raises :exc:`akad.policy.SecurityPolicyError` naming any variable the
     policy does not allow, and :exc:`ValueError` if an allowed variable is unset.
     """
-    return interpolate_env_vars(value, policy, field_name=field_name)[0]
+    return interpolate_env_vars(value, policy, field_name=field_name).value
+
+
+class Interpolated(NamedTuple):
+    """Result of :func:`interpolate_env_vars`."""
+
+    value: str
+    """The string with every placeholder replaced."""
+    secrets: list[str]
+    """The substituted values, for :func:`akad.policy.scrub`."""
+    from_operator: list[bool]
+    """Per character of *value*: True if it came from an environment variable
+    (the operator), False if the contract wrote it."""
 
 
 def interpolate_env_vars(
@@ -36,9 +49,9 @@ def interpolate_env_vars(
     policy: SecurityPolicy | None = None,
     *,
     field_name: str = "dataset.connection_string",
-) -> tuple[str, list[str]]:
-    """Like :func:`resolve_env_vars`, and also return the substituted values,
-    so a caller can :func:`akad.policy.scrub` them from error messages."""
+) -> Interpolated:
+    """Like :func:`resolve_env_vars`, and also return the substituted values
+    and which characters of the result came from them."""
     names = [m.group(1) for m in _ENV_VAR_PATTERN.finditer(value)]
     # Refused names are reported before unset ones, so a contract cannot
     # probe which variables exist on the worker.
@@ -46,20 +59,26 @@ def interpolate_env_vars(
 
     missing: list[str] = []
     used: list[str] = []
-
-    def _replace(match: re.Match[str]) -> str:
-        var = match.group(1)
-        val = os.environ.get(var)
+    parts: list[str] = []
+    from_operator: list[bool] = []
+    pos = 0
+    for match in _ENV_VAR_PATTERN.finditer(value):
+        literal = value[pos:match.start()]
+        parts.append(literal)
+        from_operator += [False] * len(literal)
+        val = os.environ.get(match.group(1))
         if val is None:
-            missing.append(var)
-            return match.group(0)
+            missing.append(match.group(1))
+            val = ""
         used.append(val)
-        return val
-
-    resolved = _ENV_VAR_PATTERN.sub(_replace, value)
+        parts.append(val)
+        from_operator += [True] * len(val)
+        pos = match.end()
+    parts.append(value[pos:])
+    from_operator += [False] * (len(value) - pos)
     if missing:
         raise ValueError(f"Unset environment variable(s) referenced in contract: {', '.join(missing)}")
-    return resolved, used
+    return Interpolated("".join(parts), [u for u in used if u], from_operator)
 
 
 # Set by DataContractValidator for the length of a run, so that code which
