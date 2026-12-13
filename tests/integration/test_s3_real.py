@@ -63,6 +63,7 @@ def _admin_filesystem() -> pafs.S3FileSystem:
         scheme=parts.scheme or "http",
         region=os.environ.get("AWS_REGION", "us-east-1"),
         allow_bucket_creation=True,
+        allow_bucket_deletion=True,
     )
 
 
