@@ -61,6 +61,8 @@ It prints the median time, rows per second and peak memory of one validation, me
 uv run python benchmarks/check_regression.py --check
 ```
 
+**Scaling test.** One timing test also runs in the normal test jobs: `tests/unit/test_issue_94_rule_scaling.py` (pytest marker `perf`, unrelated to the CI `perf` job above) runs one rule of every SQL rule family at 20,000 and 320,000 rows and fails if a rule's time grows clearly faster than the row count (more than 2.5 times the row ratio plus 0.25 s, in each of three tries, so a busy runner does not fail it). It takes a few seconds. If you add a rule kind or change the SQL a rule compiles to, add the rule to that test; run it alone with `uv run pytest -m perf`.
+
 ## Issues, branches and releases
 
 Every change starts with a GitHub issue, a dedicated branch (`fix/<n>-…`, `feat/<n>-…`, or `chore/<n>-…`), and a pull request that closes the issue. The pull request template asks for the problem, the changes, behaviour changes for users, the tests, and a ready-to-paste changelog entry.

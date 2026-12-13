@@ -88,9 +88,10 @@ lint = [
 [tool.pytest.ini_options]
 testpaths        = ["tests"]
 addopts          = "-v --cov=akad --cov-report=term-missing --cov-report=html:htmlcov"
-# Tests against real services. Each is skipped unless its service is configured
+# Markers. The service tests are skipped unless their service is configured
 # (see tests/integration/test_postgres_real.py and test_s3_real.py).
 markers = [
+    "perf: timing tests (scaling checks); they run in CI and take a few seconds",
     "postgres: needs a PostgreSQL server; set AKAD_TEST_POSTGRES_URL",
     "s3: needs an S3-compatible server; set AKAD_TEST_S3_ENDPOINT",
 ]
