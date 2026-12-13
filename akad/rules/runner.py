@@ -16,7 +16,7 @@ from typing import Any, TypeVar
 
 from akad.models.contract import MeasureSpec, RuleMeta
 from akad.models.result import ClauseResult, ClauseStatus
-from akad.rules.context import RuleContext, RuleEvaluationError
+from akad.rules.context import ENV_RULE_TIMEOUT, RuleContext, RuleEvaluationError
 from akad.rules.expr import Scope, guard, quote
 
 _T = TypeVar("_T")
@@ -116,18 +116,33 @@ def run_rule(
     rule: RuleMeta,
     compile_rule: Callable[[Any, RuleContext], CompiledRule],
 ) -> ClauseResult:
-    """Compile and run one rule. Any failure becomes an ERROR result."""
+    """Compile and run one rule. Any failure becomes an ERROR result, and so
+    does a rule that runs longer than the context's time limit."""
+    watchdog = ctx.watchdog()
     try:
-        compiled = compile_rule(rule, ctx)
-        limit = f" LIMIT {int(ctx.max_keys)}" if ctx.max_keys > 0 else ""
-        query = (
-            f'SELECT *, COUNT(*) OVER () AS "__n" FROM (SELECT DISTINCT * FROM ({compiled.sql})) '
-            f"ORDER BY ALL{limit}"
-        )
-        cursor = ctx.con.execute(query)
-        names = [d[0] for d in cursor.description]
-        rows = cursor.fetchall()
+        with watchdog:
+            compiled = compile_rule(rule, ctx)
+            limit = f" LIMIT {int(ctx.max_keys)}" if ctx.max_keys > 0 else ""
+            query = (
+                f'SELECT *, COUNT(*) OVER () AS "__n" FROM (SELECT DISTINCT * FROM ({compiled.sql})) '
+                f"ORDER BY ALL{limit}"
+            )
+            cursor = ctx.con.execute(query)
+            names = [d[0] for d in cursor.description]
+            rows = cursor.fetchall()
     except Exception as exc:
+        if watchdog.expired:
+            return attach_rule(ClauseResult(
+                clause_type=f"{clause_type}.error",
+                clause_target=rule.name,
+                status=ClauseStatus.ERROR,
+                expected="rule to evaluate",
+                observed=f"timed out after {watchdog.seconds:g} s",
+                message=(
+                    f'Rule "{rule.name}" was stopped after {watchdog.seconds:g} s, the rule time limit '
+                    f"({ENV_RULE_TIMEOUT} or RuleLimits.timeout_seconds). Raise the limit or narrow the rule"
+                ),
+            ), rule)
         return attach_rule(ClauseResult(
             clause_type=f"{clause_type}.error",
             clause_target=rule.name,

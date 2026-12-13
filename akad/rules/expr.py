@@ -36,16 +36,26 @@ Two ways of reading an expression (the NULL rule):
   violation.
 
 Authors who mean "NULL is fine" write ``isnull(x) or ...``.
+
+Limits. An expression may be at most :data:`MAX_EXPRESSION_LENGTH` characters
+long and nest at most :data:`MAX_EXPRESSION_DEPTH` levels deep (every operand,
+operator, comparison and call is a level: ``a + b + c`` is three levels deep). Numbers must be finite: ``1e999`` is rejected.
 """
 from __future__ import annotations
 
 import ast
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
-_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+#: The longest expression accepted, in characters.
+MAX_EXPRESSION_LENGTH = 10_000
+#: The deepest nesting accepted (each operand, operator, comparison or call is a level).
+MAX_EXPRESSION_DEPTH = 100
 
 # function name -> (minimum arguments, maximum arguments or None, SQL template)
 _FUNCTIONS: dict[str, tuple[int, int | None, str]] = {
@@ -85,7 +95,7 @@ class ExpressionError(ValueError):
 
 def quote(identifier: str) -> str:
     """Quote a column or table name for SQL. Only plain identifiers are accepted."""
-    if not _IDENTIFIER.match(identifier):
+    if not _IDENTIFIER.fullmatch(identifier):
         raise ExpressionError(f"{identifier!r} is not a valid name")
     return f'"{identifier}"'
 
@@ -103,6 +113,8 @@ def literal(value: object) -> str:
         return "NULL"
     if isinstance(value, bool):
         return "TRUE" if value else "FALSE"
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ExpressionError(f"the number {value!r} is not finite (a literal such as 1e999 overflows); write a finite value")
     if isinstance(value, int | float):
         return repr(value)
     if isinstance(value, str):
@@ -176,6 +188,10 @@ class Tolerance:
 
     abs:   float = 0.0
     round: int | None = None
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.abs) or self.abs < 0:
+            raise ExpressionError(f"tolerance abs must be a finite number of 0 or more, got {self.abs!r}")
 
 
 class _Compiler:
@@ -329,17 +345,55 @@ class _Compiler:
         return self.scope.qualified(qualifier, name)
 
 
+def _short(text: str) -> str:
+    """The start of a long expression, for an error message."""
+    return repr(text if len(text) <= 60 else text[:60] + "...")
+
+
+def _depth(node: ast.AST) -> int:
+    """How many expression nodes deep *node* nests, counted without recursion."""
+    deepest = 0
+    stack = [(node, 1)]
+    while stack:
+        current, level = stack.pop()
+        deepest = max(deepest, level)
+        stack.extend(
+            (child, level + 1 if isinstance(child, ast.expr) else level)
+            for child in ast.iter_child_nodes(current)
+        )
+    return deepest
+
+
 def _parse(text: str) -> ast.expr:
+    text = text.strip()
+    if len(text) > MAX_EXPRESSION_LENGTH:
+        raise ExpressionError(
+            f"expression {_short(text)} is {len(text)} characters long; "
+            f"the limit is {MAX_EXPRESSION_LENGTH}. Split it into several rules"
+        )
     try:
         # The brackets let an expression run over several lines of YAML.
-        return ast.parse(f"({text.strip()})", mode="eval").body
+        tree = ast.parse(f"({text})", mode="eval").body
     except SyntaxError as exc:
-        raise ExpressionError(f"cannot parse {text.strip()!r}: {exc.msg}") from exc
+        raise ExpressionError(f"cannot parse {_short(text)}: {exc.msg}") from exc
+    except (RecursionError, MemoryError) as exc:
+        raise ExpressionError(f"expression {_short(text)} is nested too deeply to parse") from exc
+    depth = _depth(tree)
+    if depth > MAX_EXPRESSION_DEPTH:
+        raise ExpressionError(
+            f"expression {_short(text)} nests {depth} levels deep; the limit is {MAX_EXPRESSION_DEPTH}. "
+            "Split it into several rules"
+        )
+    return tree
 
 
 def to_sql(text: str, scope: Scope, tolerance: Tolerance | None = None) -> str:
     """Compile *text* to a SQL expression. Raises :class:`ExpressionError`."""
-    return _Compiler(scope, tolerance).compile(_parse(text))
+    tree = _parse(text)
+    try:
+        return _Compiler(scope, tolerance).compile(tree)
+    except (RecursionError, MemoryError) as exc:
+        raise ExpressionError(f"expression {_short(text.strip())} is too large to compile") from exc
 
 
 def guard(text: str | None, scope: Scope) -> str:

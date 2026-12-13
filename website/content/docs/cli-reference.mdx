@@ -32,6 +32,12 @@ akad validate -c contracts/financing_book.yaml --periods 2023-12..2024-12 --max-
 
 See [Rules across rows, tables and months](./rule-types.mdx#setup) for how months are chosen.
 
+The DuckDB session these rules run on reads three environment variables: `AKAD_DUCKDB_MEMORY_LIMIT` (for example `2GB`), `AKAD_DUCKDB_THREADS` and `AKAD_RULE_TIMEOUT_SECONDS` (a rule that runs longer reports `ERROR`). See [The DuckDB session](./rule-types.mdx#the-duckdb-session).
+
+```bash
+AKAD_DUCKDB_MEMORY_LIMIT=4GB AKAD_RULE_TIMEOUT_SECONDS=600 akad validate -c contracts/financing_book.yaml
+```
+
 ## `akad validate`: redaction
 
 | Option | Meaning |

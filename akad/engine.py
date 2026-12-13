@@ -12,7 +12,7 @@ from akad import metrics
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.readers.registry import get_reader
-from akad.rules.context import RuleContext, parse_periods, to_month_start
+from akad.rules.context import RuleContext, RuleLimits, parse_periods, to_month_start
 from akad.secrets import redact_error_message
 from akad.validators.aggregate_validator import AggregateValidator
 from akad.validators.base import ContextValidator
@@ -137,6 +137,7 @@ def validate(
     periods: Periods = None,
     max_keys: int = 20,
     fail_on_skipped: bool = False,
+    rule_limits: RuleLimits | None = None,
 ) -> ValidationResult:
     """Run all validators against the dataset described in *contract*.
 
@@ -146,6 +147,9 @@ def validate(
     *periods* names the months to check (``"2023-12..2024-12"``) for a contract
     with a ``periods`` section; by default every month present is checked.
     *max_keys* caps the violating keys reported per rule (0 = no cap).
+    *rule_limits* caps the memory, threads and time of the SQL rules; fields
+    left ``None`` are read from ``AKAD_DUCKDB_MEMORY_LIMIT``,
+    ``AKAD_DUCKDB_THREADS`` and ``AKAD_RULE_TIMEOUT_SECONDS``.
     """
     now = datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")
@@ -191,7 +195,7 @@ def validate(
     return validate_dataframe(
         df, contract, extra_validators, last_modified, _now=now,
         datasets=datasets, periods=periods, max_keys=max_keys,
-        _load_errors=load_errors, fail_on_skipped=fail_on_skipped,
+        _load_errors=load_errors, fail_on_skipped=fail_on_skipped, rule_limits=rule_limits,
     )
 
 
@@ -207,12 +211,14 @@ def validate_dataframe(
     max_keys: int = 20,
     _load_errors: dict[str, str] | None = None,
     fail_on_skipped: bool = False,
+    rule_limits: RuleLimits | None = None,
 ) -> ValidationResult:
     """Run all validators against a pre-loaded DataFrame or PyArrow Table/RecordBatch.
 
     Designed for unit and integration tests and in-memory pipelines — callers supply
     the table directly, no storage access needed. *datasets* supplies the frames of
     the contract's further ``datasets`` by alias; *df* is the primary one ("snapshot").
+    *rule_limits* caps the SQL rules' DuckDB session, as in :func:`validate`.
     """
     now = _now or datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")
@@ -254,7 +260,9 @@ def validate_dataframe(
 
     if contract.context_rules:
         all_clause_results.extend(
-            _run_context_validators(df, contract, normalized_datasets, periods, max_keys, _load_errors or {})
+            _run_context_validators(
+                df, contract, normalized_datasets, periods, max_keys, _load_errors or {}, rule_limits,
+            )
         )
 
     has_fail    = any(r.status == ClauseStatus.FAIL    for r in all_clause_results)
@@ -311,6 +319,7 @@ def _run_context_validators(
     periods: Periods,
     max_keys: int,
     load_errors: dict[str, str],
+    rule_limits: RuleLimits | None = None,
 ) -> list[ClauseResult]:
     results: list[ClauseResult] = []
     try:
@@ -321,7 +330,7 @@ def _run_context_validators(
             )
         ctx = RuleContext.build(
             contract, {PRIMARY_ALIAS: df, **datasets},
-            periods=periods, max_keys=max_keys, load_errors=load_errors,
+            periods=periods, max_keys=max_keys, load_errors=load_errors, limits=rule_limits,
         )
     except Exception as exc:
         return [ClauseResult(

@@ -150,12 +150,12 @@ class QualityRule(_ContractModel):
 
 # ─── Rule metadata shared by every rule type ─────────────────────────────────
 
-_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _check_identifiers(names: list[str], what: str) -> None:
     for name in names:
-        if not _IDENTIFIER.match(name):
+        if not _IDENTIFIER.fullmatch(name):
             raise ValueError(f"{what}: {name!r} is not a valid column or dataset name")
 
 
@@ -184,10 +184,11 @@ class ToleranceSpec(_ContractModel):
 
     ``round``: both sides of each comparison are rounded to this many decimal
     places first. ``abs``: the largest difference that still counts as equal
-    (and the slack given to ``<=`` and ``>=``).
+    (and the slack given to ``<=`` and ``>=``); a finite number, so ``.inf``
+    and ``.nan`` are rejected.
     """
 
-    abs:   float = Field(0.0, ge=0)
+    abs:   float = Field(0.0, ge=0, allow_inf_nan=False)
     round: int | None = Field(None, ge=0, le=10)
 
 
@@ -228,6 +229,9 @@ def _expr(rule: str, field: str, text: str | None) -> None:
         check_expression(text)
     except ValueError as exc:
         raise ValueError(f"rule {rule!r}: {field}: {exc}") from exc
+    except (RecursionError, MemoryError) as exc:
+        # check_expression caps length and depth, so this is a last line of defence.
+        raise ValueError(f"rule {rule!r}: {field}: the expression is too large to check") from exc
 
 
 class BusinessRule(RuleMeta):

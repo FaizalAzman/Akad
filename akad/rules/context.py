@@ -10,11 +10,22 @@ integers; the context normalises all of them to the first day of the month.
 The *batch* is the set of months a run checks: the months given at run time,
 or else every month from the earliest to the latest one present. Rows outside
 the batch are ignored on every side of every rule.
+
+The DuckDB session. The connection is in-memory and locked down: it cannot
+read or write files, reach the network or install or load extensions, its
+time zone is UTC (so a verdict never depends on the machine's time zone), and
+its settings cannot be changed once it is open. :class:`RuleLimits` caps its
+memory, its threads and the time one rule may run.
 """
 from __future__ import annotations
 
 import datetime as dt
+import math
+import os
+import threading
+from collections.abc import Mapping
 from dataclasses import dataclass, field
+from types import TracebackType
 from typing import Any
 
 import pandas as pd
@@ -111,6 +122,165 @@ def _prepare_frame(
     return prepared, None
 
 
+#: Environment variables read by :meth:`RuleLimits.from_env`.
+ENV_MEMORY_LIMIT = "AKAD_DUCKDB_MEMORY_LIMIT"
+ENV_THREADS = "AKAD_DUCKDB_THREADS"
+ENV_RULE_TIMEOUT = "AKAD_RULE_TIMEOUT_SECONDS"
+
+
+@dataclass(frozen=True)
+class RuleLimits:
+    """Operator limits for the DuckDB session that runs the SQL rules.
+
+    ``memory_limit``: the most memory DuckDB may use, as a DuckDB size such as
+    ``"2GB"`` or ``"512MiB"``. ``threads``: the number of threads DuckDB may
+    use. ``timeout_seconds``: the longest one rule may run; a rule that runs
+    longer is stopped and reported as ERROR. ``None`` keeps DuckDB's default
+    (about 80% of RAM, every core) or sets no time limit.
+
+    A field left as ``None`` falls back to its environment variable:
+    ``AKAD_DUCKDB_MEMORY_LIMIT``, ``AKAD_DUCKDB_THREADS`` and
+    ``AKAD_RULE_TIMEOUT_SECONDS`` (see :meth:`resolve`).
+    """
+
+    memory_limit:    str | None = None
+    threads:         int | None = None
+    timeout_seconds: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.memory_limit is not None and (
+            not isinstance(self.memory_limit, str) or not self.memory_limit.strip()
+        ):
+            raise ValueError(f"memory_limit must be a DuckDB size such as '2GB', got {self.memory_limit!r}")
+        if self.threads is not None and (
+            isinstance(self.threads, bool) or not isinstance(self.threads, int) or self.threads < 1
+        ):
+            raise ValueError(f"threads must be a whole number of 1 or more, got {self.threads!r}")
+        if self.timeout_seconds is not None and (
+            isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, int | float)
+            or not math.isfinite(self.timeout_seconds)
+            or self.timeout_seconds <= 0
+        ):
+            raise ValueError(f"timeout_seconds must be a number of seconds above 0, got {self.timeout_seconds!r}")
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> RuleLimits:
+        """The limits set in the environment; unset or empty variables give ``None``."""
+        env = os.environ if environ is None else environ
+
+        def read(name: str) -> str | None:
+            value = env.get(name, "").strip()
+            return value or None
+
+        memory, threads, timeout = read(ENV_MEMORY_LIMIT), read(ENV_THREADS), read(ENV_RULE_TIMEOUT)
+        try:
+            thread_count = int(threads) if threads is not None else None
+        except ValueError:
+            raise ValueError(f"{ENV_THREADS} must be a whole number of 1 or more, got {threads!r}") from None
+        try:
+            seconds = float(timeout) if timeout is not None else None
+        except ValueError:
+            raise ValueError(f"{ENV_RULE_TIMEOUT} must be a number of seconds above 0, got {timeout!r}") from None
+        try:
+            return cls(memory_limit=memory, threads=thread_count, timeout_seconds=seconds)
+        except ValueError as exc:
+            raise ValueError(
+                f"{exc} (from {ENV_MEMORY_LIMIT}, {ENV_THREADS} or {ENV_RULE_TIMEOUT})"
+            ) from None
+
+    @classmethod
+    def resolve(cls, given: RuleLimits | None = None, environ: Mapping[str, str] | None = None) -> RuleLimits:
+        """*given*, with each ``None`` field taken from the environment."""
+        env = cls.from_env(environ)
+        if given is None:
+            return env
+        return cls(
+            memory_limit=given.memory_limit if given.memory_limit is not None else env.memory_limit,
+            threads=given.threads if given.threads is not None else env.threads,
+            timeout_seconds=given.timeout_seconds if given.timeout_seconds is not None else env.timeout_seconds,
+        )
+
+
+def connect_duckdb(limits: RuleLimits | None = None) -> Any:
+    """Open the locked-down in-memory DuckDB session the rules run on.
+
+    No file, network or extension access; time zone UTC; *limits* applied;
+    the configuration is then locked so that no query can change it.
+    """
+    import duckdb
+
+    limits = limits or RuleLimits()
+    config: dict[str, Any] = {
+        "enable_external_access":       False,
+        "autoinstall_known_extensions": False,
+        "autoload_known_extensions":    False,
+    }
+    if limits.memory_limit is not None:
+        config["memory_limit"] = limits.memory_limit.strip()
+    if limits.threads is not None:
+        config["threads"] = limits.threads
+    try:
+        con = duckdb.connect(":memory:", config=config)
+    except duckdb.Error as exc:
+        raise RuleEvaluationError(
+            f"cannot open the DuckDB session (memory_limit={limits.memory_limit!r}, threads={limits.threads!r}): "
+            f"{exc}. Check {ENV_MEMORY_LIMIT} and {ENV_THREADS}"
+        ) from exc
+    try:
+        # TimeZone comes from the built-in ICU extension and cannot be given in
+        # the connect config, so it is set before the configuration is locked.
+        con.execute("SET TimeZone = 'UTC'")
+        con.execute("SET lock_configuration = true")
+    except Exception:
+        con.close()
+        raise
+    return con
+
+
+class RuleWatchdog:
+    """Stops the running query once a rule has run for longer than allowed.
+
+    Used as a context manager around everything one rule runs. After
+    *seconds* a background thread calls ``con.interrupt()`` (repeatedly, until
+    the rule ends) and sets :attr:`expired`, so the caller can report the
+    failure as a time-out. With *seconds* ``None`` it does nothing.
+    """
+
+    def __init__(self, con: Any, seconds: float | None):
+        self.seconds = seconds
+        self.expired = False
+        self._con = con
+        self._done = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def __enter__(self) -> RuleWatchdog:
+        if self.seconds is not None and self._con is not None:
+            self._thread = threading.Thread(target=self._watch, name="akad-rule-watchdog", daemon=True)
+            self._thread.start()
+        return self
+
+    def _watch(self) -> None:
+        if self._done.wait(self.seconds):
+            return
+        self.expired = True
+        # An interrupt that arrives between two queries of one rule is lost,
+        # so keep interrupting until the rule gives up.
+        while not self._done.is_set():
+            self._con.interrupt()
+            self._done.wait(0.05)
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self._done.set()
+        if self._thread is not None:
+            self._thread.join()
+
+
 def _is_numeric_type(sql_type: str) -> bool:
     """True for the SQL types that ROUND and subtraction accept."""
     return sql_type.upper().split("(")[0].strip() in _NUMERIC_TYPES
@@ -126,6 +296,7 @@ class RuleContext:
     first_period:  dt.date | None = None
     last_period:   dt.date | None = None
     max_keys:      int = 20                         # 0 = report every violating key
+    limits:        RuleLimits = field(default_factory=RuleLimits)
     load_errors:   dict[str, str] = field(default_factory=dict)
     backend_error: str | None = None
     _non_numeric:  dict[str, frozenset[str]] = field(default_factory=dict, repr=False)
@@ -141,9 +312,17 @@ class RuleContext:
         periods: str | tuple[Any, Any] | None = None,
         max_keys: int = 20,
         load_errors: dict[str, str] | None = None,
+        limits: RuleLimits | None = None,
     ) -> RuleContext:
-        """Normalise the period columns, fix the batch and register the views."""
-        ctx = cls(contract=contract, frames={}, max_keys=max_keys, load_errors=dict(load_errors or {}))
+        """Normalise the period columns, fix the batch and register the views.
+
+        *limits* caps the DuckDB session; fields left ``None`` are read from
+        the environment (see :class:`RuleLimits`).
+        """
+        ctx = cls(
+            contract=contract, frames={}, max_keys=max_keys, load_errors=dict(load_errors or {}),
+            limits=RuleLimits.resolve(limits),
+        )
         column = ctx.period_column
         batch = parse_periods(periods)
 
@@ -163,17 +342,21 @@ class RuleContext:
                 ctx.last_period = max(m.max() for m in months).date()
 
         try:
-            import duckdb
+            import duckdb  # noqa: F401
         except ImportError:
             ctx.backend_error = (
                 "aggregate, reconciliation, temporal and transition rules need DuckDB: "
                 "pip install 'akad-framework[rules]'"
             )
             return ctx
-        ctx.con = duckdb.connect(":memory:")
+        ctx.con = connect_duckdb(ctx.limits)
         for alias, frame in ctx.frames.items():
             ctx.con.register(alias, frame)
         return ctx
+
+    def watchdog(self) -> RuleWatchdog:
+        """A time limit for one rule (see :class:`RuleWatchdog`)."""
+        return RuleWatchdog(self.con, self.limits.timeout_seconds)
 
     def close(self) -> None:
         if self.con is not None:
@@ -294,4 +477,8 @@ class RuleContext:
         return _sql_date(self.last_period)
 
 
-__all__ = ["ExpressionError", "RuleContext", "RuleEvaluationError", "month_start", "parse_periods", "to_month_start"]
+__all__ = [
+    "ENV_MEMORY_LIMIT", "ENV_RULE_TIMEOUT", "ENV_THREADS",
+    "ExpressionError", "RuleContext", "RuleEvaluationError", "RuleLimits", "RuleWatchdog",
+    "connect_duckdb", "month_start", "parse_periods", "to_month_start",
+]
