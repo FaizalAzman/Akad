@@ -63,7 +63,22 @@ DTYPES: dict[str, dict[str, Any]] = {
     },
 }
 
-dtype_choices = st.fixed_dictionaries({name: st.sampled_from(sorted(options)) for name, options in DTYPES.items()})
+
+
+def _supported(dtypes: dict[str, str]) -> bool:
+    """pandas 2 cannot do arithmetic with a nullable (masked) column on the
+    left and an Arrow column on the right ("values should be integer numpy
+    array"); pandas 3 can. Such a rule reports ERROR with pandas' message."""
+    if PANDAS_3:
+        return True
+    masked = {dtypes["x"] in ("Int64", "Int32"), dtypes["y"] == "Float64"}
+    arrow = {dtypes["x"].startswith("Arrow"), dtypes["y"].startswith("Arrow")}
+    return not (True in masked and True in arrow)
+
+
+dtype_choices = st.fixed_dictionaries(
+    {name: st.sampled_from(sorted(options)) for name, options in DTYPES.items()},
+).filter(_supported)
 
 
 def _frame(data: list[dict[str, Any]], dtypes: dict[str, str]) -> pd.DataFrame:

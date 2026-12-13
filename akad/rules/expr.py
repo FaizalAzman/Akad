@@ -142,7 +142,11 @@ def literal(value: object) -> str:
     if isinstance(value, int | float):
         return repr(value)
     if isinstance(value, str):
-        return "'" + value.replace("'", "''") + "'"
+        parts = ("'" + part.replace("'", "''") + "'" for part in value.split("\x00"))
+        if "\x00" not in value:
+            return next(parts)
+        # DuckDB before 1.2 ends the query text at a NUL: write it as chr(0)
+        return "(" + " || chr(0) || ".join(parts) + ")"
     raise ExpressionError(f"unsupported literal {value!r}")
 
 
