@@ -154,4 +154,4 @@ uv run mypy
 
 [MIT](LICENSE) © Faizal Azman
 
-*akad-framework v3.0.0*
+*akad-framework v3.0.1*
