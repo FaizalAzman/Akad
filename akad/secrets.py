@@ -139,7 +139,7 @@ def redact_error_message(message: str) -> str:
 
 SAFE_OBSERVED_KEYS = frozenset({
     "present", "dtype", "nulls", "count", "total", "percentage", "rows",
-    "previous_rows", "current_rows", "earlier_rows", "violating_keys", "violating_rows", "reason",
+    "previous_rows", "current_rows", "earlier_rows", "violating_keys", "violating_rows", "total_rows", "reason",
 })
 """Keys of a built-in clause's ``observed`` object whose values are counts,
 shares, dtypes or Akad's own words, never values read from the data. Under
@@ -177,11 +177,13 @@ def _redact_clause(c: ClauseResult) -> ClauseResult:
         if c.violating_keys is not None
         else None
     )
-    if c.status == ClauseStatus.FAIL:
+    if c.status in (ClauseStatus.FAIL, ClauseStatus.WARN):
         # Failure messages repeat the observed value ("min value -250.0 is
         # below 0.01"), so they are rebuilt from the parts the contract gives.
+        # A WARN clause is a failure too (of a check set to on_fail: warn).
+        verb = "failed" if c.status == ClauseStatus.FAIL else "failed (on_fail: warn)"
         message = (
-            f"{c.clause_type}{_target(c)} failed: expected {describe_expected(c.expected)} "
+            f"{c.clause_type}{_target(c)} {verb}: expected {describe_expected(c.expected)} "
             "(observed values redacted)"
         )
         return replace(c, observed=REDACTED, message=message, violating_keys=keys)
@@ -204,7 +206,7 @@ def redact_result(result: ValidationResult) -> ValidationResult:
     """Return a copy of *result* that carries no values read from the data.
 
     Masked: violating keys; the whole ``observed`` value and the message of
-    failed and errored clauses (a failed clause's message is rebuilt from the
+    failed, warned (WARN) and errored clauses (a failed clause's message is rebuilt from the
     contract, an errored clause's exception text is dropped); in passed and
     skipped clauses, every ``observed`` value that may come from the data (a
     column minimum, a timestamp, a period; see :data:`SAFE_OBSERVED_KEYS`),

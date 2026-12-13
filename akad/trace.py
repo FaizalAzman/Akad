@@ -2,7 +2,9 @@
 
 `akad trace` (see akad.cli) writes it as CSV or Markdown. One line per
 (source clause, rule); a rule without a source gets one line with the status
-``NO-SOURCE``, so gaps in traceability are visible.
+``NO-SOURCE``, so gaps in traceability are visible. ``severity`` is the rule's
+row-level severity (``soft`` rules allow overrides); ``on_fail`` says whether
+a violation is a breach (``fail``) or a warning (``warn``).
 """
 from __future__ import annotations
 
@@ -11,7 +13,10 @@ import io
 
 from akad.models.contract import DataContract
 
-COLUMNS = ["clause", "doc", "ref", "status", "rule", "rule_type", "severity", "effective_from", "effective_to"]
+# on_fail (3.4.0) is last, so the columns before it keep their positions.
+COLUMNS = [
+    "clause", "doc", "ref", "status", "rule", "rule_type", "severity", "effective_from", "effective_to", "on_fail",
+]
 NO_SOURCE = "NO-SOURCE"
 
 
@@ -25,6 +30,7 @@ def trace_rows(contract: DataContract) -> list[dict[str, str]]:
             "severity":       rule.severity,
             "effective_from": rule.effective_from.isoformat() if rule.effective_from else "",
             "effective_to":   rule.effective_to.isoformat() if rule.effective_to else "",
+            "on_fail":        rule.on_fail,
         }
         if not rule.sources:
             rows.append({"clause": "", "doc": "", "ref": "", "status": NO_SOURCE, **common})

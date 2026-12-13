@@ -531,6 +531,18 @@ Every rule in the five sections, and every entry of `business_rules`, accepts th
 | `override_column` | A flag column. Rows where it is set are skipped. Needs `severity: soft`. |
 | `effective_from`, `effective_to` | The dates between which the rule is in force. |
 | `tolerance` | `round` and `abs` for the comparisons of the rule. |
+| `on_fail` | `fail` (default) or `warn`. A violated rule with `warn` reports `WARN`, which does not make the run a breach. See [`on_fail`](./contract-reference.mdx#on_fail-and-violation-limits). |
+
+`business_rules` and `row_rules` also accept a violation limit, `max_violations` or `max_violation_percentage`: the rule passes while its violating rows are within it. A row rule counts violating rows (not distinct keys) out of the rows its `where` selects in the batch. See [Violation limits](./contract-reference.mdx#violation-limits-max_violations-and-max_violation_percentage).
+
+```yaml
+row_rules:
+  - name: rate_within_band
+    where: "product == 'mortgage'"
+    expect: "rate >= 2.0 and rate <= 8.0"
+    max_violation_percentage: 1     # up to 1% of mortgage rows may fall outside the band
+    on_fail: warn                   # and beyond that it is a warning, not a breach
+```
 
 ### `source`
 
@@ -556,6 +568,8 @@ source:
 The source is copied into the rule's result and into `akad trace`.
 
 ### `severity` and `override_column`
+
+`severity` is about rows, not about the run: to report a violated rule without making a breach, use `on_fail: warn`.
 
 A `soft` rule represents a rebuttable presumption that an analyst can override row by row. Rows where `override_column` is `true` are excluded from validation; a `NULL` value counts as **not** overridden. In `business_rules` the column may hold booleans, the numbers `1` and `0`, or the text `true`/`false`, `yes`/`no`, `y`/`n` or `1`/`0` in any case; any other value makes the rule report `ERROR`, naming the row position of the first such value (never the value itself). `override_column` is supported on every rule type except `equal` and `compare` reconciliation rules (which operate on aggregated totals rather than rows). On `aggregate_rules`, overridden rows are filtered out before measures are computed. The column must exist in the rule's dataset. Setting `severity: soft` on its own does not change how failures are reported.
 
@@ -605,6 +619,8 @@ Each rule produces a standard clause result enriched with three optional fields:
 
 `violating_keys` is **sorted** and capped at `--max-keys` (default `20`; `0` returns all). The count in `observed` (for example, `{"violating_keys": 37}`) always reflects the full count. These fields are omitted when unset, keeping output from older contracts unchanged.
 
+A violated rule is `FAIL`, or `WARN` with `on_fail: warn`. A row rule with a violation limit adds `violating_rows`, `total_rows` and `percentage` to `observed`, and is `PASS` while the violating rows are within the limit.
+
 If a rule cannot execute—due to a missing column, unreadable dataset, missing period configuration, missing DuckDB, or running past `AKAD_RULE_TIMEOUT_SECONDS`—it reports `ERROR` with the cause in `message`. An `ERROR` never counts as a pass and causes the overall run to exit with status `ERROR` (exit code `2`) if no other clause failed. If another clause failed, the status is `BREACH` (exit code `1`) and the errored clause is still listed; `on_error: fail` then still raises `DataContractEvaluationError` in the SDK (unless `on_breach: fail` raises `DataContractBreachError` first).
 
 What the keys are:
@@ -646,12 +662,12 @@ akad trace -c contracts/example_financing_book.yaml -f md -o trace.md
 ```
 
 ```text
-clause,doc,ref,status,rule,rule_type,severity,effective_from,effective_to
-CR19-App1-2(d),bnm2019creditrisk,BNM/RH/PD 029-22,VERIFIED,RI-33,reconciliation,hard,,
-FR22-S10.5,bnm2022financialreporting,BNM/RH/PD 032-13,VERIFIED,RI-27,aggregate,hard,,
-FR22-S10.6(a),bnm2022financialreporting,BNM/RH/PD 032-13,VERIFIED,RI-05,business,hard,,
-MFRS9-5.5.11,ifrs2014ifrs9,MFRS 9,SECONDARY,RI-11,business,soft,,
-,,,NO-SOURCE,RI-24,aggregate,hard,,
+clause,doc,ref,status,rule,rule_type,severity,effective_from,effective_to,on_fail
+CR19-App1-2(d),bnm2019creditrisk,BNM/RH/PD 029-22,VERIFIED,RI-33,reconciliation,hard,,,fail
+FR22-S10.5,bnm2022financialreporting,BNM/RH/PD 032-13,VERIFIED,RI-27,aggregate,hard,,,fail
+FR22-S10.6(a),bnm2022financialreporting,BNM/RH/PD 032-13,VERIFIED,RI-05,business,hard,,,fail
+MFRS9-5.5.11,ifrs2014ifrs9,MFRS 9,SECONDARY,RI-11,business,soft,,,fail
+,,,NO-SOURCE,RI-24,aggregate,hard,,,fail
 ```
 
 ## Limits

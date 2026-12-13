@@ -77,7 +77,7 @@
       ]
     },
     "clause_counts": {
-      "description": "Number of clauses per status.",
+      "description": "Number of clauses per status. WARN was added in 1.1.",
       "type": "object",
       "required": [
         "PASS",
@@ -99,6 +99,10 @@
           "minimum": 0
         },
         "ERROR": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "WARN": {
           "type": "integer",
           "minimum": 0
         }
@@ -137,11 +141,13 @@
           ]
         },
         "status": {
+          "description": "PASS, FAIL, SKIPPED or ERROR; WARN (since 1.1) is a failed check that the contract sets to on_fail: warn, which does not make the run a breach.",
           "enum": [
             "PASS",
             "FAIL",
             "SKIPPED",
-            "ERROR"
+            "ERROR",
+            "WARN"
           ]
         },
         "expected": {
@@ -156,7 +162,7 @@
           ]
         },
         "observed": {
-          "description": "What the data showed: an object for built-in clauses (see allOf), or \"[REDACTED]\" for a failed or errored clause of a redacted result. Any JSON value. Numbers stay numbers; Decimal values are strings (every digit kept); dates and datetimes are ISO 8601 strings; NaN and infinities are the strings \"NaN\", \"Infinity\" and \"-Infinity\".",
+          "description": "What the data showed: an object for built-in clauses (see allOf), or \"[REDACTED]\" for a failed, warned or errored clause of a redacted result. Any JSON value. Numbers stay numbers; Decimal values are strings (every digit kept); dates and datetimes are ISO 8601 strings; NaN and infinities are the strings \"NaN\", \"Infinity\" and \"-Infinity\".",
           "type": [
             "null",
             "boolean",
@@ -323,7 +329,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -379,7 +386,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -435,7 +443,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -491,7 +500,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -547,7 +557,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -604,7 +615,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -660,7 +672,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -716,7 +729,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -774,7 +788,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -832,7 +847,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -888,7 +904,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -944,7 +961,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1000,7 +1018,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1056,7 +1075,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1116,7 +1136,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1177,7 +1198,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1235,7 +1257,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1318,7 +1341,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1375,7 +1399,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1432,7 +1457,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1489,7 +1515,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1546,7 +1573,8 @@
                     "status": {
                       "enum": [
                         "PASS",
-                        "FAIL"
+                        "FAIL",
+                        "WARN"
                       ]
                     }
                   },
@@ -1975,11 +2003,83 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "enum": [
+                  "schema.allowed_values",
+                  "quality.min_value",
+                  "quality.max_value",
+                  "business_rule",
+                  "row_rule"
+                ]
+              },
+              "expected": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "max_violations"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "max_violation_percentage"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "clause_type",
+              "expected"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL",
+                        "WARN"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "violating_rows",
+                            "total_rows",
+                            "percentage"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
         }
       ]
     },
     "redacted": {
-      "description": "observed of a failed or errored clause in a redacted result.",
+      "description": "observed of a failed, warned or errored clause in a redacted result.",
       "const": "[REDACTED]"
     },
     "error_observed": {

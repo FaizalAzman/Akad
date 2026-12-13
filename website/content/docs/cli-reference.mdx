@@ -50,6 +50,14 @@ Errors go to stderr as one `Error: ...` line, with no traceback. Warnings go to 
 
 `akad validate`: a run with both failed and errored clauses is a breach and exits `1`; the output lists the errored clauses too. The contract's `on_breach` and `on_error` do not change the exit code. The `--on-breach` and `--on-error` flags do, see below.
 
+A check with `on_fail: warn` that fails has the status `WARN` (see [`on_fail`](./contract-reference.mdx#on_fail-and-violation-limits)). It never changes the exit code: a run whose only failures are warnings is `COMPLIANT` and exits `0`. The text output counts them on the status line and lists them under their own heading, after any failed and errored clauses:
+
+```text
+✓ daily_sales v1.2.0: COMPLIANT (1 warning(s))
+Warnings (on_fail: warn, not a breach):
+  - [schema.allowed_values] [channel] Column "channel" contains values not in allowed list: ['kiosk']
+```
+
 Earlier releases differed: unknown keys only printed warnings unless `--strict` was given (errors by default since 3.3.0); `akad check` exited `1` for a missing or invalid contract and for unknown keys under `--strict` (now `2`) and printed `FAIL`/`WARN` (now `Error:`/`Warning:`); `akad infer` printed a traceback when the output file could not be written.
 
 ## Global options
@@ -95,6 +103,8 @@ See [Rules across rows, tables and months](./rule-types.mdx#setup) for how month
 ```bash
 akad validate -c contracts/sales.yaml -o json | jq '.clause_results[] | select(.status == "FAIL")'
 ```
+
+Clauses of checks set to `on_fail: warn` that failed have `"status": "WARN"`, and `clause_counts` has a `WARN` count (result format 1.1, Akad 3.4.0). Select `FAIL` and `WARN` to see every violated check.
 
 Earlier releases printed a reduced shape (`status`, `failed_clauses`, `errored_clauses`); read `overall_status` and filter `clause_results` by `status` instead.
 
@@ -151,7 +161,7 @@ akad trace -c contracts/example_financing_book.yaml                   # CSV to s
 akad trace -c contracts/example_financing_book.yaml -f md -o trace.md # Markdown to a file
 ```
 
-Output columns: `clause, doc, ref, status, rule, rule_type, severity, effective_from, effective_to`. See [Rules across rows, tables and months](./rule-types.mdx#akad-trace) for sample output. Exits `2` on an unknown format, an invalid contract or an output file that cannot be written.
+Output columns: `clause, doc, ref, status, rule, rule_type, severity, effective_from, effective_to, on_fail`. `on_fail` (`fail` or `warn`, added in 3.4.0 as the last column) says whether a violation of the rule is a breach or a warning. See [Rules across rows, tables and months](./rule-types.mdx#akad-trace) for sample output. Exits `2` on an unknown format, an invalid contract or an output file that cannot be written.
 
 Compliance staff often open the CSV in a spreadsheet. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'` (`'=HYPERLINK(...)`), so the spreadsheet shows it as text instead of running it as a formula. The Markdown output is not changed.
 
@@ -208,7 +218,7 @@ akad diff --old contracts/daily_sales.yaml --new contracts/daily_sales.next.yaml
 
 Exits `1` if any breaking change is found and `2` if a contract is missing or invalid. `-o json` prints a list of `{"severity", "path", "message"}` objects. Wire it into CI on your contracts repository to catch breaking changes before merge—before a downstream pipeline breaks.
 
-The guiding rule is simple: **loosening** a guarantee is breaking; **tightening** one is non-breaking. Raising a maximum, lowering a minimum, removing a check and moving a gate from `fail` to `warn` are all loosening.
+The guiding rule is simple: **loosening** a guarantee is breaking; **tightening** one is non-breaking. Raising a maximum, lowering a minimum, removing a check, moving a gate or a check's `on_fail` from `fail` to `warn`, and letting a check tolerate more violating rows are all loosening.
 
 Every field of the contract is compared. Each line names the changed field by its dotted path: list items by their name (`schema.columns.amount.type`, `quality.amount.min_value`, `datasets.gl.location`), and a rule by its section and name (`row_rules.R1`), with the changed parts in the message. When a column has more than one quality rule, the rules are numbered in contract order (`quality.amount[2]`).
 
@@ -244,6 +254,10 @@ Every field of the contract is compared. Each line names the changed field by it
 | `min_value` decreased, or removed | Breaking | Consumers assuming a stricter floor may break |
 | `max_value` increased, or removed | Breaking | Consumers assuming a stricter ceiling may break |
 | Quality rule removed (also one of several rules on the same column) | Breaking | An existing guarantee is removed |
+| `on_fail: fail → warn` on any check or rule (including `schema.on_fail`, which columns without their own inherit) | Breaking | A failure of the check no longer breaches the contract |
+| `on_fail: warn → fail` | Non-breaking | A failure now breaches the contract |
+| `max_violations` / `max_violation_percentage` added (above 0) or increased | Breaking | More violating rows now pass |
+| `max_violations` / `max_violation_percentage` decreased or removed | Non-breaking | Fewer violating rows pass; without a limit none do |
 | Quality rule added | Non-breaking | Adds a new guarantee without affecting existing consumers |
 | Business rule removed | Breaking | An existing guarantee is removed |
 | Business rule added | Non-breaking | Adds a new guarantee without affecting existing consumers |

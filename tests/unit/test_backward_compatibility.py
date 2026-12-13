@@ -5,8 +5,8 @@ The golden files in tests/fixtures/golden were captured from the original code
 before any of these rules were added. The result golden file gained the
 result-format fields of #52 (schema_version, run_id, duration_ms,
 clause_counts), and #87 replaced the display strings in each clause's
-expected/observed with structured values; status and message of every clause
-are unchanged.
+expected/observed with structured values; result format 1.1 (#58) added the
+WARN count to clause_counts. Status and message of every clause are unchanged.
 """
 from __future__ import annotations
 
@@ -31,7 +31,10 @@ GOLDEN = ROOT / "tests" / "fixtures" / "golden"
 NEW_TOP_LEVEL_KEYS = (
     "datasets", "periods", "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules",
 )
-NEW_RULE_KEYS = ("source", "severity", "override_column", "effective_from", "effective_to", "tolerance")
+NEW_RULE_KEYS = (
+    "source", "severity", "override_column", "effective_from", "effective_to", "tolerance",
+    "on_fail", "max_violations", "max_violation_percentage",
+)
 
 CONTRACT_GOLDEN = [
     ("tests/fixtures/contracts/valid_transactions.yaml", "valid_transactions.contract.json"),

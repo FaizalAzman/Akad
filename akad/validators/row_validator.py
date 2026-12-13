@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from akad.models.contract import DataContract, RowRule
+from akad.models.contract import DataContract, RowRule, violation_limits
 from akad.models.result import ClauseResult
 from akad.rules.context import RuleContext
 from akad.rules.expr import Tolerance, guard, violated
@@ -15,6 +15,10 @@ class RowValidator(ContextValidator):
     force for and that are not overridden, and on which ``expect`` does not
     hold. A guard that is NULL selects nothing; an assertion that is NULL is a
     violation. Rows without a period are checked too.
+
+    A rule with ``max_violations`` or ``max_violation_percentage`` also counts
+    its violating rows and the rows it checks (those ``where`` selects in the
+    batch), and passes while the violating rows are within the limit.
     """
 
     def validate(self, ctx: RuleContext, contract: DataContract) -> list[ClauseResult]:
@@ -32,17 +36,28 @@ class RowValidator(ContextValidator):
             f"AND {violated(rule.expect, scope, tolerance)}"
         )
 
+        row_counts = None
+        if violation_limits(rule):
+            selected = f"{ctx.in_batch(rule.dataset, 't', keep_missing=True)} AND {guard(rule.where, scope)}"
+            row_counts = (
+                f"SELECT COUNT(*) FILTER (WHERE {failing}), COUNT(*) FILTER (WHERE {selected}) FROM {table} t"
+            )
+
         if rule.key:
             ctx.require_columns(rule.dataset, rule.key)
             keys = list(rule.key)
         else:
             keys = ctx.row_key(rule.dataset)
         if keys:
-            return CompiledRule(f"SELECT {columns('t', keys)} FROM {table} t WHERE {failing}", keys, rule.expect)
+            return CompiledRule(
+                f"SELECT {columns('t', keys)} FROM {table} t WHERE {failing}", keys, rule.expect,
+                row_counts=row_counts,
+            )
 
         # No key is declared: report the deterministic 1-based source row number.
         return CompiledRule(
             f'SELECT t."__akad_row" AS "row" FROM {table} t WHERE {failing} ORDER BY t."__akad_row"',
             ["row"],
             rule.expect,
+            row_counts=row_counts,
         )

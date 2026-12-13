@@ -79,6 +79,15 @@
           "title": "Name",
           "type": "string"
         },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
+          "type": "string"
+        },
         "override_column": {
           "anyOf": [
             {
@@ -212,8 +221,44 @@
           "default": null,
           "title": "Key"
         },
+        "max_violation_percentage": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Violation Percentage"
+        },
+        "max_violations": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Violations"
+        },
         "name": {
           "title": "Name",
+          "type": "string"
+        },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
           "type": "string"
         },
         "override_column": {
@@ -276,6 +321,7 @@
     },
     "ColumnSpec": {
       "additionalProperties": false,
+      "description": "One column of the schema.\n\n``on_fail`` applies to every check of the column (exists, type, nullable,\nallowed values); unset, the column follows ``schema.on_fail``.\n``max_violations`` / ``max_violation_percentage`` let up to that many rows\n(or that share of all rows) hold a value outside ``allowed_values``.",
       "properties": {
         "allowed_values": {
           "anyOf": [
@@ -317,6 +363,33 @@
           "default": null,
           "title": "Description"
         },
+        "max_violation_percentage": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Violation Percentage"
+        },
+        "max_violations": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Violations"
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -325,6 +398,22 @@
           "default": true,
           "title": "Nullable",
           "type": "boolean"
+        },
+        "on_fail": {
+          "anyOf": [
+            {
+              "enum": [
+                "fail",
+                "warn"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On Fail"
         },
         "timezone_aware": {
           "anyOf": [
@@ -553,6 +642,15 @@
           "default": 5.0,
           "title": "Max Future Skew Minutes",
           "type": "number"
+        },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
+          "type": "string"
         },
         "timezone": {
           "anyOf": [
@@ -825,6 +923,7 @@
     },
     "QualityRule": {
       "additionalProperties": false,
+      "description": "Quality checks on one column. ``on_fail`` applies to every check of the\nentry (give a column two entries for two levels). ``max_violations`` /\n``max_violation_percentage`` let up to that many rows (or that share of\nall rows) lie outside ``min_value`` / ``max_value``.",
       "properties": {
         "column": {
           "title": "Column",
@@ -866,6 +965,33 @@
           "default": null,
           "title": "Max Value"
         },
+        "max_violation_percentage": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Violation Percentage"
+        },
+        "max_violations": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Violations"
+        },
         "min_value": {
           "anyOf": [
             {
@@ -877,6 +1003,15 @@
           ],
           "default": null,
           "title": "Min Value"
+        },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
+          "type": "string"
         }
       },
       "required": [
@@ -1009,6 +1144,15 @@
           },
           "title": "On",
           "type": "array"
+        },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
+          "type": "string"
         },
         "override_column": {
           "anyOf": [
@@ -1218,8 +1362,44 @@
           "default": null,
           "title": "Key"
         },
+        "max_violation_percentage": {
+          "anyOf": [
+            {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Violation Percentage"
+        },
+        "max_violations": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Violations"
+        },
         "name": {
           "title": "Name",
+          "type": "string"
+        },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
           "type": "string"
         },
         "override_column": {
@@ -1382,6 +1562,7 @@
     },
     "SchemaSpec": {
       "additionalProperties": false,
+      "description": "``on_fail`` applies to the schema-wide checks (no extra columns, repeated\ncolumn names) and is the default of every column that sets none.",
       "properties": {
         "columns": {
           "items": {
@@ -1394,6 +1575,15 @@
           "default": false,
           "title": "Enforce No Extra Columns",
           "type": "boolean"
+        },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
+          "type": "string"
         }
       },
       "required": [
@@ -1534,6 +1724,15 @@
         },
         "name": {
           "title": "Name",
+          "type": "string"
+        },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
           "type": "string"
         },
         "override_column": {
@@ -1770,6 +1969,15 @@
           "title": "Name",
           "type": "string"
         },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
+          "type": "string"
+        },
         "override_column": {
           "anyOf": [
             {
@@ -1947,6 +2155,15 @@
           "default": null,
           "title": "Min Rows"
         },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "fail",
+            "warn"
+          ],
+          "title": "On Fail",
+          "type": "string"
+        },
         "scope": {
           "default": "full",
           "enum": [
@@ -2038,8 +2255,8 @@
       "anyOf": [
         {
           "enum": [
-            "warn",
-            "fail"
+            "fail",
+            "warn"
           ],
           "type": "string"
         },

@@ -105,6 +105,10 @@ quality:
   - column: amount
     min_value: 0.01
     max_value: 9999999.0
+  - column: discount
+    max_value: 0.5
+    max_violation_percentage: 0.1   # optional: up to 0.1% of rows may exceed max_value
+    on_fail: warn                   # optional: report as WARN, not a breach
 
 business_rules:
   - name: ship_date_required_when_completed
@@ -230,6 +234,81 @@ Each entry names a `column` and any of `max_null_percentage`, `max_duplicate_per
 
 Percentage limits, here and in `volume`, are compared exactly, with the limit read as written: 7 nulls in 100 rows pass `max_null_percentage: 7`, and a drop from 100 to 93 rows passes `max_drop_percentage: 7`. The reported percentage is rounded for display only.
 
+An entry may also set `on_fail` and a violation limit for its `min_value` / `max_value` (see the next section). Both apply to every check of the entry; give a column two entries to set two levels.
+
+## `on_fail` and violation limits
+
+Every check is all-or-nothing by default: one violating row fails it, and a failed check makes the run a breach. Two optional settings relax that per check. Both are new in 3.4.0; a contract that does not use them behaves as before.
+
+### `on_fail: warn`
+
+`on_fail` is `fail` (the default) or `warn`. A failed check with `on_fail: warn` reports the status `WARN` instead of `FAIL`:
+
+- a run whose only failures are `WARN` clauses is `COMPLIANT`; one `FAIL` still makes it a `BREACH`;
+- `on_breach: fail` never raises for a `WARN`, and `on_breach_callback` is not called; the SDK logs one warning naming the clauses;
+- `akad validate` exits `0` and lists the clauses under `Warnings`; `-o json` gives them `"status": "WARN"` and counts them in `clause_counts`;
+- redaction masks a `WARN` clause like a `FAIL` clause;
+- a check that cannot run is still `ERROR`, and a skipped one `SKIPPED`: `on_fail` changes only what a failure means.
+
+| Where | Applies to |
+|---|---|
+| `schema.on_fail` | `schema.no_extra_columns`, `schema.duplicate_columns`, and every column that sets no `on_fail` of its own |
+| `schema.columns[].on_fail` | The column's checks: `schema.column_exists`, `schema.column_type`, `schema.column_nullable`, `schema.allowed_values` |
+| `freshness.on_fail` | `freshness` |
+| `volume.on_fail` | Every `volume.*` clause |
+| `quality[].on_fail` | Every clause of the entry |
+| `on_fail` on a rule | The rule, in `business_rules` and in every SQL rule section |
+
+```yaml
+schema:
+  on_fail: warn               # schema-wide checks and columns without their own on_fail
+  columns:
+    - name: sale_id
+      type: string
+      on_fail: fail           # a missing or mistyped sale_id is still a breach
+    - name: channel
+      type: string
+      allowed_values: [web, store]   # a new channel is a warning
+volume:
+  max_drop_percentage: 20
+  on_fail: warn
+```
+
+`on_fail` is not the rule field `severity`. `severity: soft` lets rows be exempted through `override_column`; it does not change how a failure is reported. The two can be combined.
+
+### Violation limits: `max_violations` and `max_violation_percentage`
+
+A check that counts rows can tolerate some violating rows. Set one of:
+
+- `max_violations`: the most violating rows that still pass (an integer, 0 or more);
+- `max_violation_percentage`: the largest share of rows that may violate, in percent (0 to 100). It is compared exactly, like the other percentage limits: 7 violating rows in 100 pass `7`.
+
+Setting both on one check is an error. Without a limit, no violating row is allowed.
+
+| Where | Violating rows | Out of |
+|---|---|---|
+| A `schema` column with `allowed_values` | Non-null values outside the list | All rows |
+| A `quality` entry with `min_value` or `max_value` | Non-null values beyond the bound (each bound is its own clause) | All rows |
+| A `business_rules` entry | Rows whose expression is false or NULL | All rows checked (the batch with `--periods`) |
+| A `row_rules` entry | Rows that break `expect` (rows, not distinct keys) | The rows `where` selects in the batch |
+
+Rows exempted by `override_column` or outside `effective_from` / `effective_to` count as checked rows that pass. A limit on a check that counts nothing (`max_violations` on a column without `allowed_values`, or on a `quality` entry without bounds) is refused when the contract loads. Aggregate, reconciliation, temporal and transition rules count groups, entities or months, not rows, and do not accept the limits.
+
+```yaml
+schema:
+  columns:
+    - name: currency_code
+      type: string
+      allowed_values: [MYR, USD, SGD]
+      max_violations: 10            # up to 10 rows may hold another code
+business_rules:
+  - name: positive_amount
+    expression: "amount > 0"
+    max_violation_percentage: 0.5   # at most 0.5% of rows may break the rule
+```
+
+A check within its limit is `PASS`, even with some violating rows; a check beyond it is `FAIL` (or `WARN` with `on_fail: warn`). Its result adds the limit to `expected` (`{"max_violations": 10}`) and the counts to `observed` (`{"violating_rows": 3, "total_rows": 1200, "percentage": 0.25}`), and `violating_keys` still lists the violating rows of a rule with a key. See [Result format](./result-format.mdx).
+
 ## Rules across rows, tables and months
 
 These sections are optional; contracts that omit them continue to work unchanged. For full syntax, worked examples, and limits, see [Rules across rows, tables and months](./rule-types.mdx).
@@ -244,7 +323,7 @@ These sections are optional; contracts that omit them continue to work unchanged
 | `temporal_rules` | Multi-month checks for a single entity: `continuity`, `compare_previous`, `max_run`. |
 | `transition_rules` | Allowed and forbidden state-column transitions between consecutive months. |
 
-Entries in `business_rules` also accept `source` (the regulatory or policy clause enforced), `severity` (`hard` or `soft`), `override_column` (soft rules only; booleans, `1`/`0`, or the text `true`/`false`, `yes`/`no`, `y`/`n`, `1`/`0` in any case), `effective_from`, `effective_to`, and `tolerance` (rounding and slack for the numeric comparisons of the expression, as in `row_rules`). Rules in the five SQL-backed sections above accept the same fields.
+Entries in `business_rules` also accept `source` (the regulatory or policy clause enforced), `severity` (`hard` or `soft`), `override_column` (soft rules only; booleans, `1`/`0`, or the text `true`/`false`, `yes`/`no`, `y`/`n`, `1`/`0` in any case), `effective_from`, `effective_to`, `tolerance` (rounding and slack for the numeric comparisons of the expression, as in `row_rules`), `on_fail` and a violation limit (see [`on_fail` and violation limits](#on_fail-and-violation-limits)). Rules in the five SQL-backed sections above accept the same fields; of them, only `row_rules` accept a violation limit.
 
 ```yaml
 reconciliation_rules:

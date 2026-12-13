@@ -147,8 +147,45 @@ class _OmitUnsetExtras(_ContractModel):
         return data
 
 
+# ─── Per-check failure level and violation limits ───────────────────────────
+
+OnFail = Literal["fail", "warn"]
+"""What a failed check means for the run. ``fail`` (the default): the clause
+is FAIL and the run a breach. ``warn``: the clause is WARN, reported but not a
+breach. A check that cannot run is ERROR either way."""
+
+_LIMIT_FIELDS = ("max_violations", "max_violation_percentage")
+
+
+def _check_violation_limits(spec: Any, who: str, applies: bool, needs: str) -> None:
+    """Refuse both limits at once, and a limit on a check that has no rows to count."""
+    given = [f for f in _LIMIT_FIELDS if getattr(spec, f) is not None]
+    if len(given) > 1:
+        raise ValueError(f"{who}: set max_violations or max_violation_percentage, not both")
+    if given and not applies:
+        raise ValueError(
+            f"{who}: {given[0]} limits the rows that fail {needs}, which is not set; "
+            f"set {needs} or remove {given[0]}"
+        )
+
+
+def violation_limits(spec: Any) -> dict[str, int | float]:
+    """The violation limit a check sets, as it goes into the clause's
+    ``expected``: ``{"max_violations": 5}``, ``{"max_violation_percentage": 0.5}``
+    or ``{}`` (no violating row allowed)."""
+    return {f: getattr(spec, f) for f in _LIMIT_FIELDS if getattr(spec, f, None) is not None}
+
+
 class ColumnSpec(_OmitUnsetExtras):
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone_aware",)
+    """One column of the schema.
+
+    ``on_fail`` applies to every check of the column (exists, type, nullable,
+    allowed values); unset, the column follows ``schema.on_fail``.
+    ``max_violations`` / ``max_violation_percentage`` let up to that many rows
+    (or that share of all rows) hold a value outside ``allowed_values``.
+    """
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone_aware", "on_fail", *_LIMIT_FIELDS)
 
     name:           str
     type:           ColumnType
@@ -156,15 +193,35 @@ class ColumnSpec(_OmitUnsetExtras):
     description:    str | None = None
     allowed_values: list[str | int | float | bool] | None = None
     timezone_aware: bool | None = None
+    on_fail:        OnFail | None = None
+    max_violations:           int | None = Field(None, ge=0)
+    max_violation_percentage: float | None = Field(None, ge=0, le=100, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _check_limits(self) -> ColumnSpec:
+        _check_violation_limits(
+            self, f"column {self.name!r}", self.allowed_values is not None, "allowed_values",
+        )
+        return self
 
 
-class SchemaSpec(_ContractModel):
+class SchemaSpec(_OmitUnsetExtras):
+    """``on_fail`` applies to the schema-wide checks (no extra columns, repeated
+    column names) and is the default of every column that sets none."""
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("on_fail",)
+
     enforce_no_extra_columns: bool = False
     columns: list[ColumnSpec]
+    on_fail: OnFail = "fail"
+
+    def column_on_fail(self, column: ColumnSpec) -> OnFail:
+        """The ``on_fail`` in effect for *column*: its own, else the schema's."""
+        return column.on_fail or self.on_fail
 
 
 class FreshnessSpec(_OmitUnsetExtras):
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone", "max_future_skew_minutes", "unit")
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone", "max_future_skew_minutes", "unit", "on_fail")
 
     max_age_hours:           float
     check_column:            str | None = None
@@ -172,6 +229,7 @@ class FreshnessSpec(_OmitUnsetExtras):
     max_future_skew_minutes: float = 5.0
     # Epoch unit of a numeric check_column (seconds, milliseconds, ...).
     unit:                    Literal["s", "ms", "us", "ns"] | None = None
+    on_fail:                 OnFail = "fail"
 
     @model_validator(mode="after")
     def _unit_needs_check_column(self) -> FreshnessSpec:
@@ -192,21 +250,42 @@ class FreshnessSpec(_OmitUnsetExtras):
 
 
 class VolumeSpec(_OmitUnsetExtras):
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("scope", "max_drop_percentage", "max_spike_percentage")
+    _omit_when_default: ClassVar[tuple[str, ...]] = (
+        "scope", "max_drop_percentage", "max_spike_percentage", "on_fail",
+    )
 
     min_rows:             int | None = None
     max_rows:             int | None = None
     scope:                Literal["full", "filtered"] = "full"
     max_drop_percentage:  float | None = None
     max_spike_percentage: float | None = None
+    on_fail:              OnFail = "fail"
 
 
-class QualityRule(_ContractModel):
+class QualityRule(_OmitUnsetExtras):
+    """Quality checks on one column. ``on_fail`` applies to every check of the
+    entry (give a column two entries for two levels). ``max_violations`` /
+    ``max_violation_percentage`` let up to that many rows (or that share of
+    all rows) lie outside ``min_value`` / ``max_value``."""
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("on_fail", *_LIMIT_FIELDS)
+
     column:                   str
     max_null_percentage:      float | None = None
     max_duplicate_percentage: float | None = None
     min_value:                float | None = None
     max_value:                float | None = None
+    on_fail:                  OnFail = "fail"
+    max_violations:           int | None = Field(None, ge=0)
+    max_violation_percentage: float | None = Field(None, ge=0, le=100, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _check_limits(self) -> QualityRule:
+        _check_violation_limits(
+            self, f"quality rule on {self.column!r}",
+            self.min_value is not None or self.max_value is not None, "min_value or max_value",
+        )
+        return self
 
 
 # ─── Rule metadata shared by every rule type ─────────────────────────────────
@@ -254,7 +333,14 @@ class ToleranceSpec(_ContractModel):
 
 
 class RuleMeta(_OmitUnsetExtras):
-    """Fields every rule type accepts."""
+    """Fields every rule type accepts.
+
+    ``severity`` is about rows: a ``soft`` rule lets rows be exempted through
+    ``override_column``. ``on_fail`` is about the run: ``warn`` reports a
+    violated rule as WARN instead of FAIL, so it does not make a breach.
+    """
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("on_fail",)
 
     name:            str
     description:     str | None = None
@@ -264,6 +350,7 @@ class RuleMeta(_OmitUnsetExtras):
     effective_from:  dt.date | None = None
     effective_to:    dt.date | None = None
     tolerance:       ToleranceSpec | None = None
+    on_fail:         OnFail = "fail"
 
     @model_validator(mode="after")
     def _check_meta(self) -> RuleMeta:
@@ -307,6 +394,7 @@ class BusinessRule(RuleMeta):
 
     _omit_when_default: ClassVar[tuple[str, ...]] = (
         "source", "severity", "override_column", "effective_from", "effective_to", "tolerance", "key",
+        "on_fail", *_LIMIT_FIELDS,
     )
 
     expression:  str
@@ -314,9 +402,13 @@ class BusinessRule(RuleMeta):
     # violating rows by these columns (``violating_keys``); unset, it gives a
     # count only, as before. Evaluated on pandas, so any column name works.
     key:         list[str] | None = None
+    # Violating rows the rule tolerates: a count, or a share of the rows checked.
+    max_violations:           int | None = Field(None, ge=0)
+    max_violation_percentage: float | None = Field(None, ge=0, le=100, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _check_key(self) -> BusinessRule:
+        _check_violation_limits(self, f"rule {self.name!r}", True, "")
         try:
             check_business_expression(self.expression)
         except ValueError as exc:
@@ -391,14 +483,21 @@ class RowRule(RuleMeta):
     dataset without one is reported by row number.
     """
 
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("on_fail", *_LIMIT_FIELDS)
+
     dataset: str = "snapshot"
     where:   str | None = None
     expect:  str
     key:     list[str] | None = None
+    # Violating rows the rule tolerates: a count, or a share of the rows
+    # that ``where`` selects in the batch.
+    max_violations:           int | None = Field(None, ge=0)
+    max_violation_percentage: float | None = Field(None, ge=0, le=100, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _check(self) -> RowRule:
         who = f"rule {self.name!r}"
+        _check_violation_limits(self, who, True, "")
         _check_identifiers([self.dataset, *(self.key or [])], who)
         if self.key is not None and not self.key:
             raise ValueError(f"{who}: key needs at least one column")

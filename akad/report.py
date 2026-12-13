@@ -67,7 +67,7 @@ _RULE_CLAUSE_TYPES = frozenset({
 })
 # Statuses with their own colour; any other (a status added later) is shown
 # with a neutral style and, in JUnit, as a passing test with a note.
-_KNOWN_STATUSES = frozenset({"PASS", "FAIL", "ERROR", "SKIPPED", "COMPLIANT", "BREACH"})
+_KNOWN_STATUSES = frozenset({"PASS", "FAIL", "WARN", "ERROR", "SKIPPED", "COMPLIANT", "BREACH"})
 
 
 def format_for_path(path: str | Path) -> ReportFormat:
@@ -127,6 +127,7 @@ class _Rule:
     name:           str
     section:        str
     severity:       str
+    on_fail:        str
     override:       str
     effective_from: str
     effective_to:   str
@@ -141,8 +142,11 @@ class _Rule:
 
     @property
     def detail(self) -> str:
-        """``hard``, ``soft, override column waived, in force 2024-01-01 to ...``."""
+        """``hard``, ``soft, override column waived, in force 2024-01-01 to ...``;
+        ``on_fail warn`` for a rule whose violation is a warning."""
         parts = [self.severity]
+        if self.on_fail == "warn":
+            parts.append("on_fail warn")
         if self.override:
             parts.append(f"override column {self.override}")
         if self.effective:
@@ -155,6 +159,7 @@ def _rule_info(section: str, rule: RuleMeta) -> _Rule:
         name=rule.name,
         section=section,
         severity=rule.severity,
+        on_fail=rule.on_fail,
         override=rule.override_column or "",
         effective_from=rule.effective_from.isoformat() if rule.effective_from else "",
         effective_to=rule.effective_to.isoformat() if rule.effective_to else "",
@@ -344,6 +349,7 @@ white-space:nowrap}
 .s-pass,.s-compliant{color:#0b5e26;background:#e6f4ea}
 .s-fail,.s-breach{color:#9b0c0c;background:#fde8e8}
 .s-error{color:#6e3700;background:#fff0dc}
+.s-warn{color:#5c4400;background:#fff6c7}
 .s-skipped{color:#333;background:#ececec}
 .s-other{color:#173a80;background:#e6edfb}
 .muted{color:#4d4d4d}
@@ -618,9 +624,10 @@ def to_junit_xml(result: ValidationResult) -> str:
     one ``<testcase>`` per clause, named ``clause_type(target)``.
 
     ``FAIL`` is a ``<failure>``, ``ERROR`` an ``<error>``, ``SKIPPED`` a
-    ``<skipped>``; any other status (``PASS``, or one added in a later
-    release) passes, with the status and message in ``<system-out>`` unless
-    it is ``PASS``. A run that could not be evaluated (``error_message``)
+    ``<skipped>``; any other status (``PASS``, ``WARN``, or one added in a
+    later release) passes, with the status and message in ``<system-out>``
+    unless it is ``PASS``: a ``WARN`` (a check set to ``on_fail: warn``) is
+    not a breach, so it does not fail the build. A run that could not be evaluated (``error_message``)
     gets one more test case, ``run``, with an ``<error>``. Run id, contract,
     dataset, rows and overall status are ``<properties>``.
     """

@@ -43,6 +43,14 @@ _VALIDATOR_CLASSES = (
     "RowValidator", "AggregateValidator", "ReconciliationValidator", "TemporalValidator", "TransitionValidator",
 )
 _PERCENT_OBSERVED = ("percentage", "count", "total")
+LIMIT_EXPECTED = ("max_violations", "max_violation_percentage")
+"""``expected`` keys of a check that sets a violation limit (one of them)."""
+LIMIT_OBSERVED = ("violating_rows", "total_rows", "percentage")
+"""``observed`` keys a check with a violation limit adds when it passes, fails or warns."""
+LIMIT_CLAUSE_TYPES = ("schema.allowed_values", "quality.min_value", "quality.max_value", "business_rule", "row_rule")
+"""The clause types whose check can set a violation limit."""
+_JUDGED = ["PASS", "FAIL", "WARN"]   # statuses whose observed is the check's own object
+_CLAUSE_COUNTS_SINCE_1_0 = ("PASS", "FAIL", "SKIPPED", "ERROR")
 _TREND_OBSERVED = ("percentage", "previous_period", "previous_rows", "current_period", "current_rows")
 
 BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] = {
@@ -72,9 +80,11 @@ BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] 
 }
 """Every clause type the built-in validators and the engine report: the keys
 its ``expected`` object always has, and the keys its ``observed`` object has
-when the clause passes or fails (``None``: the type is only ever ERROR).
-Whatever the type, ``observed`` is ``{"error": ...}`` for ERROR and
-``{"reason": ...}`` for SKIPPED. The "Result format" docs page describes each one."""
+when the clause passes, fails or warns (``None``: the type is only ever
+ERROR). Whatever the type, ``observed`` is ``{"error": ...}`` for ERROR and
+``{"reason": ...}`` for SKIPPED. A check with a violation limit adds
+:data:`LIMIT_EXPECTED` and :data:`LIMIT_OBSERVED` keys (result format 1.1).
+The "Result format" docs page describes each one."""
 
 
 def _builtin_clause_rules() -> list[dict[str, Any]]:
@@ -94,12 +104,25 @@ def _builtin_clause_rules() -> list[dict[str, Any]]:
             then["properties"]["status"] = {"const": "ERROR"}
         else:
             then["allOf"] = [_when_status(
-                ["PASS", "FAIL"], {"anyOf": [redacted, {"type": "object", "required": list(observed)}]},
+                _JUDGED, {"anyOf": [redacted, {"type": "object", "required": list(observed)}]},
             )]
         rules.append({
             "if": {"properties": {"clause_type": {"const": clause_type}}, "required": ["clause_type"]},
             "then": then,
         })
+    # A check with a violation limit reports the rows it counted.
+    rules.append({
+        "if": {
+            "properties": {
+                "clause_type": {"enum": list(LIMIT_CLAUSE_TYPES)},
+                "expected": {"anyOf": [{"required": [key]} for key in LIMIT_EXPECTED]},
+            },
+            "required": ["clause_type", "expected"],
+        },
+        "then": {"allOf": [_when_status(
+            _JUDGED, {"anyOf": [redacted, {"type": "object", "required": list(LIMIT_OBSERVED)}]},
+        )]},
+    })
     return rules
 
 
@@ -171,9 +194,9 @@ def result_json_schema() -> dict[str, Any]:
                 "type": ["string", "null"],
             },
             "clause_counts": {
-                "description": "Number of clauses per status.",
+                "description": "Number of clauses per status. WARN was added in 1.1.",
                 "type": "object",
-                "required": statuses,
+                "required": list(_CLAUSE_COUNTS_SINCE_1_0),
                 "properties": {s: {"type": "integer", "minimum": 0} for s in statuses},
                 "additionalProperties": False,
             },
@@ -190,7 +213,13 @@ def result_json_schema() -> dict[str, Any]:
                 "properties": {
                     "clause_type": {"description": "e.g. schema.allowed_values, business_rule", "type": "string"},
                     "clause_target": {"description": "Column or rule name.", "type": ["string", "null"]},
-                    "status": {"enum": statuses},
+                    "status": {
+                        "description": (
+                            "PASS, FAIL, SKIPPED or ERROR; WARN (since 1.1) is a failed check that the "
+                            "contract sets to on_fail: warn, which does not make the run a breach."
+                        ),
+                        "enum": statuses,
+                    },
                     "expected": {
                         "description": (
                             "What the contract asks for: an object for built-in clauses (see allOf). "
@@ -201,7 +230,7 @@ def result_json_schema() -> dict[str, Any]:
                     "observed": {
                         "description": (
                             "What the data showed: an object for built-in clauses (see allOf), "
-                            f'or "{REDACTED}" for a failed or errored clause of a redacted result. '
+                            f'or "{REDACTED}" for a failed, warned or errored clause of a redacted result. '
                             + _VALUE_NOTE
                         ),
                         "type": _VALUE_TYPES,
@@ -221,7 +250,7 @@ def result_json_schema() -> dict[str, Any]:
                 },
                 "allOf": _builtin_clause_rules(),
             },
-            "redacted": {"description": "observed of a failed or errored clause in a redacted result.",
+            "redacted": {"description": "observed of a failed, warned or errored clause in a redacted result.",
                          "const": REDACTED},
             "error_observed": {
                 "description": "observed of an ERROR clause: why it could not be evaluated.",

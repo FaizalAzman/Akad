@@ -33,7 +33,7 @@ The one such change so far is in 3.3.0: unknown keys, usually typos such as `fre
 
 ## Result format
 
-`schema_version` is `MAJOR.MINOR`. A minor version only adds fields; readers should ignore keys they do not know. Removing, renaming or retyping a field needs a new major version, and `ValidationResult.from_dict()` refuses a major version it does not know. See [Result format: Stability](./result-format.mdx#stability).
+`schema_version` is `MAJOR.MINOR`. A minor version only adds: fields, keys inside `expected` and `observed`, and values of enumerated fields such as a clause `status` (1.1 added `WARN`). Readers should ignore keys they do not know, and treat a clause status they do not know as a failure. Removing, renaming or retyping a field needs a new major version, and `ValidationResult.from_dict()` refuses a major version it does not know. See [Result format: Stability](./result-format.mdx#stability).
 
 ## Python API and CLI
 

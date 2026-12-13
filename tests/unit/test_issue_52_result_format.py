@@ -113,7 +113,7 @@ class TestToDict:
             "validated_at", "duration_ms", "overall_status", "row_count", "error_message",
             "clause_counts", "clause_results",
         ]
-        assert data["schema_version"] == RESULT_SCHEMA_VERSION == "1.0"
+        assert data["schema_version"] == RESULT_SCHEMA_VERSION == "1.1"
         assert data["contract_name"] == "accounts"
         assert data["contract_version"] == "2.1.0"
         assert data["overall_status"] == "BREACH"
@@ -214,7 +214,7 @@ class TestFromDict:
         }
         restored = ValidationResult.from_dict(old)
         assert restored.run_id is None
-        assert restored.to_dict()["schema_version"] == "1.0"
+        assert restored.to_dict()["schema_version"] == "1.1"
 
     def test_rejects_another_major_version(self):
         data = {**_result().to_dict(), "schema_version": "2.0"}

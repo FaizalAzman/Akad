@@ -26,8 +26,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from akad.models.contract import DataContract
-from akad.models.result import ClauseResult, ClauseStatus
+from akad.models.contract import DataContract, FreshnessSpec
+from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.validators.base import Validator
 from akad.validators.percent import reported
 
@@ -222,8 +222,14 @@ class FreshnessValidator(Validator):
     ) -> list[ClauseResult]:
         if not contract.freshness:
             return []
+        return apply_on_fail(self._check(df, contract.freshness, reader_last_modified), contract.freshness.on_fail)
 
-        spec = contract.freshness
+    def _check(
+        self,
+        df: pd.DataFrame,
+        spec: FreshnessSpec,
+        reader_last_modified: float | None,
+    ) -> list[ClauseResult]:
         now  = time.time()
 
         if spec.check_column:
