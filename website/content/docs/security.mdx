@@ -124,7 +124,7 @@ The intended setup: the operator defines each catalog in `.pyiceberg.yaml` or `P
 - Policy errors start with `Refused by the security policy:` and name the field, the variable, option or key, and the setting that allows it. They never quote a variable's value, a credential or an option value, so redaction (`AKAD_REDACT_VALUES`) leaves them readable.
 - SQL error messages have the connection string and every interpolated value removed. Iceberg error messages have the values of connection and credential keys removed.
 
-Values read from the data are a separate matter: see `redact_values` in the [SDK reference](./sdk-reference.mdx).
+Values read from the data are a separate matter: see [Redaction](./sdk-reference.mdx#redaction). Redaction masks every value (`all`) or only values of columns the contract classifies `pii` or `confidential` (`classified`, see [Classification](./contract-reference.mdx#classification)).
 
 ## Setting the policy in code
 

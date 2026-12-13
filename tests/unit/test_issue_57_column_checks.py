@@ -468,3 +468,19 @@ class TestFailedRows:
             2: ["quality.unique(id)"],
             3: ["quality.precision(amt)"],
         }
+
+
+def test_classified_redaction_masks_the_samples_of_a_pii_column():
+    # #62: under redact: classified, the samples of a classified column are masked, others kept.
+    contract = _contract(
+        schema={"columns": [{"name": "email", "type": "string", "classification": "pii"},
+                            {"name": "code", "type": "string"}]},
+        quality=[{"column": "email", "pattern": ".+@.+"}, {"column": "code", "max_length": 2}],
+    )
+    df = pd.DataFrame({"email": ["a@b", "SECRET-MAIL"], "code": ["ab", "abc"]})
+    result = engine.validate_dataframe(df, contract)
+    redacted = redact_result(result, mode="classified", contract=contract)
+    by = {(c.clause_type, c.clause_target): c for c in redacted.clause_results}
+    assert by[("quality.pattern", "email")].observed == REDACTED
+    assert by[("quality.max_length", "code")].observed["unexpected"] == ["abc"]
+    assert "SECRET-MAIL" not in json.dumps(redacted.to_dict())

@@ -108,6 +108,8 @@ To write every column of a row, `validate()` reads every column of the dataset w
   "format": "parquet",
   "values_included": true,
   "redaction": false,
+  "redaction_mode": "none",
+  "columns_left_out": [],
   "rows_checked": 1200,
   "invalid_rows": 3,
   "files": [
@@ -136,15 +138,16 @@ To write every column of a row, `validate()` reads every column of the dataset w
 
 ## Redaction
 
-The files hold whole rows, so they follow the redaction setting (`--redact`, `redact_values=True` or `AKAD_REDACT_VALUES=1`):
+The files hold whole rows, so they follow the [redaction mode](./sdk-reference.mdx#redaction) (`--redact-mode`, `--redact`, `redact_values=` or `AKAD_REDACT_VALUES`):
 
-| Redaction | `include_values` / `--failed-rows-include-values` | Files hold |
+| Redaction mode | `include_values` / `--failed-rows-include-values` | Files hold |
 |---|---|---|
-| off | not given | the three Akad columns and every column of the row |
-| on | not given | **only** `_akad_row`, `_akad_clause` and `_akad_rule_id` |
-| on | `True` / given | every column of the row: an explicit opt-in |
+| `none` (off) | not given | the three Akad columns and every column of the row |
+| `classified` | not given | the three Akad columns and every column of the row except those the contract [classifies](./contract-reference.mdx#classification) `pii` or `confidential` |
+| `all` (on) | not given | **only** `_akad_row`, `_akad_clause` and `_akad_rule_id` |
+| `all` or `classified` | `True` / given | every column of the row: an explicit opt-in |
 | any | `False` (SDK only) | only the three Akad columns |
 
-Contracts do not mark columns as sensitive, so under redaction no column of the data is written by default, key columns included: the result masks violating keys too. The row numbers still let a process that holds the data find the rows. The manifest names clauses, rules and counts, which come from the contract, and masks the exception text in a `not_listed` reason.
+Under `all` no column of the data is written by default, key columns included: the result masks violating keys too. Under `classified` the manifest lists the columns left out in `columns_left_out` (matched by name, ignoring case); `redaction_mode` gives the mode, and `redaction` is `true` for `all` and `classified`. The row numbers still let a process that holds the data find the rows. The manifest names clauses, rules and counts, which come from the contract, and masks the exception text in a `not_listed` reason when the mode masks that clause (under `classified`: a clause on a classified column, a rule that uses one, or a clause Akad cannot tie to columns).
 
-`split()` returns the frames to the caller, who already holds the data, so redaction does not change them, as it does not change the result `validate_dataframe()` returns.
+`split()` returns the frames to the caller, who already holds the data, so no redaction mode changes them, as none changes the result `validate_dataframe()` returns.
