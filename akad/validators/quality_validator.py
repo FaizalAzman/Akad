@@ -5,6 +5,7 @@ import pandas as pd
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus
 from akad.validators.base import Validator
+from akad.validators.percent import percentage, within_percentage
 
 
 class QualityValidator(Validator):
@@ -42,18 +43,21 @@ class QualityValidator(Validator):
                 continue
 
             if rule.max_null_percentage is not None:
-                null_pct = (series.isnull().sum() / total) * 100
+                nulls = int(series.isnull().sum())
+                null_pct = percentage(nulls, total)
                 results.append(ClauseResult.check(
-                    "quality.null_percentage", rule.column, null_pct <= rule.max_null_percentage,
+                    "quality.null_percentage", rule.column,
+                    within_percentage(nulls, total, rule.max_null_percentage),
                     expected=f"<= {rule.max_null_percentage}%", observed=f"{null_pct:.2f}%",
                     fail_message=f'Column "{rule.column}" null rate {null_pct:.2f}% exceeds {rule.max_null_percentage}%',
                 ))
 
             if rule.max_duplicate_percentage is not None:
-                non_null_dups = series.dropna().duplicated().sum()
-                dup_pct = (non_null_dups / total) * 100
+                non_null_dups = int(series.dropna().duplicated().sum())
+                dup_pct = percentage(non_null_dups, total)
                 results.append(ClauseResult.check(
-                    "quality.duplicate_percentage", rule.column, dup_pct <= rule.max_duplicate_percentage,
+                    "quality.duplicate_percentage", rule.column,
+                    within_percentage(non_null_dups, total, rule.max_duplicate_percentage),
                     expected=f"<= {rule.max_duplicate_percentage}%", observed=f"{dup_pct:.2f}%",
                     fail_message=f'Column "{rule.column}" duplicate rate {dup_pct:.2f}% exceeds {rule.max_duplicate_percentage}%',
                 ))

@@ -51,7 +51,7 @@ class TestVolumeTrendsAndGrains:
             "apiVersion": "datacontract/v1", "kind": "DataContract",
             "metadata": {"name": "t", "version": "1.0.0", "owner": {"team": "T", "email": "t@e.com"}},
             "dataset": {"format": "parquet", "location": "x.parquet"},
-            "periods": {"column": "period", "grain": "day"},
+            "periods": {"column": "period", "grain": "month"},
             "volume": {"max_drop_percentage": 25.0, "max_spike_percentage": 50.0},
         })
         res = validate_dataframe(df, c)
