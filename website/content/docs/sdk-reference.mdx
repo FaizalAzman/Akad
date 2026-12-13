@@ -20,6 +20,7 @@ validator = DataContractValidator(
     on_error="fail",                        # optional override ("warn" | "fail")
     fail_on_skipped=False,                  # treat SKIPPED clauses as BREACH when True
     strict=False,                           # raise ValueError on unknown contract keys
+    redact_values=None,                     # mask data values (None = follow AKAD_REDACT_VALUES)
     on_breach_callback=None,                # optional callable(contract, result)
 )
 
@@ -36,7 +37,7 @@ result = validator.validate_dataframe(df)      # gated in-memory pandas DataFram
 |---|---|
 | `DataContractBreachError` | The dataset was evaluated and violated the contract (`BREACH`) |
 | `DataContractEvaluationError` | The contract couldn't be evaluated (`ERROR`): unreadable dataset, erroring rule or validator |
-| `DataContractError` | Base class of both; catch it to handle either. `exc.result` holds the full `ValidationResult` |
+| `DataContractError` | Base class of both; catch it to handle either. `exc.result` holds the `ValidationResult` (the redacted copy when redaction is on) |
 
 The exception text names the clauses by type and target, so an orchestrator log (Airflow, Dagster, CI) shows the cause without extra code:
 
@@ -44,7 +45,7 @@ The exception text names the clauses by type and target, so an orchestrator log 
 DataContractBreachError: Contract "daily_sales_silver" breached. 4 clause(s) failed: schema.allowed_values(currency_code), quality.duplicate_percentage(sale_id), quality.min_value(amount), business_rule(positive_amount).
 ```
 
-Clause names come from the contract rather than the data, keeping exception messages safe to log even with redaction enabled. If more than ten clauses fail, the message truncates with `"and N more"`. Run-level evaluation failures (such as an unreadable dataset) appear after `"could not be evaluated:"`—with `redact_values=True`, the underlying error detail is masked. Inspect `exc.result` for full values and violating keys.
+Clause names come from the contract rather than the data, keeping exception messages safe to log even with redaction enabled. If more than ten clauses fail, the message truncates with `"and N more"`. Run-level evaluation failures (such as an unreadable dataset) appear after `"could not be evaluated:"`—with redaction on, the underlying error detail is masked. Inspect `exc.result` for values and violating keys; with redaction on it is the redacted copy (see [Redaction](#redaction)).
 
 ```python
 from akad import DataContractError
@@ -57,6 +58,31 @@ except DataContractError as exc:
 ```
 
 Under `on_breach: warn`, `DataContractBreachError` is not raised—check `result.overall_status` directly. (`DataContractEvaluationError` still raises on evaluation errors when `on_error="fail"`.)
+
+## Redaction
+
+Turn redaction on with `redact_values=True` or the environment variable `AKAD_REDACT_VALUES=1` (`true` and `yes` also work). `redact_values=False` turns it off even when the variable is set. With redaction on, nothing that leaves the process carries values read from the data:
+
+| Channel | With redaction on |
+|---|---|
+| Result passed to `on_breach_callback` | Redacted copy |
+| `DataContractError.result` and the exception message | Redacted copy; the message names clauses only |
+| Akad's log records (`akad.*` loggers) | A run-level error keeps Akad's own prefix and masks the exception detail (`message=Failed to read dataset: [REDACTED]`). A failing callback is logged by exception type only |
+| [`akad validate`](./cli-reference.mdx#akad-validate-redaction) output (text and JSON) | Redacted copy |
+| Result **returned** by `validate()` / `validate_dataframe()` | **Not redacted** |
+
+The returned result stays complete because the caller already holds the data and may need the values to act on a breach. If you print, log or send it anywhere, redact it first:
+
+```python
+from akad.secrets import redact_result
+
+result = DataContractValidator(contract_path="contracts/sales.yaml", redact_values=True).validate()
+send_to_slack(redact_result(result).to_dict())
+```
+
+The redacted copy masks observed values, violating keys, the messages of failed clauses (rebuilt from the contract: `quality.min_value on "amount" failed: expected >= 0.0 (observed values redacted)`), the exception text of errored clauses, and the detail of a run-level error (`Failed to read dataset: [REDACTED]`). Clause type, target, expected value, rule id and source clauses stay. `dataset_location` comes from the contract and is not masked.
+
+Without redaction, Akad still logs only its own reason at ERROR. The full error detail, which can quote paths, SQL or cell values, is at DEBUG, and the result's `error_message` keeps it.
 
 ## `ValidationResult`
 

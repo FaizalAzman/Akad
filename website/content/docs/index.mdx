@@ -52,7 +52,7 @@ When an upstream pipeline renames a column, drops rows, or introduces invalid va
 | `on_breach: fail` | Raises `DataContractBreachError`; pipeline halts |
 | `on_error: fail` | Raises `DataContractEvaluationError` on unreadable datasets or errored rules (independent of `on_breach`) |
 
-Both exceptions subclass `DataContractError` and expose the full result via `.result`. Pass `on_breach_callback` to `DataContractValidator` to integrate with your orchestrator's alerting (Slack, PagerDuty, Airflow callbacks, etc.).
+Both exceptions subclass `DataContractError` and expose the result via `.result` (a redacted copy when [redaction](./sdk-reference.mdx#redaction) is on). Pass `on_breach_callback` to `DataContractValidator` to integrate with your orchestrator's alerting (Slack, PagerDuty, Airflow callbacks, etc.).
 
 ### CLI
 

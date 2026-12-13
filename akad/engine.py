@@ -13,6 +13,7 @@ from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.readers.registry import get_reader
 from akad.rules.context import RuleContext, parse_periods, to_month_start
+from akad.secrets import redact_error_message
 from akad.validators.aggregate_validator import AggregateValidator
 from akad.validators.base import ContextValidator
 from akad.validators.business_rule_validator import BusinessRuleValidator
@@ -62,11 +63,14 @@ def _to_dataframe(data: TabularInput) -> pd.DataFrame:
 
 def _error_result(contract: DataContract, location: str, now: datetime, message: str) -> ValidationResult:
     metrics.increment("validation.error")
+    # The text after Akad's prefix is usually an exception message, which can
+    # quote paths, SQL or cell values: with redaction on, only the prefix is
+    # logged ("Failed to read dataset: [REDACTED]").
     log.error(
         "Validation error contract=%s version=%s message=%s",
         contract.metadata.name,
         contract.metadata.version,
-        message,
+        redact_error_message(message),
     )
     return ValidationResult(
         contract_name=contract.metadata.name,

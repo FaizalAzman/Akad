@@ -7,7 +7,7 @@ description: "validate, check, diff, infer and trace."
 akad infer     --name NAME      [--format parquet|sql]  [--location PATH | --connection-string URL --table-name NAME]  [--output PATH]
 akad diff      --old PATH --new PATH  [--output text|json]
 akad check     --contract PATH  [--strict]
-akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]
+akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]  [--redact | --no-redact]
 akad trace     --contract PATH  [--format csv|md]  [--output PATH]
 ```
 
@@ -31,6 +31,27 @@ akad validate -c contracts/financing_book.yaml --periods 2023-12..2024-12 --max-
 ```
 
 See [Rules across rows, tables and months](./rule-types.mdx#setup) for how months are chosen.
+
+## `akad validate`: redaction
+
+| Option | Meaning |
+|---|---|
+| `--redact` | Mask values read from the data in the output: observed values, violating keys, failure messages that repeat a value, and exception text. |
+| `--no-redact` | Print full values even when `AKAD_REDACT_VALUES` is set. |
+| _(neither)_ | Redact when `AKAD_REDACT_VALUES` is `1`, `true` or `yes`. |
+
+CLI output usually ends up in CI and scheduler logs, so set `AKAD_REDACT_VALUES=1` on workers that handle sensitive data. The exit code does not change. A redacted failure still names the clause, column and expected value:
+
+```bash
+AKAD_REDACT_VALUES=1 akad validate -c contracts/sales.yaml
+# ✗ sales v1.0.0: BREACH
+# Failed clauses:
+#   - [quality.min_value] [amount] quality.min_value on "amount" failed: expected >= 0.0 (observed values redacted)
+#   - [business_rule] [positive_amount] business_rule on "positive_amount" failed: expected 0 violating rows (observed values redacted)
+#       keys: (sale_id=[REDACTED])
+```
+
+See [Redaction](./sdk-reference.mdx#redaction) for what is masked in the SDK.
 
 ## `akad trace`: which clause does each rule enforce
 

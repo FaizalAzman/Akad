@@ -42,12 +42,19 @@ def validate(
     output:   str  = typer.Option("text", "--output", "-o", help="Output format: text|json"),
     periods:  str | None = typer.Option(None, "--periods", help="Months to check, e.g. 2023-12..2024-12 (contracts with a `periods` section)"),
     max_keys: int  = typer.Option(20, "--max-keys", help="Violating keys reported per rule (0 = all)"),
+    redact:   bool | None = typer.Option(
+        None, "--redact/--no-redact",
+        help="Mask values read from the data in the output. Default: on when AKAD_REDACT_VALUES is 1, true or yes",
+    ),
 ) -> None:
     """Validate a dataset against its contract.
 
     Exit codes: 0 compliant, 1 breach, 2 contract or dataset could not be evaluated.
     """
     from akad.sdk import DataContractError, DataContractValidator
+    from akad.secrets import redact_result, should_redact
+
+    redacting = redact if redact is not None else should_redact()
 
     try:
         with warnings.catch_warnings(record=True) as caught:
@@ -56,6 +63,7 @@ def validate(
                 contract_path=contract,
                 periods=periods,
                 max_keys=max_keys,
+                redact_values=redacting,
             )
         _echo_unknown_key_warnings(str(w.message) for w in caught)
         result = validator.validate()
@@ -65,7 +73,9 @@ def validate(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=2) from exc
 
-    _print_result(result, output)
+    # validate() returns the raw result to its caller; printing it is sending
+    # it out (CI and scheduler logs), so it is redacted first when asked.
+    _print_result(redact_result(result) if redacting else result, output)
     if result.is_breach:
         raise typer.Exit(code=1)
     if result.overall_status == OverallStatus.ERROR:

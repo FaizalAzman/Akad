@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 
 from akad.models.result import ClauseResult, ClauseStatus, ValidationResult
@@ -31,9 +34,36 @@ def resolve_env_vars(value: str) -> str:
     return resolved
 
 
+# Set by DataContractValidator for the length of a run, so that code which
+# cannot see its ``redact_values`` argument (engine logging) still honours it.
+_REDACT_OVERRIDE: ContextVar[bool | None] = ContextVar("akad_redact_override", default=None)
+
+
 def should_redact() -> bool:
-    """True when ``AKAD_REDACT_VALUES`` is truthy."""
+    """True when redaction is on.
+
+    Inside :func:`redaction_scope` the scope's setting wins; otherwise
+    redaction is on when ``AKAD_REDACT_VALUES`` is ``1``, ``true`` or ``yes``.
+    """
+    override = _REDACT_OVERRIDE.get()
+    if override is not None:
+        return override
     return os.environ.get("AKAD_REDACT_VALUES", "").lower() in ("1", "true", "yes")
+
+
+@contextmanager
+def redaction_scope(enabled: bool | None) -> Iterator[None]:
+    """Make :func:`should_redact` return *enabled* inside the block.
+
+    ``None`` leaves the decision to ``AKAD_REDACT_VALUES``. Used by
+    :class:`~akad.sdk.DataContractValidator` so that ``redact_values=`` also
+    covers what the engine logs during the run.
+    """
+    token = _REDACT_OVERRIDE.set(enabled)
+    try:
+        yield
+    finally:
+        _REDACT_OVERRIDE.reset(token)
 
 
 REDACTED = "[REDACTED]"
@@ -48,6 +78,12 @@ def _redact_error_message(message: str) -> str:
     and drop the exception text after it, which can quote data."""
     prefix, sep, _ = message.partition(": ")
     return f"{prefix}: {REDACTED}" if sep else REDACTED
+
+
+def redact_error_message(message: str) -> str:
+    """*message* with its exception text masked when redaction is on
+    (:func:`should_redact`), unchanged otherwise."""
+    return _redact_error_message(message) if should_redact() else message
 
 
 def _redact_clause(c: ClauseResult) -> ClauseResult:
