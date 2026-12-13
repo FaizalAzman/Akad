@@ -42,6 +42,8 @@ uv run python benchmarks/bench_contract.py --contract schema --mode arrow
 
 It prints the median time, rows per second and peak memory of one validation, measured in a fresh process so the data generation does not count. `--contract` picks one section (`schema`, `quality`, `business_rules`, `freshness`, `volume`, `row_rules`, `sql_rules`) or `full`, which holds every section; contracts with SQL rules need the `rules` extra. `--mode arrow` reads the Parquet files into PyArrow tables first and times `validate_dataframe()` alone. `--data-dir` keeps the generated files for the next run. Use pandas 3 for numbers comparable with the ones in pull requests.
 
+One timing test does run in CI: `tests/unit/test_issue_94_rule_scaling.py` (marked `perf`) runs one rule of every SQL rule family at 20,000 and 320,000 rows and fails if a rule's time grows clearly faster than the row count (more than 2.5 times the row ratio plus 0.25 s, in each of three tries, so a busy runner does not fail it). It takes a few seconds. If you add a rule kind or change the SQL a rule compiles to, add the rule to that test; run it alone with `uv run pytest -m perf`.
+
 ## Issues, branches and releases
 
 Every change starts with a GitHub issue, a dedicated branch (`fix/<n>-…`, `feat/<n>-…`, or `chore/<n>-…`), and a pull request that closes the issue. The pull request template asks for the problem, the changes, behaviour changes for users, the tests, and a ready-to-paste changelog entry.
