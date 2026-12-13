@@ -21,6 +21,23 @@ akad diff --old contracts/sales_v1.yaml --new contracts/sales_v2.yaml
 # Exit code 0 if non-breaking, 1 if any breaking change is detected.
 ```
 
+To hold schema changes to a rule, as a schema registry does, set `compatibility: backward`, `forward` or `full` in the contract. `akad diff` then also fails on every schema change that breaks the old contract's policy. See [`compatibility`](./contract-reference.mdx#compatibility-which-schema-changes-a-new-version-may-make).
+
+## Step 2b — Gate producers on the schema
+
+`akad compat` checks the contract's `schema` section against the producer's own schema: the Parquet footers and partition keys, the Iceberg table schema, or the SQL table's columns. It reads no rows, so it takes seconds whatever the table size. Run it in the producer's CI, after a test run of the job has written its output (or against the staging table), so a renamed column, a changed type or a column that became nullable fails the producer's build instead of the consumers' pipelines.
+
+```yaml
+# .github/workflows/producer.yml (a step after the job wrote to staging)
+- name: Producer schema gate
+  env:
+    AKAD_ALLOWED_ENV_VARS: STAGING_DSN
+  run: akad compat --contract contracts/sales.yaml -o json > compat.json
+  # 0 compatible, 1 incompatible, 2 schema could not be read
+```
+
+`-o json` is the same result format as `akad validate -o json`, so the same tooling reads both. If the writer marks every column nullable (pandas does for Parquet), add `--skip-nullability` and leave `nullable: false` to `akad validate`, which counts the NULLs. `akad compat` does not replace `akad validate`: it checks types and names, not values (`allowed_values`, quality, rules). See [`akad compat`](./cli-reference.mdx#akad-compat-check-the-producers-schema-without-reading-rows).
+
 ## Step 3 — Validate in your pipeline
 
 Run `DataContractValidator` right after your pipeline produces a dataset, using `on_breach="fail"` and `on_error="fail"` so invalid or unreadable data stops the run immediately.

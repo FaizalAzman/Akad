@@ -4,7 +4,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import TIMESTAMP, Date, DateTime, MetaData, Table, create_engine, select, text
+from sqlalchemy import TIMESTAMP, Date, DateTime, MetaData, Table, create_engine, inspect, select, text
+from sqlalchemy.exc import NoSuchTableError
 
 from akad.models.contract import DatasetSpec
 from akad.policy import SecurityPolicyError, current_policy, scrub
@@ -132,6 +133,33 @@ class SQLReader(DataReader):
         except Exception as exc:
             raise DataReadError(
                 f"Cannot read SQL table '{spec.table_name}': {scrub(str(exc), secrets)}"
+            ) from None
+        finally:
+            if engine is not None:
+                engine.dispose()
+
+    def read_columns(self, spec: DatasetSpec) -> list[dict[str, Any]]:
+        """The table's columns as SQLAlchemy's inspector reports them (dicts
+        with ``name``, ``type`` and ``nullable``), in table order. Only the
+        database catalog is queried, no rows. ``schema.table`` names are
+        looked up in that schema. The security policy applies as for :meth:`read`."""
+        if spec.connection_string is None:
+            raise DataReadError("SQL dataset spec is missing 'connection_string'")
+        if spec.table_name is None:
+            raise DataReadError("SQL dataset spec is missing 'table_name'")
+        conn_str, secrets = _resolve_connection(spec.connection_string)
+        engine = None
+        try:
+            engine = create_engine(conn_str)
+            schema, table = _split_table_name(spec.table_name)
+            with engine.connect() as conn:
+                columns: list[dict[str, Any]] = [dict(c) for c in inspect(conn).get_columns(table, schema=schema)]
+            return columns
+        except NoSuchTableError:
+            raise DataReadError(f"SQL table '{spec.table_name}' does not exist") from None
+        except Exception as exc:
+            raise DataReadError(
+                f"Cannot read the columns of SQL table '{spec.table_name}': {scrub(str(exc), secrets)}"
             ) from None
         finally:
             if engine is not None:

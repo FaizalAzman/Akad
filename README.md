@@ -20,7 +20,7 @@ When a producer pipeline changes a dataset (renames a column, drops rows, adds b
 - A **contract file** (YAML, versioned in Git or S3) that declares what the dataset must look like
 - An **enforcement engine** that validates datasets at pipeline runtime (Parquet/S3, SQL, Apache Iceberg, or in-memory pandas/PyArrow/Polars)
 - A **regulatory rule compiler** (DuckDB-backed) for cross-row, aggregate, reconciliation, temporal, and state-transition rules with clause traceability
-- A **CLI** (`validate`, `check`, `diff`, `infer`, `trace`) for CI/CD and local contract workflows
+- A **CLI** (`validate`, `compat`, `check`, `diff`, `infer`, `trace`) for CI/CD and local contract workflows
 
 No separate server, database, or dashboard to deploy or maintain.
 
@@ -38,6 +38,7 @@ No separate server, database, or dashboard to deploy or maintain.
 | **Volume** | `min_rows` / `max_rows` (`scope: full` or `filtered`) plus relative `max_drop_percentage` / `max_spike_percentage` trends against the previous calendar period of the contract's grain |
 | **Quality** | `max_null_percentage`, null-excluding `max_duplicate_percentage` (percentage limits compared exactly, so a value equal to the limit passes), and `min_value` / `max_value` bounds |
 | **Business rules** | Row-level cross-column expressions evaluated on pandas via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), checked when the contract loads; `NULL` reads as in `row_rules` for every dtype (a `NULL` result is a violation); optional `key` lists the violating rows |
+| **Producer schema gate** | `akad compat` checks the schema section against the producer's own schema (Parquet footers, Iceberg table schema, SQL catalog) without reading rows; `compatibility: backward \| forward \| full` makes `akad diff` refuse schema changes that break that policy |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, `transition_rules` compiled to SQL on DuckDB |
 | **Warnings and violation limits** | `on_fail: warn` on any check or rule reports a failure as `WARN` without making the run a breach; `max_violations` / `max_violation_percentage` let `allowed_values`, `min_value` / `max_value`, business rules and row rules tolerate a few violating rows (compared exactly) |
 
@@ -140,13 +141,14 @@ Unknown keys (usually typos such as `freshnes:`) are errors: Akad names the file
 ```bash
 akad check --contract contracts/sales.yaml --strict
 akad diff --old contracts/sales_v1.yaml --new contracts/sales_v2.yaml
+akad compat --contract contracts/sales.yaml        # schema only, no rows read
 akad validate --contract contracts/sales.yaml --output json
 akad validate --contract contracts/sales.yaml --report evidence.html --results-dir results/
 akad trace --contract contracts/example_financing_book.yaml --format md
 akad schema --output datacontract-v1.json
 ```
 
-Every command exits `0` on success, `1` on a breach or a breaking change, and `2` on invalid input or when it could not evaluate (missing or invalid contract, unreadable dataset, bad option). `akad --version` prints the version; `akad validate --on-breach warn` reports a breach without failing the job. See the [CLI reference](https://faizalazman.github.io/Akad/docs/cli-reference/) for every option.
+Every command exits `0` on success, `1` on a breach, an incompatible producer schema or a breaking change, and `2` on invalid input or when it could not evaluate (missing or invalid contract, unreadable dataset, bad option). `akad --version` prints the version; `akad validate --on-breach warn` reports a breach without failing the job. See the [CLI reference](https://faizalazman.github.io/Akad/docs/cli-reference/) for every option.
 
 `--output json` prints the versioned result format (`schema_version`, `run_id`, every clause), the same dict as `result.to_dict()`; its JSON Schema is [`schemas/result-v1.json`](schemas/result-v1.json).
 

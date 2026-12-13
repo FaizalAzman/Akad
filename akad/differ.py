@@ -240,6 +240,38 @@ class _AllowedValues(_Leaf):
         return DiffEntry(_NON_BREAKING, path, f"no longer allows: {removed}")
 
 
+# What each `compatibility` value promises; a change keeps every promise or breaks.
+_GUARANTEES: dict[str, frozenset[str]] = {
+    "none":     frozenset(),
+    "backward": frozenset({"backward"}),
+    "forward":  frozenset({"forward"}),
+    "full":     frozenset({"backward", "forward"}),
+}
+
+
+@dataclass(frozen=True)
+class _Compatibility(_Leaf):
+    """``compatibility``: a value that keeps every promise of the old one
+    (``none`` -> anything, anything -> ``full``) is non-breaking; dropping a
+    promise (``full`` -> ``backward``, ``backward`` -> ``forward``, anything
+    -> ``none``) is breaking. The old contract's value governs the diff that
+    changes it, so a new value takes effect from the next version."""
+
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        old, new = old or "none", new or "none"
+        if _GUARANTEES[old] <= _GUARANTEES[new]:
+            return DiffEntry(
+                _NON_BREAKING, path,
+                f"tightened from {old!r} to {new!r}; enforced from the next version on "
+                f"(this change is checked against {old!r})",
+            )
+        return DiffEntry(
+            _BREAKING, path,
+            f"loosened from {old!r} to {new!r}; consumers relied on the {old!r} promise "
+            f"(this change is still checked against {old!r})",
+        )
+
+
 # ─── Container policies: where the walk goes deeper ──────────────────────────
 
 _Summary = Callable[[str, Any, Any, list[DiffEntry]], list[DiffEntry]]
@@ -418,6 +450,8 @@ _POLICY: dict[str, _Policy] = {
 
     "on_breach": _OnBreach(),
     "on_error":  _OnError(),
+
+    "compatibility": _Compatibility(),
 
     "consumers":         _Keyed("consumer", identity="team", removed=_NON_BREAKING),
     "consumers.*.team":  _IDENTITY,
@@ -645,6 +679,132 @@ def _match(
     return pairs, removed, added
 
 
+# ─── The compatibility policy ────────────────────────────────────────────────
+#
+# `compatibility` (backward | forward | full | none) judges the schema section
+# only, as a schema registry does. A contract's schema "reads" data when that
+# data passes its schema checks. Data written under contract W always passes
+# reader contract R's checks only if, for R and W:
+#
+# - every column R declares is declared in W (Akad requires each declared
+#   column to be present: a column W does not declare may be missing);
+# - W's type accepts no value class R's type refuses (integer = long;
+#   date accepts timestamps; timestamp with timezone_aware unset accepts
+#   zoned and naive ones);
+# - a column R declares non-nullable is non-nullable in W;
+# - a column R limits to allowed_values is limited in W to a subset of them;
+# - if R sets enforce_no_extra_columns, W sets it too and declares no column
+#   R lacks (W's data may carry any column W does not forbid).
+#
+# backward: R = new, W = old (the new contract reads old data; upgrade the
+# consumers first). forward: R = old, W = new (old consumers read new data;
+# upgrade the producer first). full: both.
+
+_VALUE_CLASSES: dict[str, frozenset[str]] = {
+    "integer": frozenset({"integer"}),
+    "long":    frozenset({"integer"}),
+    "date":    frozenset({"date", "timestamp_naive", "timestamp_zoned"}),
+}
+
+
+def _value_classes(col: Any) -> frozenset[str]:
+    """The classes of values the ``schema.column_type`` check accepts for *col*."""
+    type_ = col.type.value
+    if type_ == "timestamp":
+        if col.timezone_aware is None:
+            return frozenset({"timestamp_naive", "timestamp_zoned"})
+        return frozenset({"timestamp_zoned" if col.timezone_aware else "timestamp_naive"})
+    return _VALUE_CLASSES.get(type_, frozenset({type_}))
+
+
+def _type_label(col: Any) -> str:
+    if col.type.value == "timestamp" and col.timezone_aware is not None:
+        return f"timestamp, timezone_aware: {str(col.timezone_aware).lower()}"
+    return str(col.type.value)
+
+
+def _columns_by_name(schema: Any) -> dict[str, Any]:
+    """The first column of each name, in contract order."""
+    out: dict[str, Any] = {}
+    for col in schema.columns if schema is not None else []:
+        out.setdefault(col.name, col)
+    return out
+
+
+def _reads(
+    reader: DataContract, writer: DataContract, reader_name: str, writer_name: str,
+) -> list[tuple[str, str]]:
+    """(path, reason) for each way data written under *writer* can fail the
+    schema checks of *reader*."""
+    r_schema, w_schema = reader.schema_, writer.schema_
+    r_cols = _columns_by_name(r_schema)
+    w_cols = _columns_by_name(w_schema)
+    out: list[tuple[str, str]] = []
+    for name, r in r_cols.items():
+        path = f"schema.columns.{name}"
+        w = w_cols.get(name)
+        if w is None:
+            out.append((path, f"the {reader_name} contract requires this column, and data written under "
+                              f"the {writer_name} contract may not have it"))
+            continue
+        if not _value_classes(w) <= _value_classes(r):
+            field = "type" if w.type != r.type else "timezone_aware"
+            out.append((f"{path}.{field}", f"the {reader_name} contract's type ({_type_label(r)}) refuses values "
+                                           f"the {writer_name} contract's type ({_type_label(w)}) allows"))
+        if not r.nullable and w.nullable:
+            out.append((f"{path}.nullable", f"the {reader_name} contract declares it non-nullable, and data "
+                                            f"written under the {writer_name} contract may hold NULLs"))
+        if r.allowed_values is not None and (
+            w.allowed_values is None or not set(w.allowed_values) <= set(r.allowed_values)
+        ):
+            out.append((f"{path}.allowed_values", f"the {reader_name} contract allows fewer values than the "
+                                                  f"{writer_name} contract"))
+    if r_schema is not None and r_schema.enforce_no_extra_columns:
+        if not (w_schema is not None and w_schema.enforce_no_extra_columns):
+            out.append(("schema.enforce_no_extra_columns",
+                        f"the {reader_name} contract refuses undeclared columns, and data written under the "
+                        f"{writer_name} contract may carry them"))
+        out.extend(
+            (f"schema.columns.{name}", f"the {reader_name} contract refuses undeclared columns, and data "
+                                       f"written under the {writer_name} contract may carry this one")
+            for name in w_cols if name not in r_cols
+        )
+    return out
+
+
+def compatibility_violations(old: DataContract, new: DataContract) -> list[DiffEntry]:
+    """The schema changes from *old* to *new* that break the ``compatibility``
+    policy of *old* (the policy in force when the change is made), as
+    BREAKING entries. Empty under ``compatibility: none``."""
+    policy = old.compatibility
+    checks: list[tuple[str, DataContract, DataContract, str, str]] = []
+    if "backward" in _GUARANTEES[policy]:
+        checks.append(("backward", new, old, "new", "old"))
+    if "forward" in _GUARANTEES[policy]:
+        checks.append(("forward", old, new, "old", "new"))
+    out: list[DiffEntry] = []
+    for direction, reader, writer, reader_name, writer_name in checks:
+        label = f"{policy} ({direction} part)" if policy == "full" else policy
+        for path, reason in _reads(reader, writer, reader_name, writer_name):
+            out.append(DiffEntry(_BREAKING, path, f"violates compatibility: {label}: {reason}"))
+    return out
+
+
+def _apply_policy(entries: list[DiffEntry], violations: list[DiffEntry]) -> list[DiffEntry]:
+    """*entries* with each violation merged into the entry at its path (made
+    BREAKING, its message extended), or appended where there is none."""
+    out = list(entries)
+    index = {e.path: i for i, e in enumerate(out)}
+    for v in violations:
+        i = index.get(v.path)
+        if i is None:
+            index[v.path] = len(out)
+            out.append(v)
+        else:
+            out[i] = DiffEntry(_BREAKING, v.path, f"{out[i].message}; {v.message}")
+    return out
+
+
 def diff_contracts(old: DataContract, new: DataContract) -> list[DiffEntry]:
     """Compare *old* and *new* contract versions.
 
@@ -655,7 +815,11 @@ def diff_contracts(old: DataContract, new: DataContract) -> list[DiffEntry]:
     ``datasets.gl.location``) and whole rules by their name
     (``row_rules.R1``). Metadata, consumers and descriptions are reported
     as NON_BREAKING. Pure function: no I/O, no registry access.
+
+    When *old* sets ``compatibility`` (backward, forward or full), every
+    schema change that breaks that policy is BREAKING too, with a message
+    starting ``violates compatibility:`` (see :func:`compatibility_violations`).
     """
     out: list[DiffEntry] = []
     _Walk(_Context(old, new), out).model(DataContract, old, new, "", "")
-    return out
+    return _apply_policy(out, compatibility_violations(old, new))

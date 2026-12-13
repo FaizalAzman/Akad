@@ -25,7 +25,7 @@ import typer
 from akad import __version__
 from akad.contract_loader import load_contract
 from akad.models.contract import DataContract, UnknownContractKeyWarning
-from akad.models.result import OverallStatus, ValidationResult
+from akad.models.result import ClauseStatus, OverallStatus, ValidationResult
 from akad.report import ReportFormat
 
 if TYPE_CHECKING:
@@ -466,6 +466,9 @@ def diff(
 ) -> None:
     """Compare two contract YAML files and flag breaking vs non-breaking changes.
 
+    When the old contract sets compatibility (backward, forward or full), schema
+    changes that break it are BREAKING too ("violates compatibility: ...").
+
     Exit codes: 0 no breaking change, 1 at least one breaking change,
     2 a contract is missing or invalid.
     """
@@ -494,6 +497,64 @@ def diff(
 
     if breaking:
         raise typer.Exit(code=1)
+
+
+@app.command()
+def compat(
+    contract: Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
+    output:   TextOrJson = typer.Option(TextOrJson.text, "--output", "-o", help="Output format"),
+    skip_nullability: bool = typer.Option(
+        False, "--skip-nullability",
+        help="Report the schema.declared_nullable clauses as SKIPPED instead of checking them "
+             "(for writers that mark every column nullable, such as pandas)",
+    ),
+    strict:   bool | None = typer.Option(None, "--strict/--no-strict", help=_STRICT_HELP),
+) -> None:
+    """Check the contract's schema section against the producer's schema, without reading rows.
+
+    Reads the Parquet footers and partition keys, the Iceberg table schema or
+    the SQL table's columns, and checks declared columns, types, timezone_aware,
+    nullable: false and enforce_no_extra_columns. The security policy applies
+    as for validate. -o json prints the result format of validate.
+
+    Exit codes: 0 compatible, 1 incompatible, 2 missing or invalid contract,
+    no schema section, or producer schema could not be read.
+    """
+    from akad.compat import check_compatibility
+
+    c, unknown_keys = _load_contract_with_warnings(contract, strict)
+    _echo_unknown_key_warnings(unknown_keys)
+    result = check_compatibility(c, skip_nullability=skip_nullability)
+
+    if output == TextOrJson.json:
+        typer.echo(json.dumps(result.to_dict(), indent=2))
+    else:
+        _print_compat(result)
+    if result.overall_status == OverallStatus.ERROR:
+        raise typer.Exit(code=2)
+    if result.is_breach:
+        raise typer.Exit(code=1)
+
+
+def _print_compat(result: ValidationResult) -> None:
+    verdict = {
+        OverallStatus.COMPLIANT: "✓ producer schema is compatible",
+        OverallStatus.BREACH:    "✗ producer schema is INCOMPATIBLE",
+        OverallStatus.ERROR:     "✗ producer schema could not be checked",
+    }[result.overall_status]
+    typer.echo(f"{verdict}: {result.contract_name} v{result.contract_version} ({result.dataset_location})")
+    if result.error_message:
+        typer.echo(f"Error: {result.error_message}")
+    skipped = [c for c in result.clause_results if c.status == ClauseStatus.SKIPPED]
+    for heading, clauses in (("Failed clauses:", result.failed_clauses), ("Skipped clauses:", skipped)):
+        if clauses:
+            typer.echo(heading)
+            for c in clauses:
+                target = f" [{c.clause_target}]" if c.clause_target else ""
+                typer.echo(f"  - [{c.clause_type}]{target} {c.message}")
+    if result.overall_status != OverallStatus.ERROR:
+        counts = result.clause_counts
+        typer.echo(f"{counts['PASS']} passed, {counts['FAIL']} failed, {counts['SKIPPED']} skipped.")
 
 
 @app.command()

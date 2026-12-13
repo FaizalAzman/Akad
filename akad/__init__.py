@@ -6,6 +6,7 @@ Public API::
 
 Every name in ``__all__`` is public; anything else may change without notice.
 """
+from akad.compat import check_compatibility
 from akad.contract_loader import load_contract
 from akad.differ import DiffEntry, DiffSeverity, diff_contracts
 from akad.engine import validate, validate_dataframe
@@ -56,6 +57,7 @@ __all__ = [
     "ValidationResult",
     "Validator",
     "__version__",
+    "check_compatibility",
     "diff_contracts",
     "get_reader",
     "load_contract",

@@ -219,6 +219,26 @@ The frame becomes a PyArrow table (`to_arrow()`) and then follows the PyArrow pa
 
 A `NaN` in a Polars float column is `NULL` in the SQL rules and a missing value in the row-level checks, as for pandas and PyArrow input.
 
+## Producer schema compatibility
+
+`akad.check_compatibility()` is `akad compat` in Python: it checks the contract's `schema` section against the producer's schema (Parquet footers and partition keys, Iceberg table schema, SQL catalog) without reading rows.
+
+```python
+import akad
+
+result = akad.check_compatibility("contracts/sales.yaml")      # a path or a DataContract
+if result.overall_status != akad.OverallStatus.COMPLIANT:
+    for c in result.failed_clauses:
+        print(c.clause_type, c.clause_target, c.message)
+
+# The operator's security policy (default: from AKAD_* variables), and writers
+# that mark every column nullable:
+result = akad.check_compatibility(contract, policy=akad.SecurityPolicy(allowed_env_vars=("STAGING_DSN",)),
+                                  skip_nullability=True)
+```
+
+It returns a `ValidationResult`: `COMPLIANT` when compatible, `BREACH` when a `schema.*` clause fails, `ERROR` (with `error_message`) when the schema cannot be read, the format has no schema reader, or the contract has no `schema` section. It never raises for those; a contract path that cannot be loaded raises `ContractLoadError`. `row_count` is `None`. The clauses and type rules are listed under [`akad compat`](./cli-reference.mdx#akad-compat-check-the-producers-schema-without-reading-rows).
+
 ## Custom validator plugin
 
 ```python
@@ -289,6 +309,8 @@ breaking = [e for e in diff_contracts(old, new) if e.severity == DiffSeverity.BR
 if breaking:
     raise SystemExit(f"{len(breaking)} breaking change(s) — see above")
 ```
+
+When the old contract sets `compatibility`, `diff_contracts()` also reports the schema changes that break it, as BREAKING entries whose message contains `violates compatibility:`; `akad.differ.compatibility_violations(old, new)` returns those alone.
 
 Each `DiffEntry` has a `severity`, the dotted `path` of the changed field (for example `datasets.gl.location` or `quality.amount.min_value`) and a `message`. `diff_contracts()` is a pure function with no I/O, so it works equally well on contracts loaded from files or constructed in memory (for example, in tests asserting that a contract update is non-breaking).
 

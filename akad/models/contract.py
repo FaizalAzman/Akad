@@ -829,7 +829,7 @@ PRIMARY_ALIAS = "snapshot"
 
 class DataContract(_OmitUnsetExtras):
     _omit_when_default: ClassVar[tuple[str, ...]] = (
-        "on_error", "datasets", "periods", "row_rules",
+        "on_error", "compatibility", "datasets", "periods", "row_rules",
         "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules",
     )
 
@@ -839,6 +839,8 @@ class DataContract(_OmitUnsetExtras):
     dataset:        DatasetSpec
     on_breach:      Literal["warn", "fail"]         = "warn"
     on_error:       Literal["warn", "fail"] | None  = None
+    # Which schema changes `akad diff` accepts between versions (see akad.differ).
+    compatibility:  Literal["backward", "forward", "full", "none"] = "none"
     consumers:      list[ConsumerSpec]            = []
     schema_:        SchemaSpec | None             = Field(None, alias="schema")
     freshness:      FreshnessSpec | None          = None

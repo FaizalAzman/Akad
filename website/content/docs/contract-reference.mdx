@@ -80,6 +80,7 @@ dataset:
   # table_name: daily_sales
 
 on_breach: warn               # warn | fail
+compatibility: backward       # backward | forward | full | none (default): schema changes akad diff accepts
 
 schema:
   enforce_no_extra_columns: false
@@ -134,6 +135,47 @@ By default, a failing business rule reports only the number of violating rows. A
 Expressions are checked when the contract loads (`akad check` fails on `amount >>> 0`). They may use column names, `col('any name')`, `and`/`or`/`not`, comparisons, `in` a literal list, `+ - * / // %`, and the functions `isnull`, `notnull`, `abs` and `coalesce` (also the methods `.isnull()` and `.notnull()`). Division by zero gives `NULL`. A row whose expression evaluates to `NULL` is a violation, for every column dtype, as in `row_rules`: write `isnull(x) or ...` when a missing value is acceptable. On an empty dataset each business rule reports `SKIPPED`. Rule names must be unique across `business_rules` and the other rule sections.
 
 Returned keys are deduplicated, sorted, and capped at 20 per rule (configure via `max_keys=` on `DataContractValidator`, or pass `0` for all). Redaction masks these values just like any other violating key. If a specified key column is missing from the dataset, the rule reports `ERROR`. Without `key`, the rule reports only the violation count.
+
+## `compatibility`: which schema changes a new version may make
+
+`compatibility` declares how the `schema` section may change from one contract version to the next, as a schema registry's compatibility level does. `akad diff` enforces it: every schema change that breaks the **old** contract's policy is reported as breaking (`violates compatibility: ...`) and the command exits `1`. It does not change what `akad validate` checks.
+
+| Value | Promise | Upgrade first |
+|---|---|---|
+| `none` (default) | No schema promise beyond the usual `akad diff` classification | — |
+| `backward` | The new contract accepts all data written under the old one | consumers |
+| `forward` | The old contract accepts all data written under the new one | producer |
+| `full` | Both | either |
+
+"Accepts" means the data passes the `schema` checks of `akad validate`. Data written under contract W always passes the schema checks of contract R only if:
+
+- every column R declares is declared in W (Akad requires every declared column to be present, and has no default values, so a column W does not declare may be missing);
+- W's type accepts no value R's type refuses: `integer` and `long` are the same check; `date` accepts dates and timestamps; `timestamp` without `timezone_aware` accepts zoned and naive timestamps, `timezone_aware: true` / `false` only one kind; any other change of type is incompatible;
+- every column R declares `nullable: false` is `nullable: false` in W;
+- every column R limits with `allowed_values` is limited in W to a subset of those values;
+- if R sets `enforce_no_extra_columns: true`, so does W, and W declares no column R lacks.
+
+`backward` checks this with R = new and W = old, `forward` with R = old and W = new, `full` both ways. What each common change does:
+
+| Change in the new version | `backward` | `forward` |
+|---|---|---|
+| Add a column | breaks (old data may lack it) | allowed, unless the old contract sets `enforce_no_extra_columns` |
+| Remove a column | allowed, unless the new contract sets `enforce_no_extra_columns` | breaks (old consumers require it) |
+| `integer` to `long`, or back | allowed | allowed |
+| `timestamp` to `date` | allowed | breaks |
+| `date` to `timestamp`, or set `timezone_aware` | breaks | allowed |
+| Flip `timezone_aware`, or any other type change | breaks | breaks |
+| `nullable: true` to `false` | breaks | allowed |
+| `nullable: false` to `true` | allowed | breaks |
+| Remove values from `allowed_values`, or add the list | breaks | allowed |
+| Add values to `allowed_values`, or remove the list | allowed | breaks |
+| `enforce_no_extra_columns: false` to `true` | breaks | allowed |
+| `enforce_no_extra_columns: true` to `false` | allowed | breaks |
+| A `description` | allowed | allowed |
+
+Under `full` only changes allowed in both columns pass. Because Akad has no default values, an added column is always a violation under `backward` and `full` (in a schema registry, a field added without a default is too). Release it as a breaking change, or choose `forward` when producers upgrade before consumers.
+
+The policy covers the `schema` section only. Changes to `quality`, `freshness`, rules and the other sections keep their usual `akad diff` classification. The old contract's value governs a diff, so a change to `compatibility` takes effect from the next version; loosening it (`full` to `backward`, anything to `none`) is itself breaking.
 
 ## `dataset`: where the data is
 
