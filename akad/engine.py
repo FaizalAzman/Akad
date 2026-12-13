@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 
+from akad import failed_rows as frows
 from akad import polars_input
+from akad.failed_rows import FailedRowsOutput
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
@@ -273,6 +276,7 @@ def validate(
     fail_on_skipped: bool = False,
     rule_limits: RuleLimits | None = None,
     policy: SecurityPolicy | None = None,
+    failed_rows: FailedRowsOutput | None = None,
 ) -> ValidationResult:
     """Run all validators against the dataset described in *contract*.
 
@@ -287,6 +291,9 @@ def validate(
     ``AKAD_DUCKDB_THREADS`` and ``AKAD_RULE_TIMEOUT_SECONDS``.
     *policy* is the operator's :class:`~akad.policy.SecurityPolicy` for the
     readers; by default it is read from ``AKAD_*`` environment variables.
+    *failed_rows* writes the rows that broke row-level checks to files (see
+    :func:`akad.failed_rows.write_failed_rows`); when they include the rows'
+    values, every column of the dataset is read, not only the checked ones.
 
     The result carries a new ``run_id``, ``validated_at`` (the start of the
     run) and ``duration_ms``; Akad's log records of the run carry the same
@@ -294,10 +301,11 @@ def validate(
 
     Applies neither ``on_breach`` nor ``on_error`` and never raises for a
     breach or an error: use :class:`akad.DataContractValidator` for gating.
+    Raises ``OSError`` if the failed rows cannot be written.
     """
     run = Run.start(contract.metadata.name)
     with use_policy(policy if policy is not None else SecurityPolicy.from_env()), _running(run):
-        result = _validate(contract, extra_validators, periods, max_keys, fail_on_skipped, rule_limits)
+        result = _validate(contract, extra_validators, periods, max_keys, fail_on_skipped, rule_limits, failed_rows)
     return _finish(result, run)
 
 
@@ -308,6 +316,7 @@ def _validate(
     max_keys: int,
     fail_on_skipped: bool,
     rule_limits: RuleLimits | None,
+    failed_rows: FailedRowsOutput | None = None,
 ) -> ValidationResult:
     run = _CURRENT_RUN.get() or Run.start(contract.metadata.name)
     now = run.started_at
@@ -319,10 +328,12 @@ def _validate(
 
     reader = reader_cls()
     plan = read_plan(contract, extra_validators)
+    # Failed rows with their values are written whole: read every column.
+    primary_columns = None if failed_rows is not None and failed_rows.values_included() else plan.primary
 
     try:
         if isinstance(reader, ParquetReader):
-            primary = _read_parquet_primary(reader, contract, plan.primary, periods)
+            primary = _read_parquet_primary(reader, contract, primary_columns, periods)
         else:
             primary = _PrimaryRead(reader.read(contract.dataset))
     except Exception as exc:
@@ -350,7 +361,7 @@ def _validate(
         data, contract, extra_validators, last_modified, _now=now,
         datasets=datasets, periods=periods, max_keys=max_keys,
         _load_errors=load_errors, fail_on_skipped=fail_on_skipped, rule_limits=rule_limits, _run=run,
-        _volume_frame=volume,
+        _volume_frame=volume, failed_rows=failed_rows,
     )
 
 
@@ -369,6 +380,7 @@ def validate_dataframe(
     rule_limits: RuleLimits | None = None,
     _run: Run | None = None,
     _volume_frame: pd.DataFrame | None = None,
+    failed_rows: FailedRowsOutput | None = None,
 ) -> ValidationResult:
     """Run all validators against a pre-loaded pandas DataFrame, PyArrow
     Table/RecordBatch, or Polars DataFrame/LazyFrame.
@@ -377,6 +389,9 @@ def validate_dataframe(
     the table directly, no storage access needed. *datasets* supplies the frames of
     the contract's further ``datasets`` by alias; *df* is the primary one ("snapshot").
     *rule_limits* caps the SQL rules' DuckDB session, as in :func:`validate`.
+    *failed_rows* writes the rows of *df* that broke row-level checks to
+    files (see :func:`akad.failed_rows.write_failed_rows`). With the rows'
+    values, a Polars frame is converted with every column and every row.
 
     PyArrow input is not converted whole: the row-level checks get a pandas
     copy of the columns they read, and the SQL rules run on the Arrow data
@@ -398,9 +413,15 @@ def validate_dataframe(
 
     Applies neither ``on_breach`` nor ``on_error`` and never raises for a
     breach or an error: use :class:`akad.DataContractValidator` for gating.
+    Raises ``OSError`` if the failed rows cannot be written.
     """
     run = _run or Run.start(contract.metadata.name, _now)
-    with _running(run):
+    if failed_rows is not None and failed_rows.values_included() and polars_input.is_polars(df):
+        # The failed rows are written whole: take every column and row. A
+        # frame that cannot be collected is left to _from_polars (ERROR).
+        with suppress(Exception):
+            df = polars_input.frame_to_arrow(df, None)
+    with _running(run), frows.collect_rows(enabled=failed_rows is not None) as rows:
         converted = _from_polars(df, datasets, contract, extra_validators, periods)
         if converted.error is not None:
             location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
@@ -413,7 +434,11 @@ def validate_dataframe(
                 fail_on_skipped=fail_on_skipped, rule_limits=rule_limits,
                 volume_frame=_volume_frame if converted.volume is None else converted.volume,
             )
-    return _finish(result, run)
+    result = _finish(result, run)
+    if failed_rows is not None and rows is not None:
+        # Row positions count the rows of the frame the checks were given.
+        frows.write_failed_rows(converted.primary, result, rows, failed_rows)
+    return result
 
 
 @dataclass
@@ -567,6 +592,9 @@ def _validate_frame(
         return _error_result(contract, location, now, f"Cannot apply periods {periods!r}: {exc}")
     df = selected.rows
     volume_df = full_df if volume_frame is None else volume_frame
+    collector = frows.collecting()
+    if collector is not None:   # a split or a failed-row export: the validators record failed rows
+        collector.start(len(full_df), selected.kept)
 
     all_validators = [*_DEFAULT_VALIDATORS, _CUSTOM_CHECKS, *(extra_validators or [])]
     all_clause_results: list[ClauseResult] = list(duplicate_results)
@@ -685,6 +713,7 @@ class _Selection:
     period_error:  str | None = None   # why some period values cannot be read
     batch:         tuple[date, date] | None = None   # the first and last period checked
     periods:       pd.Series | None = None   # every row's period start, if the period column was read
+    kept:          np.ndarray | None = None  # positions of `rows` in the frame, if not every row
 
 
 def _arrow_context(table: pa.Table, contract: DataContract, selected: _Selection) -> pa.Table:
@@ -742,7 +771,10 @@ def _select_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) ->
         return _Selection(df, context_frame, detail, periods=normalised)
     keep = (normalised >= pd.Timestamp(batch[0])) & (normalised <= pd.Timestamp(batch[1])) | normalised.isna()
     # No copy when the batch holds every row.
-    return _Selection(df if keep.all() else df[keep], context_frame, detail, batch, normalised)
+    if keep.all():
+        return _Selection(df, context_frame, detail, batch, normalised)
+    kept = np.flatnonzero(np.asarray(keep, dtype=bool))
+    return _Selection(df[keep], context_frame, detail, batch, normalised, kept)
 
 
 def _run_context_validators(

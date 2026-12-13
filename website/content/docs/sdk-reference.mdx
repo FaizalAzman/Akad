@@ -23,6 +23,9 @@ validator = DataContractValidator(
     redact_values=None,                     # mask data values (None = follow AKAD_REDACT_VALUES)
     on_breach_callback=None,                # optional callable(contract, result)
     policy=None,                            # optional SecurityPolicy (default: from AKAD_* env vars)
+    failed_rows_dir=None,                   # optional: write failed rows into DIR/<run_id>/
+    failed_rows_format="parquet",           # "parquet" | "csv"
+    failed_rows_include_values=None,        # None: values unless redaction is on; True: always; False: never
 )
 
 # Option B — from an already-loaded DataContract
@@ -30,7 +33,10 @@ validator = DataContractValidator(contract=my_contract)
 
 result = validator.validate()                  # reads from storage
 result = validator.validate_dataframe(df)      # gated in-memory pandas, PyArrow or Polars data (see below)
+valid, invalid, result = validator.split(df)   # rows that broke no row-level check, and those that did
 ```
+
+`split(df)` validates `df` like `validate_dataframe()` and also returns its valid and invalid rows. The invalid rows carry `_akad_failed_clauses`, the checks each row broke. Only row-level checks move rows, whatever their status: rows that broke a `WARN` check, or a check that passed within its violation limit, are invalid too. pandas input gives pandas frames; PyArrow and Polars input give Arrow tables. A breach does not raise, but `on_error: fail` does. `failed_rows_dir` writes, on every run, one Parquet or CSV file per row-level check with violating rows plus `manifest.json`. See [Failed rows](./failed-rows.mdx).
 
 `policy` is the operator's `SecurityPolicy`: which environment variables, locations, and URI, connection and catalog options a contract may use when `validate()` reads from storage. Without it, Akad reads the policy from `AKAD_*` environment variables. See [Security model](./security.mdx).
 
@@ -97,7 +103,8 @@ Turn redaction on with `redact_values=True` or the environment variable `AKAD_RE
 | `DataContractError.result` and the exception message | Redacted copy; the message names clauses only |
 | Akad's log records (`akad.*` loggers) | A run-level error keeps Akad's own prefix and masks the exception detail (`message=Failed to read dataset: [REDACTED]`). A failing callback is logged by exception type only |
 | [`akad validate`](./cli-reference.mdx#akad-validate-redaction) output (text and JSON) | Redacted copy |
-| Result **returned** by `validate()` / `validate_dataframe()` | **Not redacted** |
+| Files written by `failed_rows_dir` | Row numbers, clause names and rule ids only, unless `failed_rows_include_values=True` |
+| Result **returned** by `validate()` / `validate_dataframe()`, and the frames returned by `split()` | **Not redacted** |
 
 The returned result stays complete because the caller already holds the data and may need the values to act on a breach. If you print, log or send it anywhere, redact it first:
 

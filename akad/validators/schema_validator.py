@@ -3,12 +3,14 @@ from __future__ import annotations
 import heapq
 from datetime import date
 from decimal import Decimal
+from functools import partial
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pyarrow as pa
 
+from akad import failed_rows
 from akad.models.contract import ColumnSpec, ColumnType, DataContract, OnFail, violation_limits
 from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.validators.base import Validator
@@ -218,6 +220,52 @@ def count_unexpected_rows(s: pd.Series, allowed: list[Any]) -> int:
     return int(counts.to_numpy()[~inside].sum())
 
 
+# The Python types an object column must hold for the types checked value by
+# value (object_values_are); a value of another type is a row-level failure.
+_OBJECT_VALUE_TYPES: dict[ColumnType, type | tuple[type, ...]] = {
+    ColumnType.STRING:  str,
+    ColumnType.BOOLEAN: bool,
+    ColumnType.DECIMAL: Decimal,
+    ColumnType.DATE:    date,
+    ColumnType.ARRAY:   (list, tuple, np.ndarray),
+    ColumnType.STRUCT:  dict,
+}
+
+
+def wrong_type_mask(s: pd.Series, col_type: ColumnType) -> np.ndarray | None:
+    """For an object column of a type checked value by value, True for each
+    non-null value of another Python type; None otherwise (the column's dtype
+    is wrong as a whole, so no row is to blame)."""
+    types = _OBJECT_VALUE_TYPES.get(col_type)
+    if s.dtype != object or types is None:
+        return None
+    values = s.to_numpy()
+    return np.fromiter(
+        (not (v is None or isinstance(v, types) or _is_missing(v)) for v in values), dtype=bool, count=len(values),
+    )
+
+
+def _is_missing(value: Any) -> bool:
+    missing = pd.isna(value)
+    return bool(missing) if isinstance(missing, bool | np.bool_) else False
+
+
+def unexpected_mask(s: pd.Series, allowed: list[Any]) -> np.ndarray:
+    """True for each non-null value of *s* outside *allowed*, decided the
+    way :func:`count_unexpected_values` decides it, once per distinct value."""
+    codes, uniques = pd.factorize(s, use_na_sentinel=True)
+    uniques = np.asarray(uniques, dtype=object)
+    if _isin_is_exact(s, allowed):
+        bad = ~pd.Series(uniques, dtype=object, copy=False).isin(allowed).to_numpy(dtype=bool)
+    else:
+        allowed_set = set(allowed)
+        bad = np.fromiter((v not in allowed_set for v in uniques), dtype=bool, count=len(uniques))
+    mask = np.zeros(len(s), dtype=bool)
+    present = codes >= 0
+    mask[present] = bad[codes[present]]
+    return mask
+
+
 def column_type_matches(s: pd.Series, col_type: ColumnType) -> bool:
     """True if *s* passes the ``schema.column_type`` check for *col_type*
     (a timestamp check with no ``timezone_aware`` setting)."""
@@ -282,22 +330,28 @@ def _column_results(df: pd.DataFrame, col: ColumnSpec, actual_cols: set[str]) ->
     else:
         type_ok = _TYPE_CHECKS[col.type](series)
         expected_label = col.type.value
-    results.append(ClauseResult.check(
+    type_result = ClauseResult.check(
         "schema.column_type", col.name, type_ok,
         expected=expected_type, observed={"dtype": str(series.dtype)},
         fail_message=f'Column "{col.name}" type mismatch: expected {expected_label}, got {series.dtype}',
-    ))
+    )
+    results.append(type_result)
+    failed_rows.record_failing(type_result, partial(wrong_type_mask, series, col.type))
 
     if not col.nullable:
         null_count = int(series.isnull().sum())
-        results.append(ClauseResult.check(
+        null_result = ClauseResult.check(
             "schema.column_nullable", col.name, null_count == 0,
             expected={"nulls": 0}, observed={"nulls": null_count},
             fail_message=f'Column "{col.name}" has {null_count} null value(s) but is declared non-nullable',
-        ))
+        )
+        results.append(null_result)
+        failed_rows.record_failing(null_result, series.isna)
 
     if col.allowed_values is not None:
-        results.append(_allowed_values_result(series, col))
+        allowed_result = _allowed_values_result(series, col)
+        results.append(allowed_result)
+        failed_rows.record_failing(allowed_result, partial(unexpected_mask, series, list(col.allowed_values)))
 
     return results
 

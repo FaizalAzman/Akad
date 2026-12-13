@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from akad.models.contract import AggregateRule, DataContract
+from akad.models.contract import PRIMARY_ALIAS, AggregateRule, DataContract
 from akad.models.result import ClauseResult
 from akad.rules import grain as grains
 from akad.rules.context import RuleContext
@@ -51,7 +51,13 @@ class AggregateValidator(ContextValidator):
                 f"SELECT {columns('t', rule.unique)} FROM {table} t WHERE {rows} "
                 f"GROUP BY {keys} HAVING COUNT(*) > 1"
             )
-            return CompiledRule(sql, rule.unique, f"unique {rule.unique}")
+            # Every row of a repeated key (NULL matching NULL, as GROUP BY
+            # does), for a split or a failed-row export.
+            rows_sql = (
+                f'SELECT "__akad_row" FROM (SELECT t."__akad_row", COUNT(*) OVER (PARTITION BY {keys}) AS "__akad_n" '
+                f'FROM {table} t WHERE {rows}) WHERE "__akad_n" > 1'
+            ) if rule.dataset == PRIMARY_ALIAS else None
+            return CompiledRule(sql, rule.unique, f"unique {rule.unique}", rows_sql=rows_sql)
 
         ctx.require_columns(rule.dataset, rule.group_by)
         row_scope = ctx.scope("t", t=(rule.dataset, "t"))

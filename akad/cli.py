@@ -24,6 +24,7 @@ import typer
 
 from akad import __version__
 from akad.contract_loader import load_contract
+from akad.failed_rows import FailedRowsFormat
 from akad.models.contract import DataContract, UnknownContractKeyWarning
 from akad.models.result import ClauseStatus, OverallStatus, ValidationResult
 from akad.report import ReportFormat
@@ -263,6 +264,19 @@ def validate(
         help="Write <run_id>.json (the result, as -o json) and junit.xml (one test case per clause) "
              "into this directory, creating it",
     ),
+    failed_rows: Path | None = typer.Option(
+        None, "--failed-rows",
+        help="Write the rows that failed row-level clauses into DIR/<run_id>/: one file per clause and "
+             "manifest.json. With redaction on, only row numbers, clause names and rule ids are written "
+             "unless --failed-rows-include-values is given",
+    ),
+    failed_rows_format: FailedRowsFormat | None = typer.Option(
+        None, "--failed-rows-format", help="Format of the --failed-rows files: parquet (default) or csv",
+    ),
+    failed_rows_include_values: bool = typer.Option(
+        False, "--failed-rows-include-values",
+        help="Write the rows' values into the --failed-rows files even with redaction on",
+    ),
 ) -> None:
     """Validate a dataset against its contract.
 
@@ -272,13 +286,15 @@ def validate(
     errored clauses listed. Checks set to on_fail: warn that fail are listed
     under "Warnings" and do not change the exit code. The contract's on_breach and on_error do not change
     the exit code; --on-breach warn and --on-error warn do (exit 0).
-    With redaction on, the report and the results files carry the redacted result.
+    With redaction on, the report and the results files carry the redacted result,
+    and the --failed-rows files hold no values unless --failed-rows-include-values.
     """
     from akad.sdk import DataContractError, DataContractValidator
     from akad.secrets import redact_result, should_redact
 
     redacting = redact if redact is not None else should_redact()
     report_fmt = _report_format(report, report_format, results_dir)
+    _check_failed_rows_options(failed_rows, failed_rows_format, failed_rows_include_values)
 
     try:
         with warnings.catch_warnings(record=True) as caught:
@@ -291,6 +307,9 @@ def validate(
                 on_breach=on_breach.value if on_breach else None,
                 on_error=on_error.value if on_error else None,
                 fail_on_skipped=fail_on_skipped,
+                failed_rows_dir=failed_rows,
+                failed_rows_format=(failed_rows_format or FailedRowsFormat.parquet).value,
+                failed_rows_include_values=True if failed_rows_include_values else None,
                 **_strict_kwargs(strict),
             )
         _echo_unknown_key_warnings(str(w.message) for w in caught)
@@ -298,7 +317,7 @@ def validate(
     except DataContractError as exc:
         result = exc.result  # on_breach / on_error: fail — the exit code below still reflects the status
     except Exception as exc:
-        _fail(exc)
+        _fail(_failed_rows_error(exc, failed_rows) or exc)
 
     # validate() returns the raw result to its caller; printing it or writing
     # it to a file is sending it out (CI logs, artifacts), so it is redacted
@@ -309,11 +328,42 @@ def validate(
     if output == TextOrJson.text:
         for path in written:
             typer.echo(f"Wrote {path}")
+        _echo_failed_rows(failed_rows, result, redacting and not failed_rows_include_values)
     if result.is_breach and on_breach != Gate.warn:
         raise typer.Exit(code=1)
     could_not_evaluate = result.overall_status == OverallStatus.ERROR or bool(result.errored_clauses)
     if could_not_evaluate and on_error != Gate.warn:
         raise typer.Exit(code=2)
+
+
+def _check_failed_rows_options(
+    directory: Path | None, fmt: FailedRowsFormat | None, include_values: bool,
+) -> None:
+    """Exit 2 before the run for a --failed-rows-* option without --failed-rows."""
+    if directory is None and fmt is not None:
+        _fail("--failed-rows-format needs --failed-rows DIR")
+    if directory is None and include_values:
+        _fail("--failed-rows-include-values needs --failed-rows DIR")
+
+
+def _failed_rows_error(exc: Exception, directory: Path | None) -> str | None:
+    """The message for a --failed-rows directory that cannot be written, or None."""
+    if directory is None or not isinstance(exc, OSError):
+        return None
+    return f"cannot write failed rows to {directory}: {exc.strerror or exc}"
+
+
+def _echo_failed_rows(directory: Path | None, result: ValidationResult, numbers_only: bool) -> None:
+    """Name the --failed-rows manifest, if the run wrote one (not when the
+    dataset could not be read)."""
+    from akad.failed_rows import manifest_path
+
+    if directory is None:
+        return
+    path = manifest_path(directory, result.run_id)
+    if path.is_file():
+        note = " (row numbers only: redaction is on; --failed-rows-include-values adds the values)" if numbers_only else ""
+        typer.echo(f"Wrote {path}{note}")
 
 
 @app.command()
