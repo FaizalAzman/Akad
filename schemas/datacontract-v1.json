@@ -82,8 +82,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -255,8 +255,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -403,8 +403,8 @@
           "anyOf": [
             {
               "enum": [
-                "fail",
-                "warn"
+                "warn",
+                "fail"
               ],
               "type": "string"
             },
@@ -646,8 +646,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -1007,8 +1007,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -1148,8 +1148,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -1396,8 +1396,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -1579,8 +1579,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -1729,8 +1729,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -1972,8 +1972,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -2158,8 +2158,8 @@
         "on_fail": {
           "default": "fail",
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "title": "On Fail",
           "type": "string"
@@ -2255,8 +2255,8 @@
       "anyOf": [
         {
           "enum": [
-            "fail",
-            "warn"
+            "warn",
+            "fail"
           ],
           "type": "string"
         },

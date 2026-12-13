@@ -149,7 +149,10 @@ class _OmitUnsetExtras(_ContractModel):
 
 # ─── Per-check failure level and violation limits ───────────────────────────
 
-OnFail = Literal["fail", "warn"]
+# Same order as on_breach's Literal["warn", "fail"]: typing caches Literal
+# types regardless of order (Python 3.14), so a different order here would make
+# the JSON Schema's enum order depend on which was built first.
+OnFail = Literal["warn", "fail"]
 """What a failed check means for the run. ``fail`` (the default): the clause
 is FAIL and the run a breach. ``warn``: the clause is WARN, reported but not a
 breach. A check that cannot run is ERROR either way."""
