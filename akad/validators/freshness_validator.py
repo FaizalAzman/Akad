@@ -5,7 +5,8 @@ How ``check_column`` values become UTC instants:
 * tz-aware values are converted to UTC; ``timezone`` does not change them.
 * naive values are local times in the contract's ``timezone`` (UTC when it is
   not set). A local time that occurs twice (the hour repeated when daylight
-  saving time ends) is read as the later, standard-time instant. A local time
+  saving time ends) is read as the earlier, daylight-time instant, so the value
+  looks older and the check fails closed rather than open. A local time
   that does not exist (the hour skipped when daylight saving time starts) is
   moved forward to the first valid time after the gap. No value is dropped for
   either reason.
@@ -51,7 +52,7 @@ def _localise_to_utc(values: pd.Series, source_tz: str | None) -> pd.Series:
     """Convert a datetime64 series to UTC at microsecond resolution.
 
     Naive values are local times in *source_tz* (UTC when None). Ambiguous
-    local times take the standard-time (later) instant; nonexistent ones
+    local times take the daylight-time (earlier) instant; nonexistent ones
     shift forward to the first valid time.
     """
     # NumPy-backed copy: pyarrow-backed timestamps reject an array for `ambiguous`.
@@ -59,7 +60,8 @@ def _localise_to_utc(values: pd.Series, source_tz: str | None) -> pd.Series:
     if not isinstance(values.dtype, pd.DatetimeTZDtype):
         values = values.dt.tz_localize(
             source_tz or "UTC",
-            ambiguous=np.zeros(len(values), dtype=bool),
+            # True = the DST occurrence, the earlier of the two instants.
+            ambiguous=np.ones(len(values), dtype=bool),
             nonexistent="shift_forward",
         )
     return values.dt.tz_convert("UTC").dt.as_unit("us")

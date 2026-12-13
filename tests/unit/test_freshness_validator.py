@@ -222,7 +222,7 @@ class TestNaiveAwareMix:
 
     def test_pyarrow_backed_columns(self):
         naive = pd.Series(pd.to_datetime(["2024-11-03 01:30"])).astype("timestamp[us][pyarrow]")
-        assert _parse_timestamps_utc(naive, "America/New_York").tolist() == [_utc("2024-11-03 06:30")]
+        assert _parse_timestamps_utc(naive, "America/New_York").tolist() == [_utc("2024-11-03 05:30")]
         text = pd.Series(["2024-01-01", "2024-01-02 10:00"], dtype="string[pyarrow]")
         assert _parse_timestamps_utc(text, None).tolist() == [_utc("2024-01-01"), _utc("2024-01-02 10:00")]
         epoch = pd.Series([1_700_000_000, None], dtype="int64[pyarrow]")
@@ -315,11 +315,12 @@ class TestEpochColumns:
 class TestDaylightSavingTime:
     NY = "America/New_York"
 
-    def test_ambiguous_naive_datetime_is_kept_as_standard_time(self):
+    def test_ambiguous_naive_datetime_is_kept_as_earlier_daylight_time(self):
         """Before #49 the repeated 01:30 became NaT and was dropped from max()."""
         s = pd.Series(pd.to_datetime(["2024-11-03 01:30:00", "2024-11-02 00:00:00"]))
         out = _parse_timestamps_utc(s, self.NY)
-        assert out.tolist() == [_utc("2024-11-03 06:30"), _utc("2024-11-02 04:00")]
+        # 01:30 EDT (05:30 UTC), not 01:30 EST (06:30 UTC): the older reading fails closed.
+        assert out.tolist() == [_utc("2024-11-03 05:30"), _utc("2024-11-02 04:00")]
 
     def test_nonexistent_naive_datetime_shifts_forward(self):
         s = pd.Series(pd.to_datetime(["2024-03-10 02:30:00"]))
@@ -328,7 +329,7 @@ class TestDaylightSavingTime:
     def test_ambiguous_and_nonexistent_text_in_mixed_column(self):
         s = pd.Series(["2024-11-03 01:30:00", "2024-03-10 02:30:00", "2024-01-01T00:00:00Z"], dtype=object)
         out = _parse_timestamps_utc(s, self.NY)
-        assert out.tolist() == [_utc("2024-11-03 06:30"), _utc("2024-03-10 07:00"), _utc("2024-01-01")]
+        assert out.tolist() == [_utc("2024-11-03 05:30"), _utc("2024-03-10 07:00"), _utc("2024-01-01")]
         assert out.notna().all()
 
 

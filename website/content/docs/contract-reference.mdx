@@ -108,7 +108,7 @@ How `check_column` values are read:
 - **Text** is parsed row by row when formats differ (`2024-06-01`, `2024-06-01 10:00:00`, `2024-06-01T10:00:00+08:00` in one column all count). Values that are not timestamps are skipped; if none parse, the clause is `ERROR`.
 - **Time-zone-aware values** (a datetime column with a zone, or text with an offset) are converted to UTC. `timezone` does not change them.
 - **Naive values** are local times in `timezone`, or UTC when `timezone` is not set. A column may mix naive and aware values.
-- **Daylight saving time**: a local time that occurs twice (the hour repeated when DST ends) is read as the later, standard-time instant. A local time that does not exist (the hour skipped when DST starts) moves forward to the first valid time after the gap, so `02:30` on a 02:00 to 03:00 jump becomes `03:00`. No value is dropped.
+- **Daylight saving time**: a local time that occurs twice (the hour repeated when DST ends) is read as the earlier, daylight-time instant. This makes the value look older, so the check fails closed rather than open. A local time that does not exist (the hour skipped when DST starts) moves forward to the first valid time after the gap, so `02:30` on a 02:00 to 03:00 jump becomes `03:00`. No value is dropped.
 - **Numbers** are read as epoch timestamps in `unit`, always in UTC. Without `unit`, a numeric column (or a text column holding numbers) is `ERROR` with a message asking you to set `unit`; Akad never reads it as a date in 1970.
 
 ```yaml
