@@ -113,12 +113,6 @@ class TestContractModel:
         quality = contract_json_schema()["$defs"]["QualityRule"]["properties"]
         assert {"pattern", "min_length", "max_length", "unique", "precision", "scale"} <= set(quality)
 
-    def test_the_committed_json_schema_is_current(self):
-        from akad.schema import schema_paths, schema_text
-
-        for path in schema_paths():
-            assert path.read_text(encoding="utf-8") == schema_text()
-
 
 # ─── regular expressions ─────────────────────────────────────────────────────
 

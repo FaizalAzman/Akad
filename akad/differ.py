@@ -13,6 +13,8 @@ minimum, removing a check, moving a gate or a check's ``on_fail`` from
 are BREAKING. Any change to the definition of an aggregate,
 reconciliation, temporal or transition rule, or to the periods, is
 conservatively breaking, because strictness cannot be judged statically.
+The same holds for ``custom_checks``: adding one is NON_BREAKING; removing
+one, or changing its type or parameters, is BREAKING.
 
 How it stays complete: the differ walks the pydantic ``DataContract`` model
 field by field, so every field is compared, and classifies each change with
@@ -365,6 +367,18 @@ def _business_rule_summary(path: str, old: Any, new: Any, entries: list[DiffEntr
 _CHECK_LEVEL_FIELDS = frozenset({"on_fail", "max_violations", "max_violation_percentage"})
 
 
+def _custom_check_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
+    """A matched ``custom_checks`` entry: its parameters are not model fields
+    (the check's own Params model defines them), so they are compared here.
+    Whether new parameters are stricter cannot be judged, so any change is
+    breaking. Values are not shown: a parameter may hold anything."""
+    old_params, new_params = _plain(old.params), _plain(new.params)
+    if old_params == new_params:
+        return entries
+    changed = sorted(k for k in {*old_params, *new_params} if old_params.get(k) != new_params.get(k))
+    return [*entries, DiffEntry(_BREAKING, path, f"parameters changed: {', '.join(changed)}")]
+
+
 def _periods_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
     if old is None:
         return [DiffEntry(_NON_BREAKING, path, "period definition added")]
@@ -534,6 +548,12 @@ _POLICY: dict[str, _Policy] = {
         for field, policy in {**_RULE_META_FIELDS, **dict.fromkeys(own, _ALWAYS)}.items()
     },
     **_prefixed("row_rules.*", _LIMITS),
+
+    # Identified by name, else by type; parameters are compared by the summary.
+    "custom_checks":           _Keyed("custom check", identity="check_id", summary=_custom_check_summary),
+    "custom_checks.*.type":    _Fixed(_BREAKING, template="check type changed from {old} to {new}"),
+    "custom_checks.*.name":    _INFO,
+    "custom_checks.*.on_fail": _OnFail(),
 }
 
 

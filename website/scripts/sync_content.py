@@ -39,6 +39,9 @@ API = [
     ("Profiling", ["akad.profiler.profile_dataframe", "akad.profiler.generate_contract",
                    "akad.profiler.contract_to_yaml_dict"]),
     ("Readers and redaction", ["akad.readers.registry.register_reader", "akad.secrets.redact_result"]),
+    ("Custom checks", ["akad.checks.CustomCheck", "akad.checks.CheckParams", "akad.checks.CheckData",
+                       "akad.checks.register_check", "akad.checks.registered_checks",
+                       "akad.checks.unregister_check"]),
     ("Security policy", ["akad.policy.SecurityPolicy", "akad.policy.SecurityPolicyError",
                          "akad.policy.current_policy", "akad.policy.use_policy", "akad.secrets.resolve_env_vars"]),
 ]

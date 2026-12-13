@@ -374,6 +374,20 @@ business_rules:
 
 A check within its limit is `PASS`, even with some violating rows; a check beyond it is `FAIL` (or `WARN` with `on_fail: warn`). Its result adds the limit to `expected` (`{"max_violations": 10}`) and the counts to `observed` (`{"violating_rows": 3, "total_rows": 1200, "percentage": 0.25}`), and `violating_keys` still lists the violating rows of a rule with a key. See [Result format](./result-format.mdx).
 
+## `custom_checks`: checks written in Python
+
+Each entry names a registered check type and gives its parameters; the contract holds no code. Akad validates the parameters against the check's own model when the contract loads.
+
+```yaml
+custom_checks:
+  - type: iban_valid        # registered with akad.register_check() or an 'akad.checks' entry point
+    name: account_iban      # optional: clause target and identity in akad diff (default: the type)
+    on_fail: warn           # optional: fail (default) or warn
+    column: account_iban    # parameters, defined by the check
+```
+
+An unknown type is a load error that lists the registered types; a bad parameter is a load error with the problem. A check that raises, or returns a malformed result, gives an `ERROR` clause of type `custom.<type>` and the run goes on. See [Custom checks](./custom-checks.mdx) for writing and packaging a check.
+
 ## Rules across rows, tables and months
 
 These sections are optional; contracts that omit them continue to work unchanged. For full syntax, worked examples, and limits, see [Rules across rows, tables and months](./rule-types.mdx).

@@ -12,7 +12,7 @@ Two features use this module:
 Only row-level checks name rows (:data:`ROW_LEVEL_CLAUSE_TYPES`). Checks over
 the whole dataset or a group of rows (freshness, volume, periods, aggregate
 measures, reconciliation, temporal and transition rules, missing or extra
-columns, custom validators) can fail without naming any row; the manifest
+columns, custom checks (``custom.*``), custom validators) can fail without naming any row; the manifest
 lists them under ``not_listed`` and :meth:`~akad.DataContractValidator.split`
 leaves them to the result.
 
@@ -75,7 +75,8 @@ ROW_LEVEL_CLAUSE_TYPES: frozenset[str] = frozenset({
 names rows only for an object column holding values of the wrong Python type;
 ``aggregate_rule`` only for a ``unique`` rule; ``row_rule`` and
 ``aggregate_rule`` only for rules on the primary dataset. See the "Failed rows"
-docs page."""
+docs page. Custom checks (``custom.<type>``) are never row-level: they
+report on the dataset as a whole, so they do not move rows in a split."""
 
 ROW_COLUMN = "_akad_row"
 """Exported column: the 1-based number of the row in the data validated."""

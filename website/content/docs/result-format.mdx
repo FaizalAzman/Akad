@@ -141,7 +141,7 @@ Keys are named after the contract setting where there is one (`max_percentage`, 
 
 Numbers stay numbers. Percentages and ages are rounded to 6 decimal places; the counts beside them are exact, so compute an exact share from `count` and `total`. A value read from the data keeps its type: `{"min": 5}` for an integer column, `{"max": "12.50"}` for a decimal column, an ISO 8601 string for a date.
 
-The JSON Schema holds each built-in clause type to these keys (further keys are allowed). Custom validators choose their own `expected` and `observed`.
+The JSON Schema holds each built-in clause type to these keys (further keys are allowed). Custom validators choose their own `expected` and `observed`. A [custom check](./custom-checks.mdx) reports clause type `custom.<type>` with JSON objects in `expected` and `observed` (Akad turns a result that is not into an `ERROR` clause).
 
 A custom validator may put numbers, lists, dicts or dates in a `ClauseResult`, and `to_dict()` converts them as follows (the same rules apply to `source` and `violating_keys`):
 

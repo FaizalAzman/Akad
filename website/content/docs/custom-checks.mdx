@@ -1,0 +1,181 @@
+---
+title: "Custom Checks"
+description: "Checks written in Python, installed as a package and named in a contract's custom_checks."
+---
+
+When no built-in check or rule expresses a requirement (an IBAN checksum, a call to a reference service, a statistical test), write it in Python as a **custom check**, install it as a package, and name it in the contract. A contract never holds code: it gives the registered check type and its parameters, and Akad validates the parameters when the contract loads.
+
+```yaml
+custom_checks:
+  - type: iban_valid            # a registered check type
+    name: account_iban          # optional: the clause target (default: the type)
+    on_fail: warn               # optional: fail (default) or warn, as for the built-in checks
+    column: account_iban        # parameters, defined by the check
+    max_invalid: 0
+```
+
+| Key | Meaning |
+|---|---|
+| `type` | Required. A check type registered with `akad.register_check()` or by an installed package's `akad.checks` entry point. |
+| `name` | Optional. The `clause_target` of the check's clauses and its identity in `akad diff`. Unique among `custom_checks`. Default: the type. |
+| `on_fail` | `fail` (default) or `warn`. With `warn`, a failed clause is `WARN` and does not make a breach; an `ERROR` stays an `ERROR`. See [`on_fail: warn`](./contract-reference.mdx#on_fail-warn). |
+| any other key | A parameter. The check's `Params` model validates it. |
+
+## Load-time validation
+
+`akad.load_contract()` (and so `DataContractValidator(contract_path=...)` and every CLI command) looks up each `type` and validates its parameters against the check's `Params` model:
+
+```text
+contract.yaml: custom_checks[0]: unknown custom check type 'iban_vaild'; registered types: iban_valid, row_count. Install the package that provides it (an 'akad.checks' entry point) or call akad.register_check()
+contract.yaml: custom_checks[0]: custom check 'account_iban' (type: iban_valid): max_invalid: expected an integer; got 'none'
+contract.yaml: custom_checks[0]: custom check 'account_iban' (type: iban_valid): colum: Extra inputs are not permitted; column: required key is missing
+```
+
+The package that provides a check must be installed wherever the contract is loaded, including where `akad diff` runs. Keys outside `custom_checks` are still checked strictly: a typo such as `freshnes:` is still a load error. The [JSON Schema](./contract-reference.mdx#editor-support-the-json-schema) requires `type` in each item and accepts any other key, since the parameters are defined by the check.
+
+## A complete example package
+
+```text
+akad-iban-check/
+├── pyproject.toml
+└── src/akad_iban_check/__init__.py
+```
+
+`pyproject.toml` registers the check type `iban_valid` in the `akad.checks` entry point group:
+
+```toml
+[project]
+name = "akad-iban-check"
+version = "0.1.0"
+dependencies = ["akad-framework>=3.4"]
+
+[project.entry-points."akad.checks"]
+iban_valid = "akad_iban_check:IbanValid"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+```
+
+`src/akad_iban_check/__init__.py`:
+
+```python
+from akad import CheckData, CheckParams, ClauseResult, CustomCheck
+
+
+class IbanParams(CheckParams):
+    column: str
+    max_invalid: int = 0
+
+
+def _iban_ok(value: str) -> bool:
+    text = value.replace(" ", "").upper()
+    if len(text) < 15 or not text.isalnum():
+        return False
+    digits = "".join(str(int(ch, 36)) for ch in text[4:] + text[:4])
+    return int(digits) % 97 == 1
+
+
+class IbanValid(CustomCheck):
+    """At most max_invalid non-null values of a column fail the IBAN checksum."""
+
+    Params = IbanParams
+    params: IbanParams
+
+    def required_columns(self) -> set[str]:
+        return {self.params.column}
+
+    def run(self, data: CheckData) -> ClauseResult:
+        values = data.df[self.params.column].dropna().astype(str)
+        invalid = int((~values.map(_iban_ok)).sum())
+        return self.result(
+            invalid <= self.params.max_invalid,
+            expected={"max_invalid": self.params.max_invalid},
+            observed={"invalid": invalid, "checked": len(values)},
+            message=f"{invalid} value(s) fail the IBAN checksum (at most {self.params.max_invalid} allowed)",
+            target=self.params.column,
+        )
+```
+
+After `pip install ./akad-iban-check`, any contract can say `custom_checks: [{type: iban_valid, column: account_iban}]`. Entry points are loaded lazily: Akad imports a package only when a contract names one of its types, and only that entry point.
+
+In tests, or for a check that lives in your own code base, register the class in the process instead:
+
+```python
+import akad
+
+akad.register_check("iban_valid", IbanValid)   # wins over an entry point of the same name
+akad.registered_checks()                       # ('iban_valid', ...): registered and installed types
+akad.unregister_check("iban_valid")
+```
+
+Register the check before the contract is loaded.
+
+## Reference
+
+### `CheckParams`
+
+A pydantic model, the base of a check's `Params`. It refuses unknown keys (`extra="forbid"`), so a typo in a contract is a load error, and it is frozen. The keys `type`, `name` and `on_fail` belong to Akad and cannot be parameter names. A field named `columns` (a list of column names) declares the columns the check reads (see `required_columns()`).
+
+### `CustomCheck`
+
+| Member | Meaning |
+|---|---|
+| `Params` | Class attribute: the `CheckParams` subclass of the parameters. Default: no parameters. |
+| `columns` | Class attribute: the columns of the primary dataset the check always reads, or `None` (default). |
+| `params` | The validated `Params` instance. |
+| `check_type`, `name` | The registered type and the contract entry's name (the type when the entry has none). |
+| `clause_type` | `custom.<type>`. |
+| `required_columns()` | The columns the check reads, or `None` for every column. Default: the `columns` parameter if `Params` has one and it is set, else the `columns` class attribute. Override it when the columns follow from other parameters, as above. |
+| `run(data)` | Abstract. Check `data` and return a `ClauseResult` or a list (any iterable) of them. |
+| `result(ok, *, expected, observed, message="", target=None)` | A `PASS` (`ok`) or `FAIL` clause of this check; `message` is kept for a failure only; `target` defaults to the check's name. |
+
+Akad creates instances of the check with the validated parameters, possibly more than one per run (the read plan asks `required_columns()`), so keep `__init__` cheap and keep no state between runs.
+
+### `CheckData`
+
+| Field | Meaning |
+|---|---|
+| `df` | The rows the row-level checks check (the batch, when the run gives `periods`), as a pandas DataFrame with at least the columns the check declares. Treat it as read-only. |
+| `contract` | The whole `DataContract`. |
+| `table` | The primary dataset as a PyArrow table when the data came as Arrow (a Parquet read, Arrow or Polars input), else `None`. It holds the rows read, before the batch is selected. |
+| `reader_last_modified` | The dataset's modification time in epoch seconds, if the reader knows it. |
+
+## Columns read
+
+Akad reads only the columns a contract needs (see [How Parquet data is read](./contract-reference.mdx#how-parquet-data-is-read)). A custom check adds the columns `required_columns()` returns. A check that declares none, or whose `required_columns()` raises, makes Akad read every column of the primary dataset, so it is never handed a frame without a column it needs.
+
+## What a check returns, and failure isolation
+
+Custom checks run after the built-in row-level checks (schema, freshness, volume, quality, business rules) and before any `extra_validators`, in contract order. Each check's clauses are normalised to the [result format](./result-format.mdx):
+
+- `clause_type` is `custom.<type>` (a type the check sets that starts with `custom.<type>.` is kept). A check cannot report under a built-in clause type.
+- `clause_target` is the check's name when the check leaves it `None`.
+- `expected` and `observed` are JSON objects (`None` becomes `{}`). An `ERROR` clause's `observed` gets an `error` key and a `SKIPPED` clause's a `reason` key if the check gave none.
+- With `on_fail: warn`, `FAIL` becomes `WARN`.
+
+A check never stops the run:
+
+- An exception in the check becomes one `ERROR` clause, `observed: {"error": "custom check raised an exception"}`, with the message `custom check '<name>' raised <ExceptionType>: <text>`. With redaction on (`redact_values=True` or `AKAD_REDACT_VALUES`), the exception text is replaced by `[REDACTED]` in the clause and in the log record.
+- A return value that is not a `ClauseResult` or a non-empty list of them, or a clause whose `expected` or `observed` is not a dict, whose status is not a `ClauseStatus`, or whose message or target is not text, becomes one `ERROR` clause, `observed: {"error": "custom check returned a malformed result"}`, with a message that says what was wrong.
+
+A custom check reports on the dataset as a whole: it names no rows, so [`split()`](./failed-rows.mdx) does not move rows for it and the failed-row export lists its failure under `not_listed` ("not a row-level check").
+
+The other checks still run, and the run's status follows the usual rule: any `FAIL` makes a `BREACH`, else any `ERROR` makes it `ERROR`. Under redaction a custom clause's `observed` is masked whole, since Akad cannot know which of its keys hold values from the data.
+
+## `akad diff`
+
+Custom checks are matched by `name`, or by `type` for an entry without one:
+
+| Change | Severity |
+|---|---|
+| A check added | NON_BREAKING |
+| A check removed | BREAKING |
+| A parameter added, removed or changed | BREAKING (whether new parameters are stricter cannot be judged; values are not shown) |
+| `type` of a named check changed | BREAKING |
+| `on_fail` from `fail` to `warn` | BREAKING; `warn` to `fail` is NON_BREAKING |
+| `name` set on an entry without one | NON_BREAKING |
+
+## Custom checks and `extra_validators`
+
+`extra_validators=[...]` ([SDK reference](./sdk-reference.mdx#custom-validator-plugin)) keeps working. It passes Python objects to one `DataContractValidator`, so the contract does not show them and `akad validate` cannot run them. A custom check is named in the contract, so every tool that loads the contract runs it, `akad diff` sees it, and Akad validates its parameters and isolates its failures.
