@@ -12,6 +12,7 @@ from akad import metrics
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
+from akad.readers.base import arrow_to_pandas
 from akad.readers.registry import get_reader
 from akad.rules import grain as grains
 from akad.rules.business_expr import referenced_columns
@@ -24,7 +25,7 @@ from akad.validators.freshness_validator import FreshnessValidator
 from akad.validators.quality_validator import QualityValidator
 from akad.validators.reconciliation_validator import ReconciliationValidator
 from akad.validators.row_validator import RowValidator
-from akad.validators.schema_validator import SchemaValidator
+from akad.validators.schema_validator import SchemaValidator, duplicate_column_results, first_occurrences
 from akad.validators.temporal_validator import TemporalValidator
 from akad.validators.transition_validator import TransitionValidator
 from akad.validators.volume_validator import VolumeValidator
@@ -58,9 +59,9 @@ def _to_dataframe(data: TabularInput) -> pd.DataFrame:
     if isinstance(data, pd.DataFrame):
         return data
     if isinstance(data, pa.Table):
-        return data.to_pandas()
+        return arrow_to_pandas(data)
     if isinstance(data, pa.RecordBatch):
-        return pa.Table.from_batches([data]).to_pandas()
+        return arrow_to_pandas(pa.Table.from_batches([data]))
     raise TypeError(f"Expected pandas DataFrame, pyarrow Table, or RecordBatch, got {type(data).__name__}")
 
 
@@ -238,6 +239,10 @@ def validate_dataframe(
     now = _now or datetime.now(UTC)
     location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
     df = _to_dataframe(df)
+    # A repeated column name is a FAIL of its own; every check then reads the
+    # first column of that name instead of failing on an ambiguous lookup.
+    duplicate_results = duplicate_column_results(df)
+    df = first_occurrences(df)
     normalized_datasets = {k: _to_dataframe(v) for k, v in (datasets or {}).items()}
 
     full_df = df
@@ -248,7 +253,7 @@ def validate_dataframe(
     df = selected.rows
 
     all_validators = _DEFAULT_VALIDATORS + (extra_validators or [])
-    all_clause_results: list[ClauseResult] = []
+    all_clause_results: list[ClauseResult] = list(duplicate_results)
     if selected.period_error is not None and contract.periods is not None:
         all_clause_results.append(
             unreadable_periods_clause(PRIMARY_ALIAS, contract.periods.column, selected.period_error)

@@ -30,12 +30,49 @@ def is_integer_like(s: pd.Series) -> bool:
 
 def object_values_are(s: pd.Series, types: type | tuple[type, ...]) -> bool:
     """True for an object-dtype column whose every non-null value is an
-    instance of *types*. This is how pandas holds Parquet decimal128, date32,
-    and nullable bool columns after pyarrow's to_pandas(): as Python objects,
-    not a native dtype."""
+    instance of *types*. This is how pandas holds Parquet decimal128 and date32
+    columns after pyarrow's to_pandas() (as Python objects, not a native
+    dtype), and how a hand-built frame holds a boolean column with ``None``
+    in it. The Parquet reader gives integer and boolean columns nullable
+    dtypes, so those never reach this loop."""
     if s.dtype != object:
         return False
     return all(isinstance(v, types) for v in s.dropna())
+
+
+def arrow_type(s: pd.Series) -> pa.DataType | None:
+    """The Arrow type of an ArrowDtype-backed column (``dtype_backend="pyarrow"``),
+    else None."""
+    return s.dtype.pyarrow_dtype if isinstance(s.dtype, pd.ArrowDtype) else None
+
+
+def duplicate_column_results(df: pd.DataFrame) -> list[ClauseResult]:
+    """One FAIL per column name the frame holds more than once.
+
+    Checks then run on the first column of that name (see
+    :func:`first_occurrences`), so a duplicate never hides other breaches."""
+    if not df.columns.has_duplicates:
+        return []
+    results: list[ClauseResult] = []
+    for name in df.columns[df.columns.duplicated()].unique():
+        count = int((df.columns == name).sum())
+        results.append(ClauseResult(
+            clause_type="schema.duplicate_columns",
+            clause_target=str(name),
+            status=ClauseStatus.FAIL,
+            expected="each column name once",
+            observed=f"{count} columns named \"{name}\"",
+            message=(
+                f'Column name "{name}" appears {count} times in the dataset; the checks used the first '
+                "of them. Rename or drop the others."
+            ),
+        ))
+    return results
+
+
+def first_occurrences(df: pd.DataFrame) -> pd.DataFrame:
+    """*df* with only the first column of each name."""
+    return df.loc[:, ~df.columns.duplicated()] if df.columns.has_duplicates else df
 
 
 def _is_string_like(s: pd.Series) -> bool:
@@ -49,35 +86,47 @@ def _is_boolean_like(s: pd.Series) -> bool:
 
 
 def _is_decimal_like(s: pd.Series) -> bool:
-    if object_values_are(s, Decimal):
-        return True
-    return isinstance(s.dtype, pd.ArrowDtype) and pa.types.is_decimal(s.dtype.pyarrow_dtype)
+    at = arrow_type(s)
+    if at is not None:
+        return bool(pa.types.is_decimal(at))
+    return object_values_are(s, Decimal)
 
 
 def _is_date_like(s: pd.Series) -> bool:
+    at = arrow_type(s)
+    if at is not None:
+        return bool(pa.types.is_date(at) or pa.types.is_timestamp(at))
     return bool(pd.api.types.is_datetime64_any_dtype(s)) or object_values_are(s, date)
 
 
 def _is_timestamp_like(s: pd.Series, *, timezone_aware: bool | None = None) -> bool:
-    if not pd.api.types.is_datetime64_any_dtype(s):
+    at = arrow_type(s)
+    if at is not None:
+        # pandas reports an Arrow date32 column as datetime-like too; only an
+        # Arrow timestamp is a timestamp.
+        if not pa.types.is_timestamp(at):
+            return False
+        is_tz = at.tz is not None
+    elif pd.api.types.is_datetime64_any_dtype(s):
+        is_tz = isinstance(s.dtype, pd.DatetimeTZDtype)
+    else:
         return False
     if timezone_aware is None:
         return True
-    is_tz = isinstance(s.dtype, pd.DatetimeTZDtype)
     return is_tz if timezone_aware else not is_tz
 
 
 def _is_array_like(s: pd.Series) -> bool:
-    if isinstance(s.dtype, pd.ArrowDtype):
-        dt = s.dtype.pyarrow_dtype
-        return bool(pa.types.is_list(dt) or pa.types.is_large_list(dt) or pa.types.is_fixed_size_list(dt))
+    at = arrow_type(s)
+    if at is not None:
+        return bool(pa.types.is_list(at) or pa.types.is_large_list(at) or pa.types.is_fixed_size_list(at))
     return object_values_are(s, (list, tuple, np.ndarray))
 
 
 def _is_struct_like(s: pd.Series) -> bool:
-    if isinstance(s.dtype, pd.ArrowDtype):
-        dt = s.dtype.pyarrow_dtype
-        return bool(pa.types.is_struct(dt) or pa.types.is_map(dt))
+    at = arrow_type(s)
+    if at is not None:
+        return bool(pa.types.is_struct(at) or pa.types.is_map(at))
     return object_values_are(s, dict)
 
 
@@ -96,6 +145,12 @@ _TYPE_CHECKS = {
 }
 
 
+def column_type_matches(s: pd.Series, col_type: ColumnType) -> bool:
+    """True if *s* passes the ``schema.column_type`` check for *col_type*
+    (a timestamp check with no ``timezone_aware`` setting)."""
+    return bool(_TYPE_CHECKS[col_type](s))
+
+
 class SchemaValidator(Validator):
     def validate(
         self,
@@ -103,7 +158,10 @@ class SchemaValidator(Validator):
         contract: DataContract,
         _reader_last_modified: float | None,
     ) -> list[ClauseResult]:
-        results: list[ClauseResult] = []
+        # A frame from validate_dataframe() has had its duplicate columns
+        # reported and dropped already; this covers direct callers.
+        results: list[ClauseResult] = duplicate_column_results(df)
+        df = first_occurrences(df)
         if not contract.schema_:
             return results
 

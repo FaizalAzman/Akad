@@ -147,6 +147,8 @@ result = validate_dataframe(df, contract, rule_limits=RuleLimits(memory_limit="2
 
 `DataContractValidator` reads the same environment variables. See [The DuckDB session](./rule-types.mdx#the-duckdb-session).
 
+`validate_dataframe()` also takes a `pyarrow.Table` or `RecordBatch`. Its integer and boolean columns become pandas nullable dtypes (`Int64`, `boolean`), as in the Parquet reader, so a column with nulls keeps its integer values exactly.
+
 ## Custom validator plugin
 
 ```python
@@ -176,10 +178,12 @@ DataContractValidator(
 Use `akad.profiler` when you want to generate a starter contract in Python instead of running [`akad infer`](./cli-reference.mdx#akad-infer--scaffold-a-starter-contract):
 
 ```python
-import pyarrow.parquet as pq
+from akad.models.contract import DatasetSpec
 from akad.profiler import generate_contract, contract_to_yaml_dict
+from akad.readers.parquet_reader import ParquetReader
 
-df = pq.read_table("data/daily_sales.parquet").to_pandas()
+# The reader gives integers and booleans nullable dtypes, as `akad validate` does.
+df = ParquetReader().read(DatasetSpec(format="parquet", location="data/daily_sales.parquet"))
 
 contract = generate_contract(
     df,
@@ -193,7 +197,7 @@ contract = generate_contract(
 print(contract_to_yaml_dict(contract))   # dict, ready for yaml.dump()
 ```
 
-`generate_contract()` returns a validated `DataContract` instance—the same model used across the SDK—so you can pass it straight to `validate_dataframe()` without round-tripping through YAML. As with the CLI, treat the output as a starting point and review `allowed_values` and volume bounds before enforcing it.
+`generate_contract()` returns a validated `DataContract` instance—the same model used across the SDK—so you can pass it straight to `validate_dataframe()` without round-tripping through YAML. As with the CLI, treat the output as a starting point and review `allowed_values` and volume bounds before enforcing it. Validating `df` against the generated contract passes, except for columns named in an `akad.profiler.ProfilerWarning` (columns no contract type describes, written as `string`). A frame with repeated column names raises `ValueError`.
 
 ## `akad.differ` — programmatic breaking-change detection
 

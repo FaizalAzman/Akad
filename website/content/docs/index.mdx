@@ -39,7 +39,7 @@ When an upstream pipeline renames a column, drops rows, or introduces invalid va
 
 | Format | How |
 |---|---|
-| **Parquet** | Local files or S3/remote URIs via `pyarrow`, with automatic column pruning and filter pushdown |
+| **Parquet** | Local or S3/remote files, directories and hive-partitioned directories via `pyarrow.dataset`, with automatic column pruning and filter pushdown |
 | **SQL** | Any SQLAlchemy database via `table_name` (including `schema.table`) and `connection_string` with `${ENV_VAR}` interpolation of variables the operator allows ([Security model](./security.mdx)) |
 | **Iceberg** | Apache Iceberg tables via `pyiceberg` (`pip install "akad-framework[iceberg]"`) |
 | **Custom** | Register a custom `DataReader` with `akad.register_reader(fmt, cls)` |
