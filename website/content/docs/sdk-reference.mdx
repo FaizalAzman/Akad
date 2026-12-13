@@ -270,6 +270,8 @@ DataContractValidator(
 ).validate()
 ```
 
+`extra_validators` are passed in Python to one validator, so the contract does not show them. To name a check in the contract itself, with its parameters validated at load time and its failures isolated, write a [custom check](./custom-checks.mdx) instead.
+
 Put JSON objects in `expected` and `observed`, as the built-in clauses do (see [Result format](./result-format.mdx#expected-and-observed)). A custom validator may return `ClauseStatus.WARN` for a failure that should be reported without making a breach. Under redaction a custom clause's `observed` is masked whole, because Akad cannot know which of its keys hold values from the data.
 
 ## `akad.profiler` — programmatic contract inference

@@ -182,7 +182,7 @@ class DataContractValidator:
 
         Checks of the dataset as a whole (freshness, volume, periods,
         missing or extra columns, aggregate measures, reconciliation,
-        temporal and transition rules, custom validators) do not move rows;
+        temporal and transition rules, custom checks, custom validators) do not move rows;
         they are in *result* as usual. ``len(valid) + len(invalid)`` is
         ``result.row_count``: with ``periods``, rows outside them are not
         checked and are in neither frame.

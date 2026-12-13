@@ -34,6 +34,7 @@ When an upstream pipeline renames a column, drops rows, or introduces invalid va
 | **Quality — null / duplicate / range** | Null rate, duplicate rate (excluding nulls), and `min_value` / `max_value` bounds |
 | **Business rules** | Cross-column and conditional expressions evaluated by a safe whitelist AST evaluator (no `eval()` or `df.eval()`), failing closed on `NA`; optional `key` reports violating rows |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, and `transition_rules` compiled to SQL on in-process DuckDB |
+| **Custom checks** | Checks written in Python, installed as a package (`akad.checks` entry point) and named in `custom_checks` with validated parameters; see [Custom checks](./custom-checks.mdx) |
 
 ### Dataset Formats & Pluggable Readers
 

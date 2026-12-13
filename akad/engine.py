@@ -42,6 +42,7 @@ from akad.secrets import redact_error_message
 from akad.validators.aggregate_validator import AggregateValidator
 from akad.validators.base import ContextValidator
 from akad.validators.business_rule_validator import BusinessRuleValidator
+from akad.validators.custom_check_validator import CustomCheckValidator
 from akad.validators.freshness_validator import FreshnessValidator
 from akad.validators.quality_validator import QualityValidator
 from akad.validators.reconciliation_validator import ReconciliationValidator
@@ -60,6 +61,11 @@ _DEFAULT_VALIDATORS = [
     QualityValidator(),
     BusinessRuleValidator(),
 ]
+
+# The contract's custom_checks (akad.checks): after the built-in row-level
+# checks, before extra_validators. It never raises: each check that fails to
+# run gives its own ERROR clause.
+_CUSTOM_CHECKS = CustomCheckValidator()
 
 # Rules compiled to SQL: row rules and the rules that span rows, datasets or
 # months. They run after the validators above, always in this order, so the
@@ -570,6 +576,8 @@ def _validate_frame(
     primary dataset by period; the volume checks count it instead of *df*."""
     now = _now or datetime.now(UTC)
     location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
+    # Custom checks may read the Arrow input itself (akad.checks.CheckData.table).
+    arrow_input = _arrow_table(df) if contract.custom_checks else None
     table, df = _split_input(df, contract, extra_validators)
     # A repeated column name is a FAIL of its own; every check then reads the
     # first column of that name instead of failing on an ambiguous lookup.
@@ -588,7 +596,7 @@ def _validate_frame(
     if collector is not None:   # a split or a failed-row export: the validators record failed rows
         collector.start(len(full_df), selected.kept)
 
-    all_validators = _DEFAULT_VALIDATORS + (extra_validators or [])
+    all_validators = [*_DEFAULT_VALIDATORS, _CUSTOM_CHECKS, *(extra_validators or [])]
     all_clause_results: list[ClauseResult] = list(duplicate_results)
     if selected.period_error is not None and contract.periods is not None:
         all_clause_results.append(
@@ -596,8 +604,9 @@ def _validate_frame(
         )
 
     all_clause_results.extend(_run_row_validators(
-        all_validators, df, volume_df, contract, reader_last_modified, max_keys, selected.batch,
+        all_validators, df, volume_df, contract, reader_last_modified, max_keys, selected.batch, arrow_input,
     ))
+    del arrow_input
 
     row_count = len(df)
     if contract.context_rules:
@@ -660,9 +669,11 @@ def _run_row_validators(
     reader_last_modified: float | None,
     max_keys: int,
     batch: tuple[date, date] | None,
+    arrow_input: pa.Table | None = None,
 ) -> list[ClauseResult]:
     """Run the row-level validators on the batch *df*; the volume checks
-    count *volume_df* where they look beyond the batch."""
+    count *volume_df* where they look beyond the batch. The custom checks
+    also get *arrow_input*, the primary data as Arrow if it came as Arrow."""
     results: list[ClauseResult] = []
     for v in validators:
         try:
@@ -675,6 +686,8 @@ def _run_row_validators(
             )
             if isinstance(v, BusinessRuleValidator):
                 results.extend(v.validate(target_df, contract, reader_last_modified, max_keys=max_keys))
+            elif isinstance(v, CustomCheckValidator):
+                results.extend(v.validate(target_df, contract, reader_last_modified, table=arrow_input))
             elif isinstance(v, VolumeValidator):
                 # The trend compares the batch's last period with the one
                 # before it, which may lie outside the batch.

@@ -39,7 +39,7 @@ Only row-level checks say which rows failed them. The others fail the dataset as
 | `row_rules` on the primary dataset | Rows on which `expect` does not hold, with the same NULL, `where`, override and effective-date handling as the rule itself |
 | `aggregate_rules` with `unique` on the primary dataset | Every row of a key that occurs more than once. NULL matches NULL, as in the rule |
 
-These do not name rows: `schema.column_exists`, `schema.no_extra_columns`, repeated column names, `freshness`, `volume`, unreadable `periods`, `aggregate_rules` with `measures`, `reconciliation_rules`, `temporal_rules`, `transition_rules`, rules on further datasets, and custom validators.
+These do not name rows: `schema.column_exists`, `schema.no_extra_columns`, repeated column names, `freshness`, `volume`, unreadable `periods`, `aggregate_rules` with `measures`, `reconciliation_rules`, `temporal_rules`, `transition_rules`, rules on further datasets, [custom checks](./custom-checks.mdx) (`custom.<type>`), and custom validators.
 
 A row that fails several clauses is listed once in the invalid frame, and once in the file of each clause it failed.
 
