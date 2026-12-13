@@ -6,6 +6,14 @@ Public API::
 
 Every name in ``__all__`` is public; anything else may change without notice.
 """
+from akad.checks import (
+    CheckData,
+    CheckParams,
+    CustomCheck,
+    register_check,
+    registered_checks,
+    unregister_check,
+)
 from akad.compat import check_compatibility
 from akad.contract_loader import load_contract
 from akad.differ import DiffEntry, DiffSeverity, diff_contracts
@@ -35,10 +43,13 @@ from akad.validators.base import ContextValidator, Validator
 __all__ = [
     "RESULT_SCHEMA_VERSION",
     "AkadError",
+    "CheckData",
+    "CheckParams",
     "ClauseResult",
     "ClauseStatus",
     "ContextValidator",
     "ContractLoadError",
+    "CustomCheck",
     "DataContract",
     "DataContractBreachError",
     "DataContractError",
@@ -62,8 +73,11 @@ __all__ = [
     "get_reader",
     "load_contract",
     "redact_result",
+    "register_check",
     "register_reader",
+    "registered_checks",
     "registered_formats",
+    "unregister_check",
     "unregister_reader",
     "validate",
     "validate_dataframe",

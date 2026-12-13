@@ -13,6 +13,7 @@ import pydantic
 from pydantic import (
     BaseModel,
     Field,
+    PrivateAttr,
     SerializerFunctionWrapHandler,
     ValidationInfo,
     field_validator,
@@ -179,6 +180,13 @@ def violation_limits(spec: Any) -> dict[str, int | float]:
     return {f: getattr(spec, f) for f in _LIMIT_FIELDS if getattr(spec, f, None) is not None}
 
 
+Classification = Literal["public", "confidential", "pii"]
+"""How sensitive a column's values are. ``pii`` and ``confidential`` columns
+are masked under ``redact: classified`` (see :mod:`akad.secrets`) and get no
+sample values from ``akad infer``; ``public`` columns, like unclassified
+ones, are shown."""
+
+
 class ColumnSpec(_OmitUnsetExtras):
     """One column of the schema.
 
@@ -186,9 +194,11 @@ class ColumnSpec(_OmitUnsetExtras):
     allowed values); unset, the column follows ``schema.on_fail``.
     ``max_violations`` / ``max_violation_percentage`` let up to that many rows
     (or that share of all rows) hold a value outside ``allowed_values``.
+    ``classification`` says how sensitive the column's values are (see
+    :data:`Classification`); unset, the column is unclassified.
     """
 
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone_aware", "on_fail", *_LIMIT_FIELDS)
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone_aware", "on_fail", "classification", *_LIMIT_FIELDS)
 
     name:           str
     type:           ColumnType
@@ -199,6 +209,7 @@ class ColumnSpec(_OmitUnsetExtras):
     on_fail:        OnFail | None = None
     max_violations:           int | None = Field(None, ge=0)
     max_violation_percentage: float | None = Field(None, ge=0, le=100, allow_inf_nan=False)
+    classification: Classification | None = None
 
     @model_validator(mode="after")
     def _check_limits(self) -> ColumnSpec:
@@ -970,13 +981,78 @@ class DatasetSpec(_OmitUnsetExtras):
         return v
 
 
+class CustomCheckSpec(_OmitUnsetExtras):
+    """One entry of ``custom_checks``: a check written in Python and named
+    by its registered ``type`` (see :mod:`akad.checks`). A contract holds no
+    code, only the type and its parameters.
+
+    ``name`` is the clause target and the entry's identity in ``akad diff``
+    (default: the type). ``on_fail`` works as for the built-in checks. Every
+    other key is a parameter, validated by the check's ``Params`` model when
+    the contract loads: an unknown type or a bad parameter is a load error.
+    """
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("name", "on_fail")
+
+    type:    str
+    name:    str | None = None
+    on_fail: OnFail = "fail"
+
+    model_config = {"extra": "allow"}
+
+    _check_class: Any = PrivateAttr(default=None)
+    _params:      Any = PrivateAttr(default=None)
+
+    @classmethod
+    def _unknown_keys(cls, data: dict[Any, Any]) -> list[str]:  # noqa: ARG003
+        # Every other key is a parameter: the check's Params model judges it.
+        return []
+
+    @model_validator(mode="after")
+    def _check_plugin(self) -> CustomCheckSpec:
+        from pydantic import ValidationError
+
+        from akad.checks import get_check
+        from akad.contract_errors import format_validation_error
+
+        if self.name is not None and not self.name.strip():
+            raise ValueError("custom check: name must not be empty; remove it to use the type")
+        check_class = get_check(self.type)
+        try:
+            params = check_class.Params.model_validate(self.params)
+        except ValidationError as exc:
+            problems = "; ".join(format_validation_error(exc))
+            raise ValueError(f"custom check {self.check_id!r} (type: {self.type}): {problems}") from exc
+        self._check_class, self._params = check_class, params
+        return self
+
+    @property
+    def check_id(self) -> str:
+        """The entry's name, or its type when it has none."""
+        return self.name or self.type
+
+    @property
+    def params(self) -> dict[str, Any]:
+        """The parameters as the contract gives them (every key but type, name and on_fail)."""
+        return dict(self.model_extra or {})
+
+    def check(self) -> Any:
+        """A new instance of the entry's :class:`akad.checks.CustomCheck` with its validated parameters."""
+        if self._check_class is None:   # built without validation (model_construct)
+            from akad.checks import get_check
+
+            self._check_class = get_check(self.type)
+            self._params = self._check_class.Params.model_validate(self.params)
+        return self._check_class(self._params, check_type=self.type, name=self.check_id)
+
+
 PRIMARY_ALIAS = "snapshot"
 
 
 class DataContract(_OmitUnsetExtras):
     _omit_when_default: ClassVar[tuple[str, ...]] = (
         "on_error", "compatibility", "distribution", "datasets", "periods", "row_rules",
-        "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules",
+        "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules", "custom_checks",
     )
 
     api_version:    Literal["datacontract/v1"]      = Field(alias="apiVersion")
@@ -1006,6 +1082,9 @@ class DataContract(_OmitUnsetExtras):
     temporal_rules:       list[TemporalRule]       = []
     transition_rules:     list[TransitionRule]     = []
 
+    # Checks written in Python, named by their registered type (akad.checks).
+    custom_checks:        list[CustomCheckSpec]    = []
+
     model_config = {"populate_by_name": True}
 
     @model_validator(mode="after")
@@ -1024,6 +1103,10 @@ class DataContract(_OmitUnsetExtras):
                 f"rule names must be unique across business_rules and the rule sections, "
                 f"repeated: {', '.join(sorted(repeated))}. Rename one of each pair"
             )
+        names = [c.name for c in self.custom_checks if c.name is not None]
+        twice = sorted({n for n in names if names.count(n) > 1})
+        if twice:
+            raise ValueError(f"custom_checks: names must be unique, repeated: {', '.join(map(repr, twice))}")
         return self
 
     @property

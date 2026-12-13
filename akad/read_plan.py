@@ -35,7 +35,7 @@ import pyarrow.compute as _pc
 import pyarrow.dataset as ds
 from pydantic import BaseModel
 
-from akad.models.contract import PRIMARY_ALIAS, DataContract, MeasureSpec
+from akad.models.contract import PRIMARY_ALIAS, CustomCheckSpec, DataContract, MeasureSpec
 from akad.readers.base import arrow_to_pandas
 from akad.rules import grain as grains
 from akad.rules.business_expr import referenced_columns
@@ -109,6 +109,18 @@ def _field_names(name: str, value: Any) -> set[str]:
     raise _UnknownFieldError(name)
 
 
+def rule_names(rule: BaseModel) -> set[str] | None:
+    """Every column name a SQL rule can refer to, in any dataset it uses
+    (with measure names and the like, so it may hold more), or None if that
+    cannot be told (an expression that does not parse, an unknown field)."""
+    names: set[str] = set()
+    try:
+        _rule_names(rule, names, set())
+    except (_UnknownFieldError, ExpressionError):
+        return None
+    return names
+
+
 def rule_columns(contract: DataContract) -> dict[str, set[str] | None]:
     """The datasets the SQL rules use, each with the columns they can refer
     to (None: every column). Each set holds the period column and the
@@ -153,14 +165,17 @@ def _rule_datasets(model: Any, datasets: set[str]) -> None:
 
 def row_level_columns(contract: DataContract, extra_validators: list | None = None) -> set[str] | None:
     """The columns of the primary dataset that the row-level validators read
-    (schema, freshness, volume, quality, distribution, business rules), or None if they may
-    read any column: with extra validators, ``enforce_no_extra_columns``, or a
-    business rule whose expression does not parse."""
+    (schema, freshness, volume, quality, distribution, business rules, custom
+    checks), or None if they may read any column: with extra validators,
+    ``enforce_no_extra_columns``, a business rule whose expression does not
+    parse, or a custom check that does not declare its columns."""
     if extra_validators:
         return None
     if contract.schema_ and contract.schema_.enforce_no_extra_columns:
         return None
-    cols: set[str] = set()
+    cols = _custom_checks_columns(contract)
+    if cols is None:
+        return None
     if contract.schema_:
         cols.update(c.name for c in contract.schema_.columns)
     if contract.freshness and contract.freshness.check_column:
@@ -178,6 +193,28 @@ def row_level_columns(contract: DataContract, extra_validators: list | None = No
             return None
         cols.update(expr_cols)
     return cols
+
+
+def _custom_checks_columns(contract: DataContract) -> set[str] | None:
+    """The columns all ``custom_checks`` read together, or None for every column."""
+    cols: set[str] = set()
+    for check in contract.custom_checks:
+        needed = custom_check_columns(check)
+        if needed is None:
+            return None
+        cols.update(needed)
+    return cols
+
+
+def custom_check_columns(check: CustomCheckSpec) -> set[str] | None:
+    """The columns a ``custom_checks`` entry reads
+    (:meth:`akad.checks.CustomCheck.required_columns`), or None for every
+    column: when it declares none, or when asking it fails (fail safe)."""
+    try:
+        needed = check.check().required_columns()
+        return None if needed is None else {str(c) for c in needed}
+    except Exception:
+        return None
 
 
 @dataclass(frozen=True)
@@ -333,6 +370,6 @@ def volume_needs_all_rows(contract: DataContract) -> bool:
 
 
 __all__ = [
-    "MAX_FILTER_VALUES", "SAFE_RANGE", "ReadPlan", "kept_period_values", "needs_values", "period_filter",
+    "MAX_FILTER_VALUES", "SAFE_RANGE", "ReadPlan", "custom_check_columns", "kept_period_values", "needs_values", "period_filter",
     "period_range", "read_plan", "row_level_columns", "rule_columns", "volume_needs_all_rows",
 ]

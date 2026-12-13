@@ -14,7 +14,14 @@ from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import SecurityPolicy, use_policy
 from akad.run import log_fields
-from akad.secrets import redact_result, redaction_scope, should_redact
+from akad.secrets import (
+    RedactMode,
+    masks_untraceable_text,
+    parse_redact_mode,
+    redact_result,
+    redaction_mode,
+    redaction_scope,
+)
 
 log = logging.getLogger(__name__)
 
@@ -26,9 +33,12 @@ class DataContractValidator:
 
         DataContractValidator(contract_path="contracts/daily_sales.yaml").validate()
 
-    *redact_values* turns redaction on (``True``) or off (``False``); ``None``
-    follows ``AKAD_REDACT_VALUES``. With redaction on, everything that leaves
-    the process carries no values read from the data: the result passed to
+    *redact_values* is the redaction mode (:data:`akad.secrets.RedactMode`):
+    ``"all"`` (or ``True``) masks every value read from the data,
+    ``"classified"`` only values of columns the contract classifies ``pii``
+    or ``confidential``, ``"none"`` (or ``False``) nothing; ``None`` follows
+    ``AKAD_REDACT_VALUES``. With redaction on, everything that leaves the
+    process is redacted in that mode: the result passed to
     *on_breach_callback*, :attr:`DataContractError.result` and its message,
     and Akad's log records. The result returned by :meth:`validate` and
     :meth:`validate_dataframe` stays unredacted, because the caller already
@@ -48,10 +58,11 @@ class DataContractValidator:
     per clause plus ``manifest.json``, into ``<failed_rows_dir>/<run_id>/`` on
     every :meth:`validate`, :meth:`validate_dataframe` and :meth:`split`.
     *failed_rows_format* is ``"parquet"`` (default) or ``"csv"``.
-    *failed_rows_include_values*: ``None`` (default) writes the rows' values
-    unless redaction is on, when only row numbers, clause names and rule ids
-    are written; ``True`` writes the values even under redaction; ``False``
-    never does. See :mod:`akad.failed_rows`.
+    *failed_rows_include_values*: ``None`` (default) follows the redaction
+    mode: every column under ``"none"``, every column except ``pii`` and
+    ``confidential`` ones under ``"classified"``, only row numbers, clause
+    names and rule ids under ``"all"``; ``True`` writes every column whatever
+    the mode; ``False`` never writes values. See :mod:`akad.failed_rows`.
     """
 
     def __init__(
@@ -66,7 +77,7 @@ class DataContractValidator:
         on_error: Literal["warn", "fail"] | None = None,
         fail_on_skipped: bool = False,
         strict: bool = True,
-        redact_values: bool | None = None,
+        redact_values: bool | RedactMode | None = None,
         on_breach_callback: Callable[[DataContract, ValidationResult], None] | None = None,
         policy: SecurityPolicy | None = None,
         failed_rows_dir: str | Path | None = None,
@@ -90,7 +101,7 @@ class DataContractValidator:
         self._on_breach         = on_breach
         self._on_error          = on_error
         self.fail_on_skipped    = fail_on_skipped
-        self._redact_values     = redact_values
+        self._redact_values     = parse_redact_mode(redact_values)
         self._on_breach_callback = on_breach_callback
         self.policy             = policy
         self.failed_rows: frows.FailedRowsOutput | None = (
@@ -103,10 +114,10 @@ class DataContractValidator:
         return {} if self.failed_rows is None else {"failed_rows": self.failed_rows}
 
     @property
-    def _redacting(self) -> bool:
-        """True when this validator redacts: ``redact_values`` if given,
-        otherwise ``AKAD_REDACT_VALUES``."""
-        return self._redact_values if self._redact_values is not None else should_redact()
+    def redact_mode(self) -> RedactMode:
+        """The redaction mode of this validator: ``redact_values`` if given,
+        otherwise ``AKAD_REDACT_VALUES`` (see :func:`akad.secrets.redaction_mode`)."""
+        return self._redact_values if self._redact_values is not None else redaction_mode()
 
     def validate(self) -> ValidationResult:
         """Run validation against storage with breach/error gating.
@@ -116,7 +127,7 @@ class DataContractValidator:
         warning. Returns the unredacted result even when redaction is on;
         see the class docstring.
         """
-        with redaction_scope(self._redacting):
+        with redaction_scope(self.redact_mode):
             if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
                 result = eng.validate(
                     self.contract, self.extra_validators, policy=self.policy, **self._failed_rows_kwargs(),
@@ -147,7 +158,7 @@ class DataContractValidator:
         Returns the unredacted result even when redaction is on; see the
         class docstring.
         """
-        with redaction_scope(self._redacting):
+        with redaction_scope(self.redact_mode):
             result = eng.validate_dataframe(
                 df,
                 self.contract,
@@ -185,7 +196,7 @@ class DataContractValidator:
 
         Checks of the dataset as a whole (freshness, volume, periods,
         missing or extra columns, distribution statistics, aggregate measures, reconciliation,
-        temporal and transition rules, custom validators) do not move rows;
+        temporal and transition rules, custom checks, custom validators) do not move rows;
         they are in *result* as usual. ``len(valid) + len(invalid)`` is
         ``result.row_count``: with ``periods``, rows outside them are not
         checked and are in neither frame.
@@ -203,12 +214,14 @@ class DataContractValidator:
         *on_breach_callback* is called as usual. Raises
         :class:`akad.failed_rows.FailedRowsError` if the rows of a row-level
         check could not be listed (for example a rule query that timed out).
-        The returned result is unredacted, like :meth:`validate_dataframe`'s.
+        The returned frames and result are unredacted in every redaction
+        mode, like :meth:`validate_dataframe`'s result: they go back to the
+        caller, who already holds the data.
         """
         data: eng.FrameInput = df
         if polars_input.is_polars(data):
             data = polars_input.frame_to_arrow(data, None)
-        with redaction_scope(self._redacting), frows.collect_rows() as rows:
+        with redaction_scope(self.redact_mode), frows.collect_rows() as rows:
             result = eng.validate_dataframe(
                 data,
                 self.contract,
@@ -253,14 +266,14 @@ class DataContractValidator:
                 extra={**extra, "akad_warned_clauses": len(warned)},
             )
 
-        redacting = self._redacting
-        outbound = redact_result(result) if redacting else result
+        mode = self.redact_mode
+        outbound = redact_result(result, mode=mode, contract=self.contract)
 
         if (result.is_breach or result.overall_status == OverallStatus.ERROR) and self._on_breach_callback:
             try:
                 self._on_breach_callback(self.contract, outbound)
             except Exception as exc:
-                if redacting:
+                if masks_untraceable_text(self.contract, mode):
                     # The exception text and traceback are the callback's own
                     # and can quote anything it touched: log the type only.
                     log.warning(
@@ -346,9 +359,9 @@ class DataContractError(AkadError):
     or ``on_error='fail'``.
 
     :attr:`result` holds the :class:`ValidationResult`. With redaction on
-    (``redact_values=True`` or ``AKAD_REDACT_VALUES=1``) it is the redacted
-    copy, because exceptions travel into orchestrator logs and error
-    trackers; otherwise it is the full result.
+    (``redact_values="all"`` or ``"classified"``, or ``AKAD_REDACT_VALUES``)
+    it is the copy redacted in that mode, because exceptions travel into
+    orchestrator logs and error trackers; otherwise it is the full result.
     """
 
     def __init__(self, message: str, result: ValidationResult):

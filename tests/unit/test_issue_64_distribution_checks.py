@@ -500,6 +500,19 @@ class TestIntegration:
         assert _one(redacted, "distribution.sum").observed == REDACTED
         assert "424242" not in json.dumps(redacted.to_dict())
 
+    def test_classified_redaction_masks_only_classified_columns(self):
+        contract = _contract(
+            {"column": "salary", "mean": {"min": 0}},
+            {"column": "amount", "mean": {"min": 0}},
+            schema={"columns": [{"name": "salary", "type": "float", "classification": "pii"},
+                                {"name": "amount", "type": "float"}]},
+        )
+        result = _run(pd.DataFrame({"salary": [4242.5], "amount": [7.25]}), contract)
+        redacted = redact_result(result, mode="classified", contract=contract)
+        by_column = {c.clause_target: c for c in _clauses(redacted, "distribution.mean")}
+        assert by_column["salary"].observed["value"] == REDACTED
+        assert by_column["amount"].observed["value"] == 7.25
+
     def test_split_moves_no_rows(self):
         contract = _contract({"column": "x", "mean": {"max": 0}})
         validator = DataContractValidator(contract=contract)

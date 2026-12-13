@@ -10,12 +10,16 @@ guarantee also satisfied the old, looser one). Raising a maximum, lowering a
 minimum, removing a check, moving a gate or a check's ``on_fail`` from
 ``fail`` to ``warn``, and letting a check tolerate more violating rows
 (``max_violations``, ``max_violation_percentage``) are all loosening, so all
-are BREAKING. In ``distribution``, widening a statistic's bounds, raising
-``max_psi`` or removing a check or quantile is BREAKING, and any change to a
-PSI reference (bins, proportions or the file named) is BREAKING too. Any
-change to the definition of an aggregate,
+are BREAKING. A column's ``classification`` is a handling guarantee:
+lowering it (``pii`` to ``public``) or removing it is BREAKING, raising or
+adding it NON_BREAKING. In ``distribution``, widening a statistic's bounds,
+raising ``max_psi`` or removing a check or quantile is BREAKING, and any
+change to a PSI reference (bins, proportions or the file named) is BREAKING
+too. Any change to the definition of an aggregate,
 reconciliation, temporal or transition rule, or to the periods, is
 conservatively breaking, because strictness cannot be judged statically.
+The same holds for ``custom_checks``: adding one is NON_BREAKING; removing
+one, or changing its type or parameters, is BREAKING.
 
 How it stays complete: the differ walks the pydantic ``DataContract`` model
 field by field, so every field is compared, and classifies each change with
@@ -275,6 +279,29 @@ class _Compatibility(_Leaf):
         )
 
 
+_CLASSIFICATION_RANK = {None: 0, "public": 1, "confidential": 2, "pii": 3}
+
+
+@dataclass(frozen=True)
+class _Classification(_Leaf):
+    """A column's ``classification``: a promise to consumers about how its
+    values must be handled. Unset < ``public`` < ``confidential`` < ``pii``:
+    a stricter level tightens the promise; a looser one, or removing it,
+    loosens it (a consumer may now treat sensitive values as shareable)."""
+
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        loosened = _CLASSIFICATION_RANK[new] < _CLASSIFICATION_RANK[old]
+        if new is None:
+            message = f"classification removed (was {old!r})"
+        elif old is None:
+            message = f"classified {new!r}"
+        else:
+            message = f"classification changed from {old!r} to {new!r}"
+        if loosened:
+            message += ": values are handled less strictly"
+        return DiffEntry(_BREAKING if loosened else _NON_BREAKING, path, message)
+
+
 # ─── Container policies: where the walk goes deeper ──────────────────────────
 
 _Summary = Callable[[str, Any, Any, list[DiffEntry]], list[DiffEntry]]
@@ -366,6 +393,18 @@ def _business_rule_summary(path: str, old: Any, new: Any, entries: list[DiffEntr
 
 
 _CHECK_LEVEL_FIELDS = frozenset({"on_fail", "max_violations", "max_violation_percentage"})
+
+
+def _custom_check_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
+    """A matched ``custom_checks`` entry: its parameters are not model fields
+    (the check's own Params model defines them), so they are compared here.
+    Whether new parameters are stricter cannot be judged, so any change is
+    breaking. Values are not shown: a parameter may hold anything."""
+    old_params, new_params = _plain(old.params), _plain(new.params)
+    if old_params == new_params:
+        return entries
+    changed = sorted(k for k in {*old_params, *new_params} if old_params.get(k) != new_params.get(k))
+    return [*entries, DiffEntry(_BREAKING, path, f"parameters changed: {', '.join(changed)}")]
 
 
 def _periods_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
@@ -488,6 +527,7 @@ _POLICY: dict[str, _Policy] = {
     "schema.columns.*.allowed_values": _AllowedValues(),
     "schema.columns.*.timezone_aware": _Requirement(),
     "schema.columns.*.on_fail":        _OnFail(inherits_schema=True),
+    "schema.columns.*.classification": _Classification(),
     **_prefixed("schema.columns.*", _LIMITS),
 
     "freshness":                         _Section(),
@@ -554,6 +594,12 @@ _POLICY: dict[str, _Policy] = {
         for field, policy in {**_RULE_META_FIELDS, **dict.fromkeys(own, _ALWAYS)}.items()
     },
     **_prefixed("row_rules.*", _LIMITS),
+
+    # Identified by name, else by type; parameters are compared by the summary.
+    "custom_checks":           _Keyed("custom check", identity="check_id", summary=_custom_check_summary),
+    "custom_checks.*.type":    _Fixed(_BREAKING, template="check type changed from {old} to {new}"),
+    "custom_checks.*.name":    _INFO,
+    "custom_checks.*.on_fail": _OnFail(),
 }
 
 

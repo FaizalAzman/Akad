@@ -9,15 +9,16 @@ from __future__ import annotations
 
 import math
 import warnings
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
-from typing import Any
+from typing import Any, get_args
 
 import numpy as np
 import pandas as pd
 import pyarrow as pa
 
-from akad.models.contract import ColumnType, DataContract
+from akad.models.contract import Classification, ColumnType, DataContract
 from akad.validators.schema_validator import (
     arrow_type,
     column_type_matches,
@@ -26,6 +27,7 @@ from akad.validators.schema_validator import (
 )
 
 DEFAULT_MAX_ALLOWED_VALUES_CARDINALITY = 20
+_SENSITIVE = frozenset({"pii", "confidential"})
 
 
 class ProfilerWarning(UserWarning):
@@ -185,13 +187,40 @@ def _infer_quality_rule(name: str, s: pd.Series, col_type: ColumnType) -> dict[s
     return rule if has_rule else None
 
 
+def _check_classification(df: pd.DataFrame, classification: Mapping[str, str]) -> None:
+    levels = get_args(Classification)
+    for column, level in classification.items():
+        if level not in levels:
+            raise ValueError(f"classification of column {column!r}: {level!r} is not one of {', '.join(levels)}")
+        if column not in df.columns:
+            raise ValueError(f"classification names column {column!r}, which the dataset does not have")
+
+
+def _without_sample_values(spec: dict[str, Any], rule: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Drop what repeats values of the data: ``allowed_values`` and the
+    ``min_value`` / ``max_value`` bounds. Null and duplicate shares stay."""
+    spec.pop("allowed_values", None)
+    if rule is None:
+        return None
+    rule.pop("min_value", None)
+    rule.pop("max_value", None)
+    return rule if set(rule) - {"column"} else None
+
+
 def profile_dataframe(
     df: pd.DataFrame,
     *,
     max_allowed_values_cardinality: int = DEFAULT_MAX_ALLOWED_VALUES_CARDINALITY,
+    classification: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Profile *df* and return schema/volume/quality fragments for a
     starter DataContract. Pure function — no I/O.
+
+    *classification* maps column names to ``pii``, ``confidential`` or
+    ``public``, written to each column's ``classification``. A ``pii`` or
+    ``confidential`` column gets no sample values: no ``allowed_values`` and
+    no ``min_value`` / ``max_value``. The profiler never guesses a
+    classification; columns not named stay unclassified.
 
     Validating *df* against the result passes, except where a
     :class:`ProfilerWarning` says otherwise (a column no contract type
@@ -201,15 +230,22 @@ def profile_dataframe(
     if df.columns.has_duplicates:
         repeated = sorted({str(c) for c in df.columns[df.columns.duplicated()]})
         raise ValueError(f"Cannot profile a dataset with repeated column names: {repeated}. Name each column once.")
+    classification = dict(classification or {})
+    _check_classification(df, classification)
     row_count = len(df)
-    columns = [
-        _infer_column_spec(col, df[col], max_allowed_values_cardinality=max_allowed_values_cardinality)
-        for col in df.columns
-    ]
-    quality = [
-        rule for col, spec in zip(df.columns, columns, strict=True)
-        if (rule := _infer_quality_rule(col, df[col], ColumnType(spec["type"]))) is not None
-    ]
+    columns = []
+    quality = []
+    for col in df.columns:
+        spec = _infer_column_spec(col, df[col], max_allowed_values_cardinality=max_allowed_values_cardinality)
+        rule = _infer_quality_rule(col, df[col], ColumnType(spec["type"]))
+        level = classification.get(col)
+        if level is not None:
+            spec["classification"] = level
+            if level in _SENSITIVE:
+                rule = _without_sample_values(spec, rule)
+        columns.append(spec)
+        if rule is not None:
+            quality.append(rule)
 
     profile: dict[str, Any] = {
         "schema": {"columns": columns},
@@ -237,13 +273,17 @@ def generate_contract(
     connection_string: str | None = None,
     version: str = "0.1.0",
     max_allowed_values_cardinality: int = DEFAULT_MAX_ALLOWED_VALUES_CARDINALITY,
+    classification: Mapping[str, str] | None = None,
 ) -> DataContract:
     """Profile *df* and assemble a full, validated starter DataContract.
 
     *connection_string* is written into the contract as given, so pass a
     ``${VAR}`` placeholder (as `akad infer` does), never a literal DSN.
+    *classification* is passed to :func:`profile_dataframe`.
     """
-    profile = profile_dataframe(df, max_allowed_values_cardinality=max_allowed_values_cardinality)
+    profile = profile_dataframe(
+        df, max_allowed_values_cardinality=max_allowed_values_cardinality, classification=classification,
+    )
 
     dataset: dict[str, Any] = {"format": dataset_format}
     if location is not None:

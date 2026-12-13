@@ -40,6 +40,7 @@ No separate server, database, or dashboard to deploy or maintain.
 | **Business rules** | Row-level cross-column expressions evaluated on pandas via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), checked when the contract loads; `NULL` reads as in `row_rules` for every dtype (a `NULL` result is a violation); optional `key` lists the violating rows |
 | **Producer schema gate** | `akad compat` checks the schema section against the producer's own schema (Parquet footers, Iceberg table schema, SQL catalog) without reading rows; `compatibility: backward \| forward \| full` makes `akad diff` refuse schema changes that break that policy |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, `transition_rules` compiled to SQL on DuckDB |
+| **Custom checks** | `custom_checks: [{type: my_check, ...}]` names a check written in Python and installed as a package (`akad.checks` entry point) or registered with `akad.register_check()`; parameters are validated when the contract loads, and a check that raises or returns a malformed result gives an `ERROR` clause without stopping the run ([Custom checks](https://faizalazman.github.io/Akad/docs/custom-checks/)) |
 | **Warnings and violation limits** | `on_fail: warn` on any check or rule reports a failure as `WARN` without making the run a breach; `max_violations` / `max_violation_percentage` let `allowed_values`, `min_value` / `max_value`, business rules and row rules tolerate a few violating rows (compared exactly) |
 
 See [Rules across rows, tables and months](https://faizalazman.github.io/Akad/docs/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
@@ -68,6 +69,8 @@ Pass `on_breach_callback` to `DataContractValidator` to integrate with your orch
 ### Redaction
 
 Set `AKAD_REDACT_VALUES=1` (or `redact_values=True`, or `akad validate --redact`) to keep values read from the data out of everything that leaves the process: `akad validate` output, Akad's logs, `DataContractError.result` and the result passed to `on_breach_callback`. The result returned by `validate()` stays complete for the caller; pass it through `akad.secrets.redact_result()` before sending it on. With redaction on, a run-level error is logged as Akad's own prefix only (`Failed to read dataset: [REDACTED]`).
+
+To keep values that are not sensitive for diagnosis, classify columns in the contract (`classification: pii`, `confidential` or `public`) and use `AKAD_REDACT_VALUES=classified` (or `redact_values="classified"`, or `--redact-mode classified`): only values of `pii` and `confidential` columns are masked, plus anything Akad cannot tie to a column. `akad infer --classify email=pii` writes no sample values for such columns, and `akad diff` reports a lowered classification as breaking.
 
 ### Security
 

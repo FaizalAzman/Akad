@@ -11,8 +11,8 @@ Two features use this module:
 
 Only row-level checks name rows (:data:`ROW_LEVEL_CLAUSE_TYPES`). Checks over
 the whole dataset or a group of rows (freshness, volume, periods, distribution
-statistics, aggregate measures, reconciliation, temporal and transition rules, missing or extra
-columns, custom validators) can fail without naming any row; the manifest
+statistics, aggregate measures, reconciliation, temporal and transition rules,
+missing or extra columns, custom checks (``custom.*``), custom validators) can fail without naming any row; the manifest
 lists them under ``not_listed`` and :meth:`~akad.DataContractValidator.split`
 leaves them to the result.
 
@@ -39,7 +39,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -47,7 +47,10 @@ import pyarrow as pa
 
 from akad.errors import AkadError
 from akad.models.result import FAILED_STATUSES, ClauseResult, ClauseStatus, ValidationResult, json_safe
-from akad.secrets import REDACTED, should_redact
+from akad.secrets import REDACTED, RedactMode, is_sensitive_column, masks_clause, redaction_mode
+
+if TYPE_CHECKING:
+    from akad.models.contract import DataContract
 
 FAILING_STATUSES: frozenset[ClauseStatus] = FAILED_STATUSES
 """Statuses of a clause that found a violation: ``FAIL`` and ``WARN``
@@ -70,7 +73,8 @@ ROW_LEVEL_CLAUSE_TYPES: frozenset[str] = frozenset({
 names rows only for an object column holding values of the wrong Python type;
 ``aggregate_rule`` only for a ``unique`` rule; ``row_rule`` and
 ``aggregate_rule`` only for rules on the primary dataset. See the "Failed rows"
-docs page."""
+docs page. Custom checks (``custom.<type>``) are never row-level: they
+report on the dataset as a whole, so they do not move rows in a split."""
 
 ROW_COLUMN = "_akad_row"
 """Exported column: the 1-based number of the row in the data validated."""
@@ -102,10 +106,12 @@ class FailedRowsOutput:
     *directory* gets a sub-directory per run, named by its ``run_id``.
     *format* is ``parquet`` (the default) or ``csv``. *include_values*
     decides whether the files hold the rows' values: ``None`` (the default)
-    includes them unless redaction is on (``redact_values=True`` or
-    ``AKAD_REDACT_VALUES``); ``True`` includes them even under redaction (an
-    explicit opt-in); ``False`` never does. Without values each file holds
-    only the row number, the clause and its rule id.
+    follows the redaction mode (:func:`akad.secrets.redaction_mode`): every
+    column under ``none``, every column except those the contract classifies
+    ``pii`` or ``confidential`` under ``classified``, none under ``all``;
+    ``True`` includes every column whatever the mode (an explicit opt-in);
+    ``False`` never does. Without values each file holds only the row
+    number, the clause and its rule id.
     """
 
     directory: str | Path
@@ -120,9 +126,20 @@ class FailedRowsOutput:
                 f"failed rows format must be 'parquet' or 'csv', got {self.format!r}"
             ) from None
 
-    def values_included(self) -> bool:
-        """True if the files will hold the rows' values (see the class docstring)."""
-        return self.include_values if self.include_values is not None else not should_redact()
+    def values_included(self, contract: DataContract | None = None, mode: RedactMode | None = None) -> bool:
+        """True if the files will hold any of the rows' values under *mode*
+        (default: the mode in effect); see the class docstring. Under
+        ``classified`` without *contract* they hold none (fail closed)."""
+        if self.include_values is not None:
+            return self.include_values
+        mode = mode or redaction_mode()
+        return mode == "none" or (mode == "classified" and contract is not None)
+
+    def left_out(self, mode: RedactMode | None = None) -> bool:
+        """True if columns *contract* classifies ``pii`` or ``confidential``
+        are left out of files that hold values (``classified``, without
+        ``include_values=True``)."""
+        return self.include_values is not True and (mode or redaction_mode()) == "classified"
 
 
 ClauseKey = tuple[str, str | None]
@@ -379,6 +396,7 @@ def write_failed_rows(
     result: ValidationResult,
     collector: RowCollector,
     output: FailedRowsOutput,
+    contract: DataContract | None = None,
 ) -> Path:
     """Write one file per row-level check with violating rows (FAIL, WARN or
     within a violation limit, see :func:`violated`) and ``manifest.json`` into
@@ -387,15 +405,22 @@ def write_failed_rows(
     Each file holds the clause's failed rows, in data order: the columns
     :data:`ROW_COLUMN`, :data:`CLAUSE_COLUMN` and :data:`RULE_ID_COLUMN`,
     then, when values are included (:meth:`FailedRowsOutput.values_included`),
-    every column of the row. File names are ``<n>-<clause>.<ext>`` with the
-    clause name reduced to safe characters. A column whose values cannot be
-    stored as one Parquet type is written as text.
+    every column of the row, except, under ``redact: classified``, the
+    columns *contract* classifies ``pii`` or ``confidential`` (named in the
+    manifest's ``columns_left_out``). File names are ``<n>-<clause>.<ext>``
+    with the clause name reduced to safe characters. A column whose values
+    cannot be stored as one Parquet type is written as text. The exception
+    text of a ``not_listed`` reason is masked when the redaction mode masks
+    that clause (:func:`akad.secrets.masks_clause`).
     """
     data = _as_table(data)
-    with_values = output.values_included()
-    redacting = should_redact()
+    mode = redaction_mode()
+    with_values = output.values_included(contract, mode)
     if with_values and collector.started:
         _check_names(data, [ROW_COLUMN, CLAUSE_COLUMN, RULE_ID_COLUMN])
+    left_out: list[str] = []
+    if with_values and output.left_out(mode):
+        left_out = [n for n in dict.fromkeys(map(str, _column_names(data))) if is_sensitive_column(contract, n)]
     folder = run_directory(output.directory, result.run_id)
     folder.mkdir(parents=True, exist_ok=True)
     fmt = FailedRowsFormat(output.format)
@@ -413,7 +438,7 @@ def write_failed_rows(
             CLAUSE_COLUMN: clause_name(clause),
             RULE_ID_COLUMN: clause.rule_id,
         }
-        rows = _take(data, positions) if with_values else None
+        rows = _without(_take(data, positions), left_out) if with_values else None
         if fmt == FailedRowsFormat.parquet:
             _write_parquet(path, meta, rows)
         else:
@@ -421,7 +446,8 @@ def write_failed_rows(
         files.append({**_describe(clause), "file": path.name, "rows": len(positions)})
 
     not_listed = [
-        {**_describe(c), "reason": _safe_reason(reason, redacting)} for c, reason in outcome.not_listed
+        {**_describe(c), "reason": _safe_reason(reason, masks_clause(c, contract, mode))}
+        for c, reason in outcome.not_listed
     ]
     manifest = {
         "manifest_version": MANIFEST_VERSION,
@@ -432,7 +458,9 @@ def write_failed_rows(
         "overall_status": result.overall_status.value,
         "format": fmt.value,
         "values_included": with_values,
-        "redaction": redacting,
+        "redaction": mode != "none",
+        "redaction_mode": mode,
+        "columns_left_out": left_out,
         "rows_checked": result.row_count,
         "invalid_rows": int(invalid.sum()),
         "files": files,
@@ -451,6 +479,19 @@ def _describe(clause: ClauseResult) -> dict[str, Any]:
         "rule_id": clause.rule_id,
         "status": ClauseStatus(clause.status).value,
     }
+
+
+def _column_names(data: Any) -> list[Any]:
+    return list(data.columns) if isinstance(data, pd.DataFrame) else list(data.column_names)
+
+
+def _without(rows: Any, names: list[str]) -> Any:
+    """*rows* without the columns named in *names*."""
+    if not names:
+        return rows
+    drop = set(names)
+    keep = [i for i, name in enumerate(_column_names(rows)) if str(name) not in drop]
+    return rows.iloc[:, keep] if isinstance(rows, pd.DataFrame) else rows.select(keep)
 
 
 def _safe_reason(reason: str, redacting: bool) -> str:

@@ -32,6 +32,8 @@ from akad.report import ReportFormat
 if TYPE_CHECKING:
     import pandas as pd
 
+    from akad.secrets import RedactMode
+
 app = typer.Typer(
     name="akad",
     help="Akad: Data Contract Framework CLI. Exit codes: 0 success, 1 breach or breaking change, "
@@ -57,6 +59,12 @@ class TextOrJson(StrEnum):
 class Gate(StrEnum):
     warn = "warn"
     fail = "fail"
+
+
+class RedactModeOption(StrEnum):
+    all = "all"
+    classified = "classified"
+    none = "none"
 
 
 class DatasetFormat(StrEnum):
@@ -200,6 +208,19 @@ def _report_format(
         _fail(f"--report: {exc}")
 
 
+def _redact_mode(redact: bool | None, redact_mode: RedactModeOption | None) -> RedactMode | None:
+    """The mode --redact/--no-redact and --redact-mode give, or None if
+    neither is given; exits 2 if they disagree."""
+    from akad.secrets import parse_redact_mode
+
+    switch = parse_redact_mode(redact)
+    chosen = parse_redact_mode(redact_mode.value) if redact_mode is not None else None
+    if switch is not None and chosen is not None and switch != chosen:
+        flag = "--redact" if redact else "--no-redact"
+        _fail(f"{flag} means --redact-mode {switch}, which contradicts --redact-mode {chosen}; give one of them")
+    return chosen or switch
+
+
 def _write_run_files(
     result: ValidationResult,
     contract: DataContract,
@@ -233,7 +254,14 @@ def validate(
     max_keys: int  = typer.Option(20, "--max-keys", help="Violating keys reported per rule (0 = all)"),
     redact:   bool | None = typer.Option(
         None, "--redact/--no-redact",
-        help="Mask values read from the data in the output. Default: on when AKAD_REDACT_VALUES is 1, true or yes",
+        help="Mask values read from the data in the output (--redact-mode all / none). "
+             "Default: AKAD_REDACT_VALUES",
+    ),
+    redact_mode: RedactModeOption | None = typer.Option(
+        None, "--redact-mode",
+        help="all: mask every value read from the data. classified: mask values of columns classified "
+             "pii or confidential only. none: mask nothing. Default: AKAD_REDACT_VALUES (all, classified, "
+             "none, or 1/true/yes for all), else none",
     ),
     on_breach: Gate | None = typer.Option(
         None, "--on-breach",
@@ -290,9 +318,9 @@ def validate(
     and the --failed-rows files hold no values unless --failed-rows-include-values.
     """
     from akad.sdk import DataContractError, DataContractValidator
-    from akad.secrets import redact_result, should_redact
+    from akad.secrets import redact_result, redaction_mode, sensitive_columns
 
-    redacting = redact if redact is not None else should_redact()
+    mode = _redact_mode(redact, redact_mode) or redaction_mode()
     report_fmt = _report_format(report, report_format, results_dir)
     _check_failed_rows_options(failed_rows, failed_rows_format, failed_rows_include_values)
 
@@ -303,7 +331,7 @@ def validate(
                 contract_path=contract,
                 periods=periods,
                 max_keys=max_keys,
-                redact_values=redacting,
+                redact_values=mode,
                 on_breach=on_breach.value if on_breach else None,
                 on_error=on_error.value if on_error else None,
                 fail_on_skipped=fail_on_skipped,
@@ -322,13 +350,14 @@ def validate(
     # validate() returns the raw result to its caller; printing it or writing
     # it to a file is sending it out (CI logs, artifacts), so it is redacted
     # first when asked.
-    shown = redact_result(result) if redacting else result
+    shown = redact_result(result, mode=mode, contract=validator.contract)
     _print_result(shown, output)
     written = _write_run_files(shown, validator.contract, report, report_fmt, report_format, results_dir)
     if output == TextOrJson.text:
         for path in written:
             typer.echo(f"Wrote {path}")
-        _echo_failed_rows(failed_rows, result, redacting and not failed_rows_include_values)
+        left_out = not failed_rows_include_values and (mode != "classified" or sensitive_columns(validator.contract))
+        _echo_failed_rows(failed_rows, result, mode if left_out else None)
     if result.is_breach and on_breach != Gate.warn:
         raise typer.Exit(code=1)
     could_not_evaluate = result.overall_status == OverallStatus.ERROR or bool(result.errored_clauses)
@@ -353,16 +382,20 @@ def _failed_rows_error(exc: Exception, directory: Path | None) -> str | None:
     return f"cannot write failed rows to {directory}: {exc.strerror or exc}"
 
 
-def _echo_failed_rows(directory: Path | None, result: ValidationResult, numbers_only: bool) -> None:
+def _echo_failed_rows(directory: Path | None, result: ValidationResult, mode: RedactMode | None) -> None:
     """Name the --failed-rows manifest, if the run wrote one (not when the
-    dataset could not be read)."""
+    dataset could not be read), and what redaction (*mode*, None with
+    --failed-rows-include-values) left out of the files."""
     from akad.failed_rows import manifest_path
 
     if directory is None:
         return
     path = manifest_path(directory, result.run_id)
     if path.is_file():
-        note = " (row numbers only: redaction is on; --failed-rows-include-values adds the values)" if numbers_only else ""
+        note = {
+            "all": " (row numbers only: redaction is on; --failed-rows-include-values adds the values)",
+            "classified": " (pii and confidential columns left out; --failed-rows-include-values adds them)",
+        }.get(mode or "", "")
         typer.echo(f"Wrote {path}{note}")
 
 
@@ -379,6 +412,24 @@ def check(
     c, unknown_keys = _load_contract_with_warnings(contract, strict)
     _echo_unknown_key_warnings(unknown_keys)
     typer.echo(f"OK  {c.metadata.name} v{c.metadata.version} — contract is valid")
+
+
+def _parse_classify(items: list[str]) -> dict[str, str]:
+    """``--classify email=pii`` options as ``{"email": "pii"}``; exits 2 on a bad one."""
+    from typing import get_args
+
+    from akad.models.contract import Classification
+
+    levels = get_args(Classification)
+    out: dict[str, str] = {}
+    for item in items:
+        column, sep, level = item.rpartition("=")
+        if not sep or not column or level not in levels:
+            _fail(f"--classify {item!r}: write COLUMN=LEVEL with LEVEL one of {', '.join(levels)}")
+        if column in out and out[column] != level:
+            _fail(f"--classify gives column {column!r} two levels: {out[column]} and {level}")
+        out[column] = level
+    return out
 
 
 def _infer_contract(df: pd.DataFrame, **options: Any) -> DataContract:
@@ -411,10 +462,17 @@ def infer(
     owner_team:        str = typer.Option("TODO", "--owner-team", help="Owner team; fill in before publishing"),
     owner_email:       str = typer.Option("TODO@example.com", "--owner-email", help="Owner email; fill in before publishing"),
     output:            Path | None = typer.Option(None, "--output", "-o", help="Write YAML to this path instead of stdout"),
+    classify:          list[str] | None = typer.Option(
+        None, "--classify",
+        help="COLUMN=LEVEL (pii, confidential or public); repeat for more columns. Written to the column's "
+             "classification. A pii or confidential column gets no sample values (allowed_values, min_value, "
+             "max_value). Columns are never classified automatically",
+    ),
 ) -> None:
     """Profile a dataset and scaffold a starter contract YAML.
 
     For SQL, the contract gets a ``${VAR}`` placeholder, never the connection string itself.
+    Classification is set by you with --classify; infer does not detect PII.
 
     Exit codes: 0 contract written, 2 bad options, unreadable dataset or unwritable output file.
     """
@@ -426,6 +484,7 @@ def infer(
     from akad.readers.parquet_reader import ParquetReader
     from akad.readers.sql_reader import SQLReader
 
+    classification = _parse_classify(classify or [])
     placeholder: str | None = None
     if dataset_format == DatasetFormat.parquet:
         if not location:
@@ -473,6 +532,7 @@ def infer(
         location=location,
         table_name=table_name,
         connection_string=placeholder,
+        classification=classification,
     )
 
     header = (

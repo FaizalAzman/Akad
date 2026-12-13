@@ -20,7 +20,7 @@ validator = DataContractValidator(
     on_error="fail",                        # optional override ("warn" | "fail")
     fail_on_skipped=False,                  # treat SKIPPED clauses as BREACH when True
     strict=True,                            # unknown contract keys raise ContractLoadError (False: warn)
-    redact_values=None,                     # mask data values (None = follow AKAD_REDACT_VALUES)
+    redact_values=None,                     # "all" | "classified" | "none" (or True/False); None = AKAD_REDACT_VALUES
     on_breach_callback=None,                # optional callable(contract, result)
     policy=None,                            # optional SecurityPolicy (default: from AKAD_* env vars)
     failed_rows_dir=None,                   # optional: write failed rows into DIR/<run_id>/
@@ -95,7 +95,15 @@ The functions `akad.validate()` and `akad.validate_dataframe()` only return the 
 
 ## Redaction
 
-Turn redaction on with `redact_values=True` or the environment variable `AKAD_REDACT_VALUES=1` (`true` and `yes` also work). `redact_values=False` turns it off even when the variable is set. With redaction on, nothing that leaves the process carries values read from the data:
+Redaction has three modes:
+
+| Mode | What is masked |
+|---|---|
+| `"all"` | Every value read from the data |
+| `"classified"` | Only what may come from columns the contract classifies `pii` or `confidential` (see [Classification](./contract-reference.mdx#classification)); other values stay for diagnosis |
+| `"none"` | Nothing (the default) |
+
+Set it with `redact_values=` (`True` is `"all"`, `False` is `"none"`, as before) or the environment variable `AKAD_REDACT_VALUES` (`all`, `classified`, `none`; `1`, `true`, `yes` and `on` mean `all`, and any value Akad does not know also means `all`, so a typo cannot turn redaction off). `redact_values=` wins over the variable; an unknown `redact_values` string raises `ValueError`. With redaction on, nothing that leaves the process carries the values the mode masks:
 
 | Channel | With redaction on |
 |---|---|
@@ -115,9 +123,19 @@ result = DataContractValidator(contract_path="contracts/sales.yaml", redact_valu
 send_to_slack(redact_result(result).to_dict())
 ```
 
-The redacted copy masks the observed values of every clause (whole for failed and errored clauses; for passed and skipped ones, every value that may come from the data, such as a column minimum or a period, while counts stay), violating keys, the messages of failed clauses (rebuilt from the contract: `quality.min_value on "amount" failed: expected min=0.0 (observed values redacted)`), the exception text of errored clauses, and the detail of a run-level error (`Failed to read dataset: [REDACTED]`). Clause type, target, expected value, rule id and source clauses stay. `dataset_location` comes from the contract and is not masked. [Result format](./result-format.mdx#redaction) lists the details.
+Under `"all"` the redacted copy masks the observed values of every clause (whole for failed and errored clauses; for passed and skipped ones, every value that may come from the data, such as a column minimum or a period, while counts stay), violating keys, the messages of failed clauses (rebuilt from the contract: `quality.min_value on "amount" failed: expected min=0.0 (observed values redacted)`), the exception text of errored clauses, and the detail of a run-level error (`Failed to read dataset: [REDACTED]`). Clause type, target, expected value, rule id and source clauses stay. `dataset_location` comes from the contract and is not masked. [Result format](./result-format.mdx#redaction) lists the details.
 
-Without redaction, Akad still logs only its own reason at ERROR. The full error detail, which can quote paths, SQL or cell values, is at DEBUG, and the result's `error_message` keeps it.
+Under `"classified"` a clause is masked in the same way when it may show a value of a `pii` or `confidential` column:
+
+- a check on such a column (schema, quality, freshness `check_column`, the period column of volume and period checks);
+- a rule that refers to one anywhere: in an expression, `key`, `override_column`, measure, `group_by`, `on` or `by` list; a SQL rule without `key` also counts the period column and `periods.keys`, which make its default key;
+- in every other clause, the values of such columns in `violating_keys`.
+
+It fails closed: a clause Akad cannot tie to columns (a custom validator's clause, a validator or rule context that raised) is masked, and so are a run-level error and a failing callback's exception text, as soon as the contract classifies one column. A contract that classifies no column is not masked at all. Columns match by name, ignoring case and a dataset prefix.
+
+`redact_result(result, mode="classified", contract=validator.contract)` gives the same copy; without `contract`, `"classified"` masks like `"all"`. Code that writes data values out itself (an export, a notification) can ask `akad.secrets.should_mask_column(contract, column)`, which follows the mode in effect, or `akad.secrets.sensitive_columns(contract)` / `is_sensitive_column(contract, column)`.
+
+A run-level error is logged once at ERROR. Without redaction the log line carries the full error detail, which can quote paths, SQL or cell values; with redaction on (or under `classified` when the contract classifies a column) it carries only Akad's own prefix, such as `Failed to read dataset: [REDACTED]`. The result's `error_message` follows the same rule once passed through `redact_result`.
 
 ## `ValidationResult`
 
@@ -269,6 +287,8 @@ DataContractValidator(
     extra_validators=[MyValidator()],
 ).validate()
 ```
+
+`extra_validators` are passed in Python to one validator, so the contract does not show them. To name a check in the contract itself, with its parameters validated at load time and its failures isolated, write a [custom check](./custom-checks.mdx) instead.
 
 Put JSON objects in `expected` and `observed`, as the built-in clauses do (see [Result format](./result-format.mdx#expected-and-observed)). A custom validator may return `ClauseStatus.WARN` for a failure that should be reported without making a breach. Under redaction a custom clause's `observed` is masked whole, because Akad cannot know which of its keys hold values from the data.
 
