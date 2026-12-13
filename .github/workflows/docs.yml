@@ -1,19 +1,26 @@
 name: docs
 
+# Builds the website (website/, Next.js + Fumadocs, static export) and deploys
+# it to GitHub Pages. The base path comes from actions/configure-pages:
+# "/Akad" on faizalazman.github.io/Akad, "" once a custom domain is set in the
+# repository's Pages settings, so switching domains needs no code change.
+
 on:
   push:
     branches: [main]
-    paths:
-      - "docs/**"
-      - "mkdocs.yml"
-      - "akad/**"
-      - ".github/workflows/docs.yml"
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -23,8 +30,45 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
-        run: uv sync --group docs
+      - name: Install Akad (for the API reference)
+        run: uv sync
 
-      - name: Deploy docs to GitHub Pages
-        run: uv run mkdocs gh-deploy --force
+      - name: Generate the API reference and changelog pages
+        run: uv run python website/scripts/sync_content.py
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Configure Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Build the site
+        working-directory: website
+        env:
+          NEXT_PUBLIC_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          NEXT_PUBLIC_SITE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Check links between pages
+        run: python3 website/scripts/check_links.py
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: website/out
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
