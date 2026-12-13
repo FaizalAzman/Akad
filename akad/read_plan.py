@@ -1,8 +1,8 @@
 """What one validation run reads.
 
 Columns. :func:`read_plan` derives, from the whole contract, the columns each
-dataset needs: the schema, freshness, periods, quality and business-rule
-columns of the primary dataset, and every column the SQL rules can refer to
+dataset needs: the schema, freshness, periods, quality, distribution and
+business-rule columns of the primary dataset, and every column the SQL rules can refer to
 in each dataset they use (the names in their expressions, keys, ``group_by``,
 ``by`` and ``on`` lists, measures, ``state`` and ``override_column``). The
 period column and the ``periods.keys`` of every dataset used are always kept,
@@ -165,8 +165,8 @@ def _rule_datasets(model: Any, datasets: set[str]) -> None:
 
 def row_level_columns(contract: DataContract, extra_validators: list | None = None) -> set[str] | None:
     """The columns of the primary dataset that the row-level validators read
-    (schema, freshness, volume, quality, business rules, custom checks), or
-    None if they may read any column: with extra validators,
+    (schema, freshness, volume, quality, distribution, business rules, custom
+    checks), or None if they may read any column: with extra validators,
     ``enforce_no_extra_columns``, a business rule whose expression does not
     parse, or a custom check that does not declare its columns."""
     if extra_validators:
@@ -183,6 +183,7 @@ def row_level_columns(contract: DataContract, extra_validators: list | None = No
     if contract.periods:
         cols.add(contract.periods.column)
     cols.update(q.column for q in contract.quality)
+    cols.update(d.column for d in contract.distribution)
     for br in contract.business_rules:
         if br.override_column:
             cols.add(br.override_column)

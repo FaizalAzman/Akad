@@ -274,6 +274,7 @@ def masks_untraceable_text(contract: DataContract | None = None, mode: RedactMod
 SAFE_OBSERVED_KEYS = frozenset({
     "present", "dtype", "nulls", "count", "total", "percentage", "rows",
     "previous_rows", "current_rows", "earlier_rows", "violating_keys", "violating_rows", "total_rows", "reason",
+    "metric", "non_null", "outside",
 })
 """Keys of a built-in clause's ``observed`` object whose values are counts,
 shares, dtypes or Akad's own words, never values read from the data. Under
@@ -383,7 +384,7 @@ def clause_columns(c: ClauseResult, contract: DataContract) -> set[str] | None:
         return None if rule is None else _rule_columns(rule, contract)
     if kind in _NAME_ONLY_CLAUSE_TYPES:
         return set()
-    if kind.startswith(("schema.", "quality.")) or kind == "quality":
+    if kind.startswith(("schema.", "quality.", "distribution.")) or kind in ("quality", "distribution"):
         return {c.clause_target} if c.clause_target else None
     if kind == "freshness":
         return {c.clause_target} if c.clause_target else set()   # no column: the file's age

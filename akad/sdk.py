@@ -12,7 +12,7 @@ from akad.contract_loader import load_contract
 from akad.errors import AkadError
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
-from akad.policy import SecurityPolicy
+from akad.policy import SecurityPolicy, use_policy
 from akad.run import log_fields
 from akad.secrets import (
     RedactMode,
@@ -51,7 +51,8 @@ class DataContractValidator:
     *policy* is the operator's :class:`~akad.policy.SecurityPolicy`: which
     environment variables, locations and connection options the contract may
     use. By default it is read from ``AKAD_*`` environment variables when
-    :meth:`validate` runs.
+    :meth:`validate` runs. It also decides which PSI reference files
+    (``distribution[].psi.reference``) the contract may read when it loads.
 
     *failed_rows_dir* writes the rows that failed row-level clauses, one file
     per clause plus ``manifest.json``, into ``<failed_rows_dir>/<run_id>/`` on
@@ -86,7 +87,9 @@ class DataContractValidator:
         if contract_path is not None and contract is not None:
             raise ValueError("Provide either contract_path or contract, not both.")
         if contract_path is not None:
-            self.contract = load_contract(contract_path, strict=strict)
+            # A PSI reference file next to the contract is read under the policy.
+            with use_policy(policy if policy is not None else SecurityPolicy.from_env()):
+                self.contract = load_contract(contract_path, strict=strict)
         elif contract is not None:
             self.contract = contract
         else:
@@ -192,7 +195,7 @@ class DataContractValidator:
         of the checks the row broke (``business_rule(positive_amount)``).
 
         Checks of the dataset as a whole (freshness, volume, periods,
-        missing or extra columns, aggregate measures, reconciliation,
+        missing or extra columns, distribution statistics, aggregate measures, reconciliation,
         temporal and transition rules, custom checks, custom validators) do not move rows;
         they are in *result* as usual. ``len(valid) + len(invalid)`` is
         ``result.row_count``: with ``periods``, rows outside them are not

@@ -25,7 +25,7 @@ akad validate -c contracts/financing_book.yaml --failed-rows failed/ --failed-ro
 
 ## Which checks name rows
 
-Only row-level checks say which rows failed them. The others fail the dataset as a whole: they are in the result, but they move no row and get no file.
+Only row-level checks say which rows failed them. The others (freshness, volume, `distribution` statistics, aggregate, reconciliation, temporal and transition rules ...) fail the dataset as a whole: they are in the result, but they move no row and get no file.
 
 | Clause type | Rows named |
 |---|---|

@@ -79,6 +79,7 @@ def _load(path: str | Path, where: str, strict: bool) -> DataContract:
     raw = _read_yaml(path, where)
     model = _model_for(raw, where)
     unknown = find_unknown_keys(model, raw)
+    raw = _resolve_psi_references(raw, Path(path), where)
     try:
         contract = model.model_validate(raw, context={UNKNOWN_KEYS_CONTEXT: "ignore"})
     except ValidationError as exc:
@@ -90,6 +91,63 @@ def _load(path: str | Path, where: str, strict: bool) -> DataContract:
     for u in unknown:
         warnings.warn(f"{where}: {u.warning_line()}", UnknownContractKeyWarning, stacklevel=external_stacklevel())
     return contract
+
+
+_BIN_KEYS = ("edges", "categories", "proportions")
+
+
+def _resolve_psi_references(raw: dict[str, Any], contract_path: Path, where: str) -> dict[str, Any]:
+    """*raw* with every ``distribution[].psi.reference`` file read into the
+    entry's ``edges`` / ``categories`` and ``proportions``, which the model
+    then validates. ``reference`` stays, so ``akad diff`` sees a new path.
+
+    The file is a local JSON or YAML mapping of those keys, read with the
+    same limits as a contract; a relative path is relative to the contract's
+    directory. The operator's security policy (``AKAD_ALLOWED_LOCATIONS``,
+    :func:`akad.policy.current_policy`) must allow its location."""
+    entries = raw.get("distribution")
+    if not isinstance(entries, list):
+        return raw
+    resolved = []
+    for i, entry in enumerate(entries):
+        psi = entry.get("psi") if isinstance(entry, dict) else None
+        if isinstance(psi, dict) and "reference" in psi:
+            entry = {**entry, "psi": _read_reference(psi, contract_path, f"distribution[{i}].psi", where)}
+        resolved.append(entry)
+    return {**raw, "distribution": resolved}
+
+
+def _read_reference(psi: dict[str, Any], contract_path: Path, key: str, where: str) -> dict[str, Any]:
+    from akad.policy import SecurityPolicyError, current_policy
+
+    def fail(problem: str) -> ContractLoadError:
+        return ContractLoadError(f"{where}: {key}.reference: {problem}", where)
+
+    reference = psi["reference"]
+    given = [k for k in _BIN_KEYS if k in psi]
+    if given:
+        raise fail(f"give the bins inline or in a reference file, not both; remove {', '.join(given)} or reference")
+    if not isinstance(reference, str) or not reference.strip():
+        raise fail(f"expected the path of a JSON or YAML file; got {describe_value(reference)}")
+    if "://" in reference:
+        raise fail("the reference must be a local file path (relative to the contract), not a URI")
+    file = Path(reference)
+    if not file.is_absolute():
+        file = contract_path.parent / file
+    try:
+        current_policy().check_location(str(file), field_name=f"{key}.reference")
+    except SecurityPolicyError as exc:
+        raise ContractLoadError(f"{where}: {exc}", where) from exc
+    try:
+        data = _read_yaml(file, str(file))
+    except ContractLoadError as exc:
+        raise fail(f"cannot read the reference file: {exc}") from exc
+    if not isinstance(data, dict):
+        raise fail(f"{file} must hold a mapping with edges (or categories) and proportions")
+    unknown = sorted(str(k) for k in data if k not in _BIN_KEYS)
+    if unknown:
+        raise fail(f"{file} has unknown key(s) {unknown}; expected edges or categories, and proportions")
+    return {**psi, **data}
 
 
 def _message(where: str, lines: list[str], *, hint: bool = False) -> str:

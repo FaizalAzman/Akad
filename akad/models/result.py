@@ -27,7 +27,7 @@ RESULT_SCHEMA_VERSION = "1.1"
 would be 2.0.
 
 1.1 (Akad 3.4.0) added the clause status ``WARN`` and its count in
-``clause_counts``."""
+``clause_counts``, and the ``distribution.*`` clause types."""
 
 
 class ClauseStatus(StrEnum):

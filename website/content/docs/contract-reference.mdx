@@ -313,6 +313,75 @@ Percentage limits, here and in `volume`, are compared exactly, with the limit re
 
 An entry may also set `on_fail` and a violation limit for its `min_value`, `max_value`, `pattern`, `min_length`, `max_length` and `precision` / `scale` checks (see the next section). Both apply to every check of the entry; give a column two entries to set two levels.
 
+## `distribution`: statistics of a column
+
+New in 3.4.0. Each entry names a `column` and bounds on any of these statistics. A bound is `{min: ..., max: ...}` (one or both, inclusive):
+
+| Key | Statistic | Column types |
+|---|---|---|
+| `mean` | Arithmetic mean | Numeric (integer, float, decimal) |
+| `stddev` | Sample standard deviation (n - 1 in the denominator, as DuckDB's `stddev_samp` and pandas' `std()`) | Numeric |
+| `quantiles` | One bound per quantile key, `p0` to `p100` (`p50`, `p95`, `p99.9`) | Numeric |
+| `sum` | Sum. Exact for integer columns (no 64-bit overflow) | Numeric |
+| `distinct_count` | Number of distinct non-null values | Any hashable values |
+| `distinct_ratio` | Distinct non-null values divided by non-null values (0 to 1), compared exactly | Any hashable values |
+| `psi` | Population stability index against a reference distribution (below) | Numeric bins, or categories of any type |
+
+```yaml
+distribution:
+  - column: loan_amount
+    mean: {min: 20000, max: 80000}
+    stddev: {max: 40000}
+    quantiles:
+      p50: {min: 15000, max: 60000}
+      p95: {max: 250000}
+    sum: {min: 0}
+    psi:
+      max_psi: 0.25
+      edges: [-.inf, 10000, 50000, 100000, .inf]
+      proportions: [0.20, 0.45, 0.25, 0.10]
+  - column: risk_grade
+    distinct_count: {min: 3, max: 10}
+    on_fail: warn                    # optional: every check of the entry reports WARN, not FAIL
+    psi:
+      max_psi: 0.1
+      reference: refs/risk_grade.json   # {"categories": ["A", "B", "C"], "proportions": [0.5, 0.3, 0.2]}
+```
+
+How the statistics are computed:
+
+- **NULLs are ignored**, as in SQL aggregates; so is NaN, which pandas reads as a missing value. `observed` reports the non-null count next to the row count.
+- **A column with no non-null value has no statistic**: every check of the entry fails (it does not pass or skip), with `"value": null`. This includes an empty batch. A sample standard deviation also needs two non-null values.
+- **Quantiles** use linear interpolation between the two nearest values (type 7: numpy's default `linear`, pandas' `Series.quantile`, DuckDB's `quantile_cont`). The p50 of `[1, 2, 3, 4]` is 2.5.
+- The checks see the batch the row-level checks see: with `--periods`, only the rows of those periods.
+- They are computed with PyArrow compute, without DuckDB. Numeric columns are not copied; a contract without a `distribution` section does no extra work.
+- A statistic of a column that is not numeric (text, boolean, dates), or a distinct count of values that cannot be hashed, is `ERROR`. A missing column fails the `distribution` clause.
+
+The result has one clause per statistic (`distribution.mean`, `distribution.quantile` per key, `distribution.psi` ...). `observed` always holds `metric` (`mean`, `stddev`, `p95`, `sum`, `distinct_count`, `distinct_ratio`, `psi`) and `value`, so later runs can read the values back by name. See [Result format](./result-format.mdx). These checks describe the column as a whole: `split()` and the failed-row export list them as "not a row-level check".
+
+### PSI
+
+PSI compares the share of values in each bin with the reference share: PSI = sum over bins of (actual - expected) x ln(actual / expected). Common thresholds are 0.1 (no significant shift) and 0.25 (a significant shift). The check passes while PSI is at most `max_psi`.
+
+- **Numeric bins**: `edges`, strictly increasing (`.inf` and `-.inf` allowed). Bin i holds `edges[i] <= v < edges[i+1]`; the last bin also holds its right edge.
+- **Categories**: `categories`, a list of values matched exactly (`"1"` is not `1`).
+- `proportions`: the expected share of each bin, between 0 and 1. They must sum to 1 within 0.001.
+- Values outside every bin (beyond the edges, or not in `categories`) form one extra bin whose expected share is 0. `observed.outside` counts them.
+- A share of 0 (an empty bin, on either side) counts as 0.0001, so the logarithm stays finite.
+- NULLs are left out; the shares are of the non-null values.
+
+The bins can be inline or in a JSON or YAML file named by `reference`, holding `edges` (or `categories`) and `proportions`. A relative path is relative to the contract file. The file is read when the contract loads (`akad.load_contract`, `DataContractValidator(contract_path=...)`, every CLI command), so a missing or invalid file is a load error. The file must lie inside the locations the security policy allows (`AKAD_ALLOWED_LOCATIONS`, see [Security](./security.mdx)); URIs are refused. The loaded bins are kept in the contract model next to `reference`, so `akad diff` sees a change to the file's content. A contract built from a Python dict must give the bins inline.
+
+Bins are checked when the contract loads: edges must increase, there must be one proportion per bin, and the proportions must sum to 1.
+
+### Redaction
+
+Under redaction a distribution check is masked like a quality bound: the `value` of a passed check becomes `"[REDACTED]"` (a quantile, or a mean or sum over few rows, can be a cell value), and a failed check's whole `observed`. `metric`, `non_null`, `total` and `outside` stay. Under redaction mode `classified`, only checks on a `pii` or `confidential` column are masked.
+
+### `akad diff`
+
+Narrowing a bound or adding a check or a quantile is non-breaking. Widening a bound, removing a bound, check or quantile, raising `max_psi`, and any change to a PSI reference (edges, categories, proportions, or the `reference` path) are breaking.
+
 ## `on_fail` and violation limits
 
 Every check is all-or-nothing by default: one violating row fails it, and a failed check makes the run a breach. Two optional settings relax that per check. Both are new in 3.4.0; a contract that does not use them behaves as before.
@@ -334,6 +403,7 @@ Every check is all-or-nothing by default: one violating row fails it, and a fail
 | `freshness.on_fail` | `freshness` |
 | `volume.on_fail` | Every `volume.*` clause |
 | `quality[].on_fail` | Every clause of the entry |
+| `distribution[].on_fail` | Every clause of the entry |
 | `on_fail` on a rule | The rule, in `business_rules` and in every SQL rule section |
 
 ```yaml
