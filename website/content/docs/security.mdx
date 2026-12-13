@@ -160,8 +160,20 @@ class MyReader(DataReader):
 
 Outside validation, `current_policy()` returns `SecurityPolicy.from_env()`. Wrap direct reader calls in `with akad.policy.use_policy(policy):` to use another policy.
 
+## Contract files
+
+`load_contract()` reads YAML with PyYAML's safe loader, so a contract cannot create Python objects. It also refuses, with a `ContractLoadError`, a file it would otherwise spend unbounded stack, memory or time on:
+
+| Limit | Default | Refused with |
+|---|---|---|
+| File size (`akad.contract_loader.MAX_CONTRACT_BYTES`) | 5 MiB | `the file is larger than 5 MiB, the limit for a contract` |
+| Nesting (`MAX_NESTING_DEPTH`) | 100 levels of mappings and lists | `line 3, column 9: the contract is nested too deeply (more than 100 levels ...)` |
+| Values once YAML aliases are expanded (`MAX_YAML_VALUES`) | 1,000,000 | `YAML aliases (*name) expand the contract to more than 1,000,000 values` |
+
+An alias inside the value it refers to (`a: &a [*a]`) is refused too. Nesting and alias expansion are checked while the YAML is read, before validation, so a "billion laughs" file of a few hundred bytes is refused in milliseconds. Real contracts are far below every limit; a program that needs more can raise the module attribute before loading.
+
 ## Not covered
 
 - A contract can make its own rules pass, or fail.
-- Akad does not limit memory or time. A contract can ask for an expensive rule or a large dataset.
+- Apart from the contract file limits above, Akad does not limit memory or time. A contract can ask for an expensive rule or a large dataset.
 - Values read from the data appear in results unless redaction is on.

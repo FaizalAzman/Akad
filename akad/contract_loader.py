@@ -23,6 +23,18 @@ API_VERSIONS: dict[str, type[DataContract]] = {
 }
 SUPPORTED_API_VERSIONS: tuple[str, ...] = tuple(API_VERSIONS)
 
+# Limits on what load_contract reads. Real contracts are a few kilobytes, a
+# few levels deep, and repeat little; these bounds are far above that and
+# keep a wrong path (a data file), a corrupt file or a hostile one from
+# exhausting the Python stack, memory or time. Module attributes, so a
+# caller with an unusual contract can raise them.
+MAX_CONTRACT_BYTES = 5 * 1024 * 1024
+"""Largest contract file load_contract reads, in bytes (5 MiB)."""
+MAX_NESTING_DEPTH = 100
+"""Most mappings and lists nested inside each other, counting the values YAML aliases repeat."""
+MAX_YAML_VALUES = 1_000_000
+"""Most YAML values (scalars, mappings, lists) in a contract once YAML aliases are expanded."""
+
 _REQUIRED = "apiVersion, kind, metadata and dataset"
 _TOP_LEVEL_KINDS = {list: "a list", str: "a string", int: "a number", float: "a number", bool: "a boolean"}
 _STRICT_HINT = (
@@ -45,8 +57,25 @@ def load_contract(path: str | Path, *, strict: bool = True) -> DataContract:
     Unknown keys (usually typos, such as ``freshnes:``) are errors. With
     ``strict=False`` they are ignored with an :class:`UnknownContractKeyWarning`
     instead, one per key, naming the contract path and the key path.
+
+    A file larger than :data:`MAX_CONTRACT_BYTES`, nested more than
+    :data:`MAX_NESTING_DEPTH` levels, whose YAML aliases expand it past
+    :data:`MAX_YAML_VALUES` values, or with a recursive alias is refused with
+    a ``ContractLoadError`` before it is validated. A ``RecursionError`` or
+    ``MemoryError`` raised while loading also becomes a ``ContractLoadError``.
     """
     where = str(path)
+    try:
+        return _load(path, where, strict)
+    except RecursionError as exc:
+        raise ContractLoadError(
+            f"{where}: the contract is nested too deeply to load (Python's recursion limit was reached)", where,
+        ) from exc
+    except MemoryError as exc:
+        raise ContractLoadError(f"{where}: the contract is too large to load (out of memory)", where) from exc
+
+
+def _load(path: str | Path, where: str, strict: bool) -> DataContract:
     raw = _read_yaml(path, where)
     model = _model_for(raw, where)
     unknown = find_unknown_keys(model, raw)
@@ -69,18 +98,32 @@ def _message(where: str, lines: list[str], *, hint: bool = False) -> str:
 
 
 def _read_yaml(path: str | Path, where: str) -> Any:
+    limit = MAX_CONTRACT_BYTES
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        with Path(path).open("rb") as f:
+            data = f.read(limit + 1)
     except FileNotFoundError as exc:
         raise ContractLoadError(f"Contract file not found: {where}", where) from exc
+    except OSError as exc:
+        raise ContractLoadError(f"Cannot read contract {where}: {exc}", where) from exc
+    if len(data) > limit:
+        raise ContractLoadError(
+            f"{where}: the file is larger than {_size(limit)}, the limit for a contract; check that the "
+            f"path names a contract file, not a data file (the limit is "
+            f"akad.contract_loader.MAX_CONTRACT_BYTES)",
+            where,
+        )
+    try:
+        text = data.decode("utf-8")
     except UnicodeDecodeError as exc:
         raise ContractLoadError(
             f"{where}: not a UTF-8 text file (byte {exc.start}: {exc.reason})", where,
         ) from exc
-    except OSError as exc:
-        raise ContractLoadError(f"Cannot read contract {where}: {exc}", where) from exc
     try:
-        return yaml.safe_load(text)
+        return yaml.load(text, Loader=_ContractYamlLoader)  # noqa: S506 - a SafeLoader subclass
+    except _YamlLimitError as exc:
+        mark = f"line {exc.mark.line + 1}, column {exc.mark.column + 1}: " if exc.mark else ""
+        raise ContractLoadError(f"{where}: {mark}{exc.message}", where) from exc
     except yaml.MarkedYAMLError as exc:
         raise ContractLoadError(f"{where}: {_yaml_problem(exc)}", where) from exc
     except yaml.YAMLError as exc:
@@ -98,6 +141,128 @@ def _yaml_problem(exc: yaml.MarkedYAMLError) -> str:
             context += f" at line {exc.context_mark.line + 1}, column {exc.context_mark.column + 1}"
         text += f" ({context})"
     return text
+
+
+def _size(n: int) -> str:
+    mib = n / (1024 * 1024)
+    return f"{mib:g} MiB" if mib >= 1 else f"{n} bytes"
+
+
+class _YamlLimitError(yaml.YAMLError):
+    """A YAML document that is too deep, too big once its aliases are
+    expanded, or recursive. *message* is the user-facing text."""
+
+    def __init__(self, message: str, mark: Any = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.mark = mark
+
+
+class _ContractYamlLoader(yaml.SafeLoader):
+    """``yaml.SafeLoader`` with limits, checked before anything recurses deeply.
+
+    PyYAML's composer recurses once per nesting level, so a deep document hits
+    Python's recursion limit; this loader refuses nesting past
+    :data:`MAX_NESTING_DEPTH` while composing. YAML aliases (``*name``) reuse
+    the node they refer to, so a short file can describe a huge tree (the
+    "billion laughs" pattern); after composing, the tree each alias stands for
+    is counted, without expanding it, against :data:`MAX_YAML_VALUES` and
+    :data:`MAX_NESTING_DEPTH`. An alias inside the value it refers to would make
+    the contract a cycle and is refused too.
+    """
+
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._depth = 0
+        self._open_anchors: set[str] = set()
+        self._has_aliases = False
+
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(yaml.AliasEvent):
+            self._has_aliases = True
+            event = self.peek_event()
+            if event.anchor in self._open_anchors:
+                raise _YamlLimitError(
+                    f"the YAML alias *{event.anchor} is inside the value &{event.anchor} it refers to; "
+                    f"a contract cannot contain itself",
+                    event.start_mark,
+                )
+        return super().compose_node(parent, index)
+
+    def compose_sequence_node(self, anchor: str | None) -> Any:
+        return self._compose_collection(super().compose_sequence_node, anchor)
+
+    def compose_mapping_node(self, anchor: str | None) -> Any:
+        return self._compose_collection(super().compose_mapping_node, anchor)
+
+    def _compose_collection(self, compose: Any, anchor: str | None) -> Any:
+        if self._depth >= MAX_NESTING_DEPTH:
+            raise _YamlLimitError(_too_deep(), self.peek_event().start_mark)
+        self._depth += 1
+        if anchor is not None:
+            self._open_anchors.add(anchor)
+        try:
+            return compose(anchor)
+        finally:
+            self._depth -= 1
+            if anchor is not None:
+                self._open_anchors.discard(anchor)
+
+    def get_single_node(self) -> Any:
+        node = super().get_single_node()
+        if node is not None:
+            _check_expanded_size(node, self._has_aliases)
+        return node
+
+
+def _too_deep(aliases: bool = False) -> str:
+    counting = ", counting the values YAML aliases repeat" if aliases else ""
+    return (
+        f"the contract is nested too deeply (more than {MAX_NESTING_DEPTH} levels of mappings and "
+        f"lists{counting}; the limit is akad.contract_loader.MAX_NESTING_DEPTH)"
+    )
+
+
+def _check_expanded_size(root: yaml.Node, has_aliases: bool) -> None:
+    """Count the values and nesting depth of *root* with every alias expanded,
+    without expanding them: each node is visited once (an alias is the same
+    node object as its anchor) and its expanded size and depth are memoised.
+    The composer has refused cycles, so the node graph is acyclic."""
+    size: dict[int, int] = {}
+    depth: dict[int, int] = {}
+    stack: list[tuple[yaml.Node, bool]] = [(root, False)]
+    while stack:
+        node, children_done = stack.pop()
+        if id(node) in size:
+            continue
+        children = _children(node)
+        if not children_done:
+            stack.append((node, True))
+            stack.extend((child, False) for child in children if id(child) not in size)
+            continue
+        size[id(node)] = 1 + sum(size[id(c)] for c in children)
+        depth[id(node)] = 1 + max((depth[id(c)] for c in children), default=0) if _is_collection(node) else 0
+        if size[id(node)] > MAX_YAML_VALUES:
+            grows = "YAML aliases (*name) expand the contract to" if has_aliases else "the contract has"
+            raise _YamlLimitError(
+                f"{grows} more than {MAX_YAML_VALUES:,} values; a contract that large is not "
+                f"supported (the limit is akad.contract_loader.MAX_YAML_VALUES)",
+                node.start_mark,
+            )
+        if depth[id(node)] > MAX_NESTING_DEPTH:
+            raise _YamlLimitError(_too_deep(aliases=has_aliases), node.start_mark)
+
+
+def _is_collection(node: yaml.Node) -> bool:
+    return isinstance(node, (yaml.SequenceNode, yaml.MappingNode))
+
+
+def _children(node: yaml.Node) -> list[yaml.Node]:
+    if isinstance(node, yaml.SequenceNode):
+        return list(node.value)
+    if isinstance(node, yaml.MappingNode):
+        return [n for pair in node.value for n in pair]
+    return []
 
 
 def _model_for(raw: Any, where: str) -> type[DataContract]:

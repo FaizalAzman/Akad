@@ -22,7 +22,9 @@ class AkadError(Exception):
 
 class ContractLoadError(AkadError, ValueError):
     """A contract file could not be loaded: it is missing or unreadable, is not
-    valid YAML, is empty or not a mapping, has an unsupported ``apiVersion``,
+    valid YAML, is too large or nested too deeply (see
+    :data:`akad.contract_loader.MAX_CONTRACT_BYTES` and the limits next to it),
+    is empty or not a mapping, has an unsupported ``apiVersion``,
     has unknown keys (unless loaded with ``strict=False``) or does not validate.
 
     The original exception (``FileNotFoundError``, ``yaml.YAMLError``,
