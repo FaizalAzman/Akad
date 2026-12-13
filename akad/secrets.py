@@ -7,31 +7,78 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
+from typing import NamedTuple
 
 from akad.models.result import ClauseResult, ClauseStatus, ValidationResult
+from akad.policy import POLICY_REFUSAL, SecurityPolicy, current_policy
 
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
-def resolve_env_vars(value: str) -> str:
+def resolve_env_vars(
+    value: str,
+    policy: SecurityPolicy | None = None,
+    *,
+    field_name: str = "dataset.connection_string",
+) -> str:
     """Substitute ``${VAR_NAME}`` placeholders from ``os.environ``.
 
-    Raises :exc:`ValueError` if any referenced environment variable is unset.
+    Only names the operator's security policy allows are substituted
+    (*policy*, by default :func:`akad.policy.current_policy`).
+
+    Raises :exc:`akad.policy.SecurityPolicyError` naming any variable the
+    policy does not allow, and :exc:`ValueError` if an allowed variable is unset.
     """
+    return interpolate_env_vars(value, policy, field_name=field_name).value
+
+
+class Interpolated(NamedTuple):
+    """Result of :func:`interpolate_env_vars`."""
+
+    value: str
+    """The string with every placeholder replaced."""
+    secrets: list[str]
+    """The substituted values, for :func:`akad.policy.scrub`."""
+    from_operator: list[bool]
+    """Per character of *value*: True if it came from an environment variable
+    (the operator), False if the contract wrote it."""
+
+
+def interpolate_env_vars(
+    value: str,
+    policy: SecurityPolicy | None = None,
+    *,
+    field_name: str = "dataset.connection_string",
+) -> Interpolated:
+    """Like :func:`resolve_env_vars`, and also return the substituted values
+    and which characters of the result came from them."""
+    names = [m.group(1) for m in _ENV_VAR_PATTERN.finditer(value)]
+    # Refused names are reported before unset ones, so a contract cannot
+    # probe which variables exist on the worker.
+    (policy or current_policy()).check_env_vars(names, field_name)
+
     missing: list[str] = []
-
-    def _replace(match: re.Match[str]) -> str:
-        var = match.group(1)
-        val = os.environ.get(var)
+    used: list[str] = []
+    parts: list[str] = []
+    from_operator: list[bool] = []
+    pos = 0
+    for match in _ENV_VAR_PATTERN.finditer(value):
+        literal = value[pos:match.start()]
+        parts.append(literal)
+        from_operator += [False] * len(literal)
+        val = os.environ.get(match.group(1))
         if val is None:
-            missing.append(var)
-            return match.group(0)
-        return val
-
-    resolved = _ENV_VAR_PATTERN.sub(_replace, value)
+            missing.append(match.group(1))
+            val = ""
+        used.append(val)
+        parts.append(val)
+        from_operator += [True] * len(val)
+        pos = match.end()
+    parts.append(value[pos:])
+    from_operator += [False] * (len(value) - pos)
     if missing:
         raise ValueError(f"Unset environment variable(s) referenced in contract: {', '.join(missing)}")
-    return resolved
+    return Interpolated("".join(parts), [u for u in used if u], from_operator)
 
 
 # Set by DataContractValidator for the length of a run, so that code which
@@ -75,7 +122,10 @@ def _target(c: ClauseResult) -> str:
 
 def _redact_error_message(message: str) -> str:
     """Keep Akad's own prefix of a run-level error ("Failed to read dataset")
-    and drop the exception text after it, which can quote data."""
+    and drop the exception text after it, which can quote data. A security
+    policy refusal is kept whole: it quotes only the contract and the policy."""
+    if message.startswith(f"{POLICY_REFUSAL}: "):
+        return message
     prefix, sep, _ = message.partition(": ")
     return f"{prefix}: {REDACTED}" if sep else REDACTED
 

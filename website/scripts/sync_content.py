@@ -31,6 +31,8 @@ API = [
     ("Profiling", ["akad.profiler.profile_dataframe", "akad.profiler.generate_contract",
                    "akad.profiler.contract_to_yaml_dict"]),
     ("Readers and redaction", ["akad.readers.registry.register_reader", "akad.secrets.redact_result"]),
+    ("Security policy", ["akad.policy.SecurityPolicy", "akad.policy.SecurityPolicyError",
+                         "akad.policy.current_policy", "akad.policy.use_policy", "akad.secrets.resolve_env_vars"]),
 ]
 
 _ROLE = re.compile(r":(?:class|meth|func|exc|attr|mod|data|obj):`~?([^`]+)`")

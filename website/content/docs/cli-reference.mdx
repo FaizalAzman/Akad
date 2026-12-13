@@ -4,7 +4,7 @@ description: "validate, check, diff, infer and trace."
 ---
 
 ```
-akad infer     --name NAME      [--format parquet|sql]  [--location PATH | --connection-string URL --table-name NAME]  [--output PATH]
+akad infer     --name NAME      [--format parquet|sql]  [--location PATH | [--connection-string URL] [--connection-env-var VAR] --table-name NAME]  [--output PATH]
 akad diff      --old PATH --new PATH  [--output text|json]
 akad check     --contract PATH  [--strict]
 akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]  [--redact | --no-redact]
@@ -37,6 +37,8 @@ The DuckDB session these rules run on reads three environment variables: `AKAD_D
 ```bash
 AKAD_DUCKDB_MEMORY_LIMIT=4GB AKAD_RULE_TIMEOUT_SECONDS=600 akad validate -c contracts/financing_book.yaml
 ```
+
+`akad validate` reads the operator's security policy from the `AKAD_ALLOWED_ENV_VARS`, `AKAD_ALLOWED_LOCATIONS`, `AKAD_ALLOW_URI_OPTIONS`, `AKAD_ALLOWED_CONNECTION_PARAMS` and `AKAD_ALLOW_ICEBERG_CATALOG_OVERRIDES` environment variables. A contract that needs more than the policy allows exits `2` with an error that names the setting to change. See [Security model](./security.mdx).
 
 ## `akad validate`: redaction
 
@@ -80,7 +82,16 @@ akad infer --name daily_sales --location data/daily_sales.parquet \
   --output contracts/daily_sales.yaml
 ```
 
-For a SQL dataset, pass `--format sql --connection-string ... --table-name ...` instead of `--location`.
+For a SQL dataset, pass `--format sql --table-name ...` and the connection instead of `--location`. The connection string is never written to the contract. The contract gets a placeholder, `connection_string: ${DATABASE_URL}`, and `akad infer` prints a warning that says which variable to set. `--connection-env-var NAME` picks another variable name. Without `--connection-string`, `akad infer` reads the connection string from that variable, which also keeps it out of your shell history:
+
+```bash
+export WAREHOUSE_DSN='postgresql://akad:...@warehouse.internal:5432/finance'
+akad infer --name daily_sales --format sql --connection-env-var WAREHOUSE_DSN \
+  --table-name finance.daily_sales --output contracts/daily_sales.yaml
+# contract: connection_string: ${WAREHOUSE_DSN}
+```
+
+`akad validate` then needs `WAREHOUSE_DSN` set and allowed: `AKAD_ALLOWED_ENV_VARS=WAREHOUSE_DSN`. See [Security model](./security.mdx). `akad infer` itself is not limited by the security policy, because you typed the location or connection string yourself.
 
 Treat the output as a **starting point, not a finished contract**. Every inferred rule reflects what the data happened to look like when profiled, not necessarily what it should enforce:
 

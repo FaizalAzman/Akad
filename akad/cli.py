@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import warnings
 from collections.abc import Iterable
@@ -108,35 +109,69 @@ def infer(
     name:              str = typer.Option(..., "--name", "-n", help="Contract name"),
     dataset_format:    str = typer.Option("parquet", "--format", "-f", help="Dataset format: parquet|sql"),
     location:          str | None = typer.Option(None, "--location", help="Parquet path (format=parquet)"),
-    connection_string: str | None = typer.Option(None, "--connection-string", help="DB connection string (format=sql)"),
+    connection_string: str | None = typer.Option(None, "--connection-string", help="DB connection string (format=sql); not written to the contract"),
+    connection_env_var: str | None = typer.Option(None, "--connection-env-var", help="Environment variable the contract reads the connection string from (format=sql, default DATABASE_URL). Without --connection-string, the DSN is read from it"),
     table_name:        str | None = typer.Option(None, "--table-name", help="Table name (format=sql)"),
     owner_team:        str = typer.Option("TODO", "--owner-team", help="Owner team — fill in before publishing"),
     owner_email:       str = typer.Option("TODO@example.com", "--owner-email", help="Owner email — fill in before publishing"),
     output:            Path | None = typer.Option(None, "--output", "-o", help="Write YAML to this path instead of stdout"),
 ) -> None:
-    """Profile a dataset and scaffold a starter contract YAML."""
+    """Profile a dataset and scaffold a starter contract YAML.
+
+    For SQL, the contract gets a ``${VAR}`` placeholder, never the connection string itself.
+    """
     import yaml
 
     from akad.models.contract import DatasetSpec
+    from akad.policy import SecurityPolicy, use_policy
     from akad.profiler import contract_to_yaml_dict, generate_contract
     from akad.readers.parquet_reader import ParquetReader
     from akad.readers.sql_reader import SQLReader
 
+    placeholder: str | None = None
     if dataset_format == "parquet":
         if not location:
             typer.echo("Error: --location is required for --format parquet", err=True)
             raise typer.Exit(code=2)
-        df = ParquetReader().read(DatasetSpec(format="parquet", location=location))
+        spec = DatasetSpec(format="parquet", location=location)
+        reader: ParquetReader | SQLReader = ParquetReader()
     elif dataset_format == "sql":
-        if not connection_string or not table_name:
-            typer.echo("Error: --connection-string and --table-name are required for --format sql", err=True)
+        if not (connection_string or connection_env_var) or not table_name:
+            typer.echo(
+                "Error: --connection-string and --table-name are required for --format sql "
+                "(or pass --connection-env-var NAME instead of --connection-string)",
+                err=True,
+            )
             raise typer.Exit(code=2)
-        df = SQLReader().read(DatasetSpec(
-            format="sql", connection_string=connection_string, table_name=table_name,
-        ))
+        placeholder, var_name = _connection_placeholder(connection_string, connection_env_var)
+        spec = DatasetSpec(format="sql", connection_string=connection_string or placeholder, table_name=table_name)
+        reader = SQLReader()
+        if connection_string and connection_string != placeholder:
+            typer.echo(
+                f"Warning: the connection string was not written to the contract; it reads {placeholder} "
+                f"instead. Set {var_name} to the connection string where `akad validate` runs "
+                f"(--connection-env-var picks another name). A connection string typed on the command "
+                f"line can stay in shell history: next time set {var_name} and pass "
+                f"--connection-env-var {var_name} alone.",
+                err=True,
+            )
+        typer.echo(
+            f"Note: `akad validate` interpolates {placeholder} only if allowed: "
+            f"AKAD_ALLOWED_ENV_VARS={var_name}.",
+            err=True,
+        )
     else:
         typer.echo(f"Error: unsupported format '{dataset_format}' (use parquet or sql)", err=True)
         raise typer.Exit(code=2)
+
+    # The person running `akad infer` typed the location or connection string,
+    # so the contract security policy does not apply to this read.
+    try:
+        with use_policy(SecurityPolicy.unrestricted()):
+            df = reader.read(spec)
+    except Exception as exc:
+        typer.echo(f"Error: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
 
     contract = generate_contract(
         df,
@@ -146,7 +181,7 @@ def infer(
         owner_email=owner_email,
         location=location,
         table_name=table_name,
-        connection_string=connection_string,
+        connection_string=placeholder,
     )
 
     header = (
@@ -162,6 +197,24 @@ def infer(
         typer.echo(f"Wrote starter contract to {output}")
     else:
         typer.echo(text)
+
+
+_PLACEHOLDER = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_DEFAULT_CONNECTION_ENV_VAR = "DATABASE_URL"
+
+
+def _connection_placeholder(connection_string: str | None, env_var: str | None) -> tuple[str, str]:
+    """The ``${VAR}`` placeholder `akad infer` writes, and the variable name.
+
+    A connection string that is already a single placeholder is kept as is.
+    """
+    if connection_string and env_var is None and (m := _PLACEHOLDER.fullmatch(connection_string)):
+        return connection_string, m.group(1)
+    name = env_var or _DEFAULT_CONNECTION_ENV_VAR
+    if not _PLACEHOLDER.fullmatch(f"${{{name}}}"):
+        typer.echo(f"Error: --connection-env-var {name!r} is not a valid environment variable name", err=True)
+        raise typer.Exit(code=2)
+    return f"${{{name}}}", name
 
 
 @app.command()

@@ -12,6 +12,11 @@ from tests.conftest import make_validation_result
 
 
 class TestEnvVarInterpolation:
+    # Since #41 a contract may interpolate only variables the operator allows.
+    @pytest.fixture(autouse=True)
+    def _allow_test_vars(self, monkeypatch):
+        monkeypatch.setenv("AKAD_ALLOWED_ENV_VARS", "DB_PASS,MISSING_SECRET,TEST_SQLITE_PATH,NO_SUCH_DB_URL")
+
     def test_resolves_set_env_vars(self, monkeypatch):
         monkeypatch.setenv("DB_PASS", "s3cr3t")
         assert resolve_env_vars("postgresql://u:${DB_PASS}@h/db") == "postgresql://u:s3cr3t@h/db"

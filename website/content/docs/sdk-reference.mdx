@@ -22,6 +22,7 @@ validator = DataContractValidator(
     strict=False,                           # raise ValueError on unknown contract keys
     redact_values=None,                     # mask data values (None = follow AKAD_REDACT_VALUES)
     on_breach_callback=None,                # optional callable(contract, result)
+    policy=None,                            # optional SecurityPolicy (default: from AKAD_* env vars)
 )
 
 # Option B — from an already-loaded DataContract
@@ -30,6 +31,8 @@ validator = DataContractValidator(contract=my_contract)
 result = validator.validate()                  # reads from storage
 result = validator.validate_dataframe(df)      # gated in-memory pandas DataFrame or PyArrow Table/RecordBatch
 ```
+
+`policy` is the operator's `SecurityPolicy`: which environment variables, locations, and URI, connection and catalog options a contract may use when `validate()` reads from storage. Without it, Akad reads the policy from `AKAD_*` environment variables. See [Security model](./security.mdx).
 
 ### Exceptions (`on_breach: fail` only)
 

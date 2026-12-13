@@ -6,10 +6,14 @@ from typing import Any
 import pandas as pd
 
 from akad.models.contract import DatasetSpec
+from akad.policy import catalog_secrets, current_policy, scrub
 from akad.readers.base import DataReader, DataReadError
 
 
 def _load_iceberg_table(spec: DatasetSpec) -> Any:
+    # Checked before anything is imported or connected: catalog properties can
+    # name classes for pyiceberg to import and hosts to send credentials to.
+    current_policy().check_catalog_properties(spec.catalog_properties)
     try:
         from pyiceberg.catalog import load_catalog
     except ImportError as exc:
@@ -45,7 +49,8 @@ class IcebergReader(DataReader):
         except DataReadError:
             raise
         except Exception as exc:
-            raise DataReadError(f"Cannot read Iceberg table '{spec.table_name}': {exc}") from exc
+            detail = scrub(str(exc), catalog_secrets(spec.catalog_properties))
+            raise DataReadError(f"Cannot read Iceberg table '{spec.table_name}': {detail}") from None
 
     def get_last_modified(self, spec: DatasetSpec) -> float:
         try:
@@ -57,6 +62,7 @@ class IcebergReader(DataReader):
         except DataReadError:
             raise
         except Exception as exc:
+            detail = scrub(str(exc), catalog_secrets(spec.catalog_properties))
             raise DataReadError(
-                f"Cannot determine last-modified time for Iceberg table '{spec.table_name}': {exc}"
-            ) from exc
+                f"Cannot determine last-modified time for Iceberg table '{spec.table_name}': {detail}"
+            ) from None

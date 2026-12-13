@@ -47,7 +47,7 @@ These rules run on an in-memory DuckDB session with no file, network or extensio
 ### Dataset Formats & Scale
 
 - **Parquet** (local + S3/remote via `pyarrow.fs`) with automatic column pruning (`required_columns`) and filter pushdown
-- **SQL** (any SQLAlchemy database) with `${ENV_VAR}` interpolation in `connection_string`, `schema.table` support, and automatic engine disposal
+- **SQL** (any SQLAlchemy database) with `${ENV_VAR}` interpolation in `connection_string` (only variables the operator allows with `AKAD_ALLOWED_ENV_VARS`), `schema.table` support, and automatic engine disposal
 - **Apache Iceberg** (`pip install "akad-framework[iceberg]"`) with snapshot-timestamp freshness
 - **Pluggable readers** via `akad.register_reader(fmt, cls)`
 - **In-memory** `DataContractValidator.validate_dataframe()` supporting pandas DataFrames and PyArrow `Table`/`RecordBatch`
@@ -65,6 +65,10 @@ Pass `on_breach_callback` to `DataContractValidator` to integrate with your orch
 ### Redaction
 
 Set `AKAD_REDACT_VALUES=1` (or `redact_values=True`, or `akad validate --redact`) to keep values read from the data out of everything that leaves the process: `akad validate` output, Akad's logs, `DataContractError.result` and the result passed to `on_breach_callback`. The result returned by `validate()` stays complete for the caller; pass it through `akad.secrets.redact_result()` before sending it on. With redaction on, a run-level error is logged as Akad's own prefix only (`Failed to read dataset: [REDACTED]`).
+
+### Security
+
+Contracts written by other teams can run on a worker that holds your credentials, so the operator sets a security policy that no contract can change: which `${ENV_VAR}`s a connection string may use (`AKAD_ALLOWED_ENV_VARS`, none by default), which locations it may read (`AKAD_ALLOWED_LOCATIONS`), and whether it may set URI, SQL connection or Iceberg catalog options. Pass `policy=SecurityPolicy(...)` to set it in code. See [Security model](https://faizalazman.github.io/Akad/docs/security/).
 
 ---
 
