@@ -41,7 +41,7 @@ This release fixes the findings of a production-readiness audit of 3.2.0 (issues
 - **Freshness (#49):** every parseable timestamp format counts (a second text format used to be dropped, giving a false "240h old"); naive and tz-aware mixes are handled; a repeated DST hour is read as the earlier instant instead of being dropped.
 - **`akad diff` compares every contract field (#51).** Loosening volume trend limits, freshness settings, `timezone_aware`, `on_error`, anything under `datasets`, or the connection string used to print "No differences detected". A test now fails if a new contract field has no classification.
 - **`business_rules` apply `tolerance` (#86)** as `row_rules` do; it was accepted and ignored.
-- `lookup` rules number rows by their stable row id; `compare_previous` checks repeated previous rows in its own query (#50). Integer literals beyond ±(2^127 − 1) and NUL bytes outside strings are refused; a NUL inside a text literal works on DuckDB 1.1 (#56).
+- `lookup` rules number rows by their stable row id; `compare_previous` checks repeated previous rows in its own query (#50). Integer literals beyond +/-(2^127 - 1) and NUL bytes outside strings are refused; a NUL inside a text literal works on DuckDB 1.1 (#56).
 - The CLI no longer prints an evaluation error twice, no longer shows tracebacks, and importing `akad.cli` no longer reconfigures `sys.stdout` (#53).
 
 ### Added
