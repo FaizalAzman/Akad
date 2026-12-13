@@ -102,8 +102,11 @@ class ClauseResult:
     """The outcome of one contract clause or rule.
 
     *expected* and *observed* may hold any value; :meth:`to_dict` converts
-    them with :func:`json_safe`. *message* is the human-readable explanation
-    (empty for a pass).
+    them with :func:`json_safe`. Built-in clauses put a dict in each, with the
+    keys :data:`akad.result_schema.BUILTIN_CLAUSE_TYPES` lists for the clause
+    type (``{"error": ...}`` / ``{"reason": ...}`` as *observed* of an ERROR /
+    SKIPPED clause). *message* is the human-readable explanation (empty for a
+    pass).
     """
 
     clause_type:   str

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from typing import Any
 
 import pandas as pd
 
@@ -8,7 +9,7 @@ from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus
 from akad.rules import grain as grains
 from akad.validators.base import Validator
-from akad.validators.percent import percentage, within_percentage
+from akad.validators.percent import percentage, reported, within_percentage
 
 _TREND_CLAUSES = (
     ("volume.max_drop_percentage", "max_drop_percentage", "drop"),
@@ -50,14 +51,14 @@ class VolumeValidator(Validator):
         if contract.volume.min_rows is not None:
             results.append(ClauseResult.check(
                 "volume.min_rows", None, row_count >= contract.volume.min_rows,
-                expected=f">= {contract.volume.min_rows} rows", observed=f"{row_count} rows",
+                expected={"min_rows": contract.volume.min_rows}, observed={"rows": row_count},
                 fail_message=f"Row count {row_count} is below minimum {contract.volume.min_rows}",
             ))
 
         if contract.volume.max_rows is not None:
             results.append(ClauseResult.check(
                 "volume.max_rows", None, row_count <= contract.volume.max_rows,
-                expected=f"<= {contract.volume.max_rows} rows", observed=f"{row_count} rows",
+                expected={"max_rows": contract.volume.max_rows}, observed={"rows": row_count},
                 fail_message=f"Row count {row_count} exceeds maximum {contract.volume.max_rows}",
             ))
 
@@ -79,19 +80,20 @@ def _trend_limits(contract: DataContract) -> list[tuple[str, float, str]]:
 
 
 def _not_checked(
-    contract: DataContract, status: ClauseStatus, observed: str, message: str,
+    contract: DataContract, status: ClauseStatus, observed: dict[str, Any], message: str,
 ) -> list[ClauseResult]:
-    """One SKIPPED or ERROR clause per configured trend limit."""
+    """One SKIPPED or ERROR clause per configured trend limit. *observed* is
+    ``{"reason": ...}`` for SKIPPED, ``{"error": ...}`` for ERROR."""
     return [
         ClauseResult(
             clause_type=clause_type,
             clause_target=None,
             status=status,
-            expected=f"{kind} <= {limit}%",
-            observed=observed,
+            expected={"max_percentage": limit},
+            observed=dict(observed),
             message=f"{clause_type} not checked: {message}",
         )
-        for clause_type, limit, kind in _trend_limits(contract)
+        for clause_type, limit, _kind in _trend_limits(contract)
     ]
 
 
@@ -118,27 +120,29 @@ def _check_volume_trends(
     """
     if contract.periods is None:
         return _not_checked(
-            contract, ClauseStatus.SKIPPED, "no periods section",
+            contract, ClauseStatus.SKIPPED, {"reason": "no periods section"},
             "the contract has no 'periods' section; add periods.column (and periods.grain) "
             "to name the column that holds each row's period",
         )
     column, grain = contract.periods.column, contract.periods.grain
     if column not in df.columns:
         return _not_checked(
-            contract, ClauseStatus.ERROR, f"column {column!r} missing",
+            contract, ClauseStatus.ERROR, {"error": f"column {column!r} missing"},
             f"period column {column!r} (periods.column) not found in the dataset",
         )
     start, unreadable = grains.normalise(df[column], grain)
     if unreadable.any():
         return _not_checked(
-            contract, ClauseStatus.ERROR, "unreadable period value(s)",
+            contract, ClauseStatus.ERROR, {"error": "unreadable period value(s)"},
             grains.unreadable_message(df[column], unreadable, grain, column),
         )
     present = start.dropna()
     if batch is not None:
         current = pd.Timestamp(batch[1])
     elif present.empty:
-        return _not_checked(contract, ClauseStatus.SKIPPED, "no periods", f"column {column!r} has no period values")
+        return _not_checked(
+            contract, ClauseStatus.SKIPPED, {"reason": "no periods"}, f"column {column!r} has no period values",
+        )
     else:
         current = pd.Timestamp(present.max())
     return _compare_with_previous(contract, present, current, grain)
@@ -157,14 +161,20 @@ def _compare_with_previous(
     prev_name = grains.format_period(previous, grain)
 
     gap = gap_change = ""
+    counts_seen: dict[str, Any] = {
+        "previous_period": prev_name, "previous_rows": prev_count,
+        "current_period": curr_name, "current_rows": curr_count,
+    }
     if prev_count == 0:
         earlier = present[present < previous]
         if earlier.empty:
             return _not_checked(
-                contract, ClauseStatus.SKIPPED, f"no rows before {curr_name}",
+                contract, ClauseStatus.SKIPPED, {"reason": "no earlier rows", "current_period": curr_name},
                 f"no rows in {prev_name} or any earlier {grain} to compare {curr_name} with",
             )
         last_earlier = pd.Timestamp(earlier.max())
+        counts_seen["earlier_period"] = grains.format_period(last_earlier, grain)
+        counts_seen["earlier_rows"] = int(counts[last_earlier])
         gap_change = f"{grains.format_period(last_earlier, grain)}: {int(counts[last_earlier])} -> {prev_name}: 0"
         gap = (
             f"{prev_name} has no rows; the last earlier {grain} with rows is "
@@ -195,8 +205,8 @@ def _compare_with_previous(
             clause_type,
             None,
             within_percentage(moved, base, limit),
-            expected=f"{kind} <= {limit}%",
-            observed=f"{kind} = {shown} ({shown_change})",
+            expected={"max_percentage": limit},
+            observed={"percentage": reported(pct), **counts_seen},
             fail_message=fail_message,
         ))
     return results

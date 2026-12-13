@@ -307,6 +307,6 @@ def test_schema_results_unchanged_on_random_data() -> None:
     }
     observed = {r.clause_target: r.observed for r in results if r.clause_type == "schema.allowed_values"}
     assert observed == {
-        "segment": "unexpected values: ['other']",
-        "stage": f"unexpected values: {_old_unexpected(df['stage'], [1, 2, 3])}",
+        "segment": {"unexpected": ["other"], "count": 1},
+        "stage": {"unexpected": _old_unexpected(df["stage"], [1, 2, 3]), "count": 1},
     }

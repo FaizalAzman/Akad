@@ -119,7 +119,7 @@ class TestParquetDirectories:
         ]})
         res = validate(contract)
         assert res.overall_status == OverallStatus.BREACH
-        assert "2024-07" in _clauses(res, "schema.allowed_values")[0].observed
+        assert "2024-07" in _clauses(res, "schema.allowed_values")[0].observed["unexpected"]
 
     def test_integer_partition_works_as_period_column(self, tmp_path):
         d = tmp_path / "by_month"
@@ -187,7 +187,7 @@ class TestIntegersStayIntegers:
         assert _clauses(res, "quality.duplicate_percentage")[0].status == ClauseStatus.PASS
         max_clause = _clauses(res, "quality.max_value")[0]
         assert max_clause.status == ClauseStatus.FAIL
-        assert max_clause.observed == str(BIG)
+        assert max_clause.observed == {"max": BIG}
         assert all(c.status == ClauseStatus.PASS for c in _clauses(res, "schema.column_type"))
 
     def test_quality_bound_compares_numpy_int64_exactly(self):
@@ -296,7 +296,7 @@ class TestSqlReaderKeepsIntegers:
         assert _clauses(res, "quality.duplicate_percentage")[0].status == ClauseStatus.PASS
         max_clause = _clauses(res, "quality.max_value")[0]
         assert max_clause.status == ClauseStatus.FAIL
-        assert max_clause.observed == str(BIG)
+        assert max_clause.observed == {"max": BIG}
         assert all(c.status == ClauseStatus.PASS for c in _clauses(res, "schema.column_type"))
 
 
@@ -323,12 +323,12 @@ class TestDuplicateColumns:
         dup = _clauses(res, "schema.duplicate_columns")
         assert len(dup) == 1
         assert dup[0].clause_target == "a" and dup[0].status == ClauseStatus.FAIL
-        assert "2 columns" in dup[0].observed
+        assert dup[0].observed == {"count": 2}
         assert _clauses(res, "schema.allowed_values")[0].status == ClauseStatus.FAIL
         assert _clauses(res, "quality.min_value")[0].status == ClauseStatus.FAIL
         # Checks read the first column named "a" ([1, 3]).
-        assert _clauses(res, "quality.min_value")[0].observed == "1"
-        assert _clauses(res, "business_rule")[0].observed == "1 violating row(s)"
+        assert _clauses(res, "quality.min_value")[0].observed == {"min": 1}
+        assert _clauses(res, "business_rule")[0].observed == {"violating_rows": 1}
 
     def test_reported_without_a_schema_section(self, df):
         res = validate_dataframe(df, _contract(quality=[{"column": "a", "max_null_percentage": 0}]))
@@ -339,8 +339,8 @@ class TestDuplicateColumns:
     def test_one_clause_per_repeated_name(self):
         df = pd.DataFrame([[1, 2, 3, 4, 5]], columns=["a", "a", "b", "b", "b"])
         res = validate_dataframe(df, _contract())
-        assert {(c.clause_target, c.observed) for c in _clauses(res, "schema.duplicate_columns")} == {
-            ("a", '2 columns named "a"'), ("b", '3 columns named "b"'),
+        assert {(c.clause_target, c.observed["count"]) for c in _clauses(res, "schema.duplicate_columns")} == {
+            ("a", 2), ("b", 3),
         }
 
     def test_validators_called_directly_handle_duplicates(self, df, contract):

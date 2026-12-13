@@ -119,12 +119,12 @@ CLI output usually ends up in CI and scheduler logs, so set `AKAD_REDACT_VALUES=
 AKAD_REDACT_VALUES=1 akad validate -c contracts/sales.yaml
 # ✗ sales v1.0.0: BREACH
 # Failed clauses:
-#   - [quality.min_value] [amount] quality.min_value on "amount" failed: expected >= 0.0 (observed values redacted)
-#   - [business_rule] [positive_amount] business_rule on "positive_amount" failed: expected 0 violating rows (observed values redacted)
+#   - [quality.min_value] [amount] quality.min_value on "amount" failed: expected min=0.0 (observed values redacted)
+#   - [business_rule] [positive_amount] business_rule on "positive_amount" failed: expected violating_rows=0, assertion=amount > 0 (observed values redacted)
 #       keys: (sale_id=[REDACTED])
 ```
 
-See [Redaction](./sdk-reference.mdx#redaction) for what is masked in the SDK.
+See [Redaction](./sdk-reference.mdx#redaction) for what is masked in the SDK, and [Result format](./result-format.mdx#redaction) for what happens to `observed` in each clause.
 
 ## `akad trace`: which clause does each rule enforce
 

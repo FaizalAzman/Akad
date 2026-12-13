@@ -145,7 +145,7 @@
           ]
         },
         "expected": {
-          "description": "What the contract asks for. Any JSON value. Numbers stay numbers; Decimal values are strings (every digit kept); dates and datetimes are ISO 8601 strings; NaN and infinities are the strings \"NaN\", \"Infinity\" and \"-Infinity\".",
+          "description": "What the contract asks for: an object for built-in clauses (see allOf). Any JSON value. Numbers stay numbers; Decimal values are strings (every digit kept); dates and datetimes are ISO 8601 strings; NaN and infinities are the strings \"NaN\", \"Infinity\" and \"-Infinity\".",
           "type": [
             "null",
             "boolean",
@@ -156,7 +156,7 @@
           ]
         },
         "observed": {
-          "description": "What the data showed. Any JSON value. Numbers stay numbers; Decimal values are strings (every digit kept); dates and datetimes are ISO 8601 strings; NaN and infinities are the strings \"NaN\", \"Infinity\" and \"-Infinity\".",
+          "description": "What the data showed: an object for built-in clauses (see allOf), or \"[REDACTED]\" for a failed or errored clause of a redacted result. Any JSON value. Numbers stay numbers; Decimal values are strings (every digit kept); dates and datetimes are ISO 8601 strings; NaN and infinities are the strings \"NaN\", \"Infinity\" and \"-Infinity\".",
           "type": [
             "null",
             "boolean",
@@ -187,6 +187,1822 @@
           "items": {
             "type": "object"
           }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "enum": [
+                  "schema.duplicate_columns",
+                  "schema.column_exists",
+                  "schema.column_type",
+                  "schema.column_nullable",
+                  "schema.allowed_values",
+                  "schema.no_extra_columns",
+                  "quality",
+                  "quality.null_percentage",
+                  "quality.duplicate_percentage",
+                  "quality.min_value",
+                  "quality.max_value",
+                  "volume.min_rows",
+                  "volume.max_rows",
+                  "volume.max_drop_percentage",
+                  "volume.max_spike_percentage",
+                  "freshness",
+                  "business_rule",
+                  "business_rule.error",
+                  "row_rule",
+                  "aggregate_rule",
+                  "reconciliation_rule",
+                  "temporal_rule",
+                  "transition_rule",
+                  "row_rule.error",
+                  "aggregate_rule.error",
+                  "reconciliation_rule.error",
+                  "temporal_rule.error",
+                  "transition_rule.error",
+                  "periods",
+                  "RuleContext",
+                  "SchemaValidator",
+                  "FreshnessValidator",
+                  "VolumeValidator",
+                  "QualityValidator",
+                  "BusinessRuleValidator",
+                  "RowValidator",
+                  "AggregateValidator",
+                  "ReconciliationValidator",
+                  "TemporalValidator",
+                  "TransitionValidator"
+                ]
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "ERROR"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "$ref": "#/$defs/error_observed"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "SKIPPED"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "$ref": "#/$defs/skipped_observed"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "schema.duplicate_columns"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "count"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "count"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "schema.column_exists"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "present"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "present"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "schema.column_type"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "type"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "dtype"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "schema.column_nullable"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "nulls"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "nulls"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "schema.allowed_values"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "allowed"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "unexpected",
+                            "count"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "schema.no_extra_columns"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "extra_columns"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "extra_columns"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "present"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "present"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.null_percentage"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "max_percentage"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "percentage",
+                            "count",
+                            "total"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.duplicate_percentage"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "max_percentage"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "percentage",
+                            "count",
+                            "total"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.min_value"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "min"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "min"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.max_value"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "max"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "max"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "volume.min_rows"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "min_rows"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "rows"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "volume.max_rows"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "max_rows"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "rows"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "volume.max_drop_percentage"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "max_percentage"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "percentage",
+                            "previous_period",
+                            "previous_rows",
+                            "current_period",
+                            "current_rows"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "volume.max_spike_percentage"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "max_percentage"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "percentage",
+                            "previous_period",
+                            "previous_rows",
+                            "current_period",
+                            "current_rows"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "freshness"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "max_age_hours",
+                  "via"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "age_hours",
+                            "latest"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "business_rule"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_rows",
+                  "assertion"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "violating_rows"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "business_rule.error"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_rows",
+                  "assertion"
+                ]
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "row_rule"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys",
+                  "assertion"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "violating_keys"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "aggregate_rule"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys",
+                  "assertion"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "violating_keys"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "reconciliation_rule"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys",
+                  "assertion"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "violating_keys"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "temporal_rule"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys",
+                  "assertion"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "violating_keys"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "transition_rule"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys",
+                  "assertion"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "violating_keys"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "row_rule.error"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys"
+                ]
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "aggregate_rule.error"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys"
+                ]
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "reconciliation_rule.error"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys"
+                ]
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "temporal_rule.error"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys"
+                ]
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "transition_rule.error"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "violating_keys"
+                ]
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "periods"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "RuleContext"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "SchemaValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "FreshnessValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "VolumeValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "QualityValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "BusinessRuleValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "RowValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "AggregateValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "ReconciliationValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "TemporalValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "TransitionValidator"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": []
+              },
+              "status": {
+                "const": "ERROR"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "redacted": {
+      "description": "observed of a failed or errored clause in a redacted result.",
+      "const": "[REDACTED]"
+    },
+    "error_observed": {
+      "description": "observed of an ERROR clause: why it could not be evaluated.",
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string"
+        }
+      }
+    },
+    "skipped_observed": {
+      "description": "observed of a SKIPPED clause: why it was not checked.",
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "type": "string"
         }
       }
     }

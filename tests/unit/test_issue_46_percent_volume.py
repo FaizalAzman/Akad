@@ -35,6 +35,20 @@ def _trend_contract(grain: str = "month", **volume: object) -> DataContract:
     return _contract(periods={"column": "period", "grain": grain}, volume=volume)
 
 
+def _trend(
+    pct: float, prev: str, prev_rows: int, cur: str, cur_rows: int,
+    earlier: str | None = None, earlier_rows: int | None = None,
+) -> dict[str, object]:
+    """``observed`` of a volume trend clause."""
+    out: dict[str, object] = {
+        "percentage": pct, "previous_period": prev, "previous_rows": prev_rows,
+        "current_period": cur, "current_rows": cur_rows,
+    }
+    if earlier is not None:
+        out.update(earlier_period=earlier, earlier_rows=earlier_rows)
+    return out
+
+
 def _periods(**counts: int) -> pd.DataFrame:
     """A frame with *count* rows for each period, in the order given. Keys use
     '_' for '-' (``p2024_9=3``)."""
@@ -89,7 +103,7 @@ class TestQualityPercentBoundary:
         df = pd.DataFrame({"x": [np.nan] * 7 + list(range(93))})
         res = QualityValidator().validate(df, _contract(quality=[{"column": "x", "max_null_percentage": 7}]), None)
         assert res[0].status == ClauseStatus.PASS
-        assert res[0].observed == "7.00%"
+        assert res[0].observed == {"percentage": 7.0, "count": 7, "total": 100}
 
     def test_null_percentage_above_limit_fails_with_same_message(self):
         df = pd.DataFrame({"x": [np.nan] * 8 + list(range(92))})
@@ -104,7 +118,7 @@ class TestQualityPercentBoundary:
         rule = {"column": "x", "max_duplicate_percentage": 28}
         res = QualityValidator().validate(df, _contract(quality=[rule]), None)
         assert res[0].status == ClauseStatus.PASS
-        assert res[0].observed == "28.00%"
+        assert res[0].observed == {"percentage": 28.0, "count": 7, "total": 25}
         rule = {"column": "x", "max_duplicate_percentage": 27.99}
         assert QualityValidator().validate(df, _contract(quality=[rule]), None)[0].status == ClauseStatus.FAIL
 
@@ -116,7 +130,7 @@ class TestTrendExactLimits:
         res = validate_dataframe(_periods(p2024_01=100, p2024_02=93), _trend_contract(max_drop_percentage=7))
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.PASS
-        assert drop.observed == "drop = 7.0% (2024-01: 100 -> 2024-02: 93)"
+        assert drop.observed == _trend(7.0, "2024-01", 100, "2024-02", 93)
 
     def test_drop_above_limit_fails(self):
         res = validate_dataframe(_periods(p2024_01=100, p2024_02=92), _trend_contract(max_drop_percentage=7))
@@ -140,21 +154,21 @@ class TestTrendPeriodOrder:
         )
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.FAIL
-        assert drop.observed == "drop = 90.0% (2024-09: 100 -> 2024-10: 10)"
+        assert drop.observed == _trend(90.0, "2024-09", 100, "2024-10", 10)
         assert _clause(res.clause_results, SPIKE).status == ClauseStatus.PASS
 
     def test_padded_and_unpadded_spellings_are_one_month(self):
         df = pd.DataFrame({"period": ["2024-9"] * 50 + ["2024-09"] * 50 + ["2024-10"] * 100})
         res = validate_dataframe(df, _trend_contract(max_drop_percentage=0, max_spike_percentage=0))
         assert _clause(res.clause_results, DROP).status == ClauseStatus.PASS
-        assert _clause(res.clause_results, SPIKE).observed == "spike = 0.0% (2024-09: 100 -> 2024-10: 100)"
+        assert _clause(res.clause_results, SPIKE).observed == _trend(0.0, "2024-09", 100, "2024-10", 100)
 
     def test_quarter_grain_crosses_the_year(self):
         df = pd.DataFrame({"period": ["2024-Q3"] * 10 + ["2024-Q4"] * 100 + ["2025Q1"] * 50})
         res = validate_dataframe(df, _trend_contract("quarter", max_drop_percentage=50))
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.PASS
-        assert drop.observed == "drop = 50.0% (2024-Q4: 100 -> 2025-Q1: 50)"
+        assert drop.observed == _trend(50.0, "2024-Q4", 100, "2025-Q1", 50)
 
     def test_quarter_grain_reads_dates_and_detects_a_missing_quarter(self):
         df = pd.DataFrame({"period": pd.to_datetime(["2024-01-15"] * 10 + ["2024-07-03"] * 10)})
@@ -168,21 +182,21 @@ class TestTrendPeriodOrder:
         res = validate_dataframe(df, _trend_contract("day", max_drop_percentage=50))
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.PASS
-        assert drop.observed == "drop = 50.0% (2024-02-29: 10 -> 2024-03-01: 5)"
+        assert drop.observed == _trend(50.0, "2024-02-29", 10, "2024-03-01", 5)
 
     def test_day_grain_missing_day_is_not_bridged(self):
         df = pd.DataFrame({"period": ["2024-02-27"] * 10 + ["2024-02-29"] * 10})
         res = validate_dataframe(df, _trend_contract("day", max_drop_percentage=50))
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.FAIL
-        assert drop.observed == "drop = 100.0% (2024-02-27: 10 -> 2024-02-28: 0)"
+        assert drop.observed == _trend(100.0, "2024-02-28", 0, "2024-02-29", 10, "2024-02-27", 10)
 
     def test_week_grain(self):
         df = pd.DataFrame({"period": ["2024-W52"] * 10 + ["2025-W01"] * 10})
         res = validate_dataframe(df, _trend_contract("week", max_drop_percentage=0))
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.PASS
-        assert drop.observed == "drop = 0.0% (2024-12-23: 10 -> 2024-12-30: 10)"
+        assert drop.observed == _trend(0.0, "2024-12-23", 10, "2024-12-30", 10)
 
 
 # ── volume trend: gaps and missing history ─────────────────────────────────
@@ -195,10 +209,11 @@ class TestTrendGaps:
         drop = _clause(res.clause_results, DROP)
         spike = _clause(res.clause_results, SPIKE)
         assert drop.status == ClauseStatus.FAIL
-        assert drop.observed == "drop = 100.0% (2024-04: 100 -> 2024-05: 0)"
+        assert drop.observed == _trend(100.0, "2024-05", 0, "2024-06", 100, "2024-04", 100)
         assert "2024-05 has no rows" in drop.message and "never bridges a gap" in drop.message
         assert spike.status == ClauseStatus.FAIL
-        assert spike.observed == "spike = unbounded (2024-05: 0 -> 2024-06: 100)"
+        assert spike.observed == _trend(math.inf, "2024-05", 0, "2024-06", 100, "2024-04", 100)
+        assert spike.to_dict()["observed"]["percentage"] == "Infinity"
 
     def test_gap_passes_a_drop_limit_of_100_percent(self):
         res = validate_dataframe(_periods(p2024_04=100, p2024_06=100), _trend_contract(max_drop_percentage=100))
@@ -250,7 +265,7 @@ class TestTrendBatch:
         res = validate_dataframe(df, _trend_contract(max_drop_percentage=10), periods="2024-05")
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.FAIL
-        assert drop.observed == "drop = 90.0% (2024-04: 100 -> 2024-05: 10)"
+        assert drop.observed == _trend(90.0, "2024-04", 100, "2024-05", 10)
 
     def test_scope_filtered_one_period_batch_compares_with_previous_period_in_full_data(self):
         df = _periods(p2024_05=100, p2024_06=10)
@@ -258,9 +273,9 @@ class TestTrendBatch:
         res = validate_dataframe(df, contract, periods="2024-06")
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.FAIL
-        assert drop.observed == "drop = 90.0% (2024-05: 100 -> 2024-06: 10)"
+        assert drop.observed == _trend(90.0, "2024-05", 100, "2024-06", 10)
         # min_rows still counts only the batch.
-        assert _clause(res.clause_results, "volume.min_rows").observed == "10 rows"
+        assert _clause(res.clause_results, "volume.min_rows").observed == {"rows": 10}
 
     def test_scope_filtered_without_earlier_data_is_skipped(self):
         res = validate_dataframe(
@@ -271,7 +286,7 @@ class TestTrendBatch:
     def test_range_batch_checks_its_last_period(self):
         df = _periods(p2024_01=100, p2024_02=100, p2024_03=50, p2024_04=1)
         res = validate_dataframe(df, _trend_contract(max_drop_percentage=10), periods="2024-01..2024-03")
-        assert _clause(res.clause_results, DROP).observed == "drop = 50.0% (2024-02: 100 -> 2024-03: 50)"
+        assert _clause(res.clause_results, DROP).observed == _trend(50.0, "2024-02", 100, "2024-03", 50)
 
     def test_batch_period_without_rows_is_a_full_drop(self):
         res = validate_dataframe(
@@ -279,7 +294,7 @@ class TestTrendBatch:
         )
         drop = _clause(res.clause_results, DROP)
         assert drop.status == ClauseStatus.FAIL
-        assert drop.observed == "drop = 100.0% (2024-05: 100 -> 2024-06: 0)"
+        assert drop.observed == _trend(100.0, "2024-05", 100, "2024-06", 0)
 
     def test_batch_at_quarter_grain(self):
         df = pd.DataFrame({"period": ["2024-Q1"] * 100 + ["2024-Q2"] * 100 + ["2024-Q3"] * 1})

@@ -34,7 +34,7 @@ class TestTypedAllowedValues:
         r_bad = SchemaValidator().validate(pd.DataFrame({"stage": [1, 4]}), c, None)
         av = next(x for x in r_bad if x.clause_type == "schema.allowed_values")
         assert av.status == ClauseStatus.FAIL
-        assert "4" in av.observed
+        assert av.observed == {"unexpected": [4], "count": 1}
 
 
 class TestQualityEdgeCases:
@@ -59,7 +59,7 @@ class TestQualityEdgeCases:
         c = make_contract(quality=[{"column": "k", "max_duplicate_percentage": 0.0}])
         res = QualityValidator().validate(pd.DataFrame({"k": ["a", None, None, None]}), c, None)
         assert res[0].status == ClauseStatus.PASS
-        assert res[0].observed == "0.00%"
+        assert res[0].observed == {"percentage": 0.0, "count": 0, "total": 4}
 
 
 class TestVolumeScopeWithPeriods:

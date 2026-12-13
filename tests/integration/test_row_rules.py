@@ -56,7 +56,7 @@ class TestGuardAndAssertion:
                   book([("F1", "2024-06", 120, True), ("F2", "2024-06", 10, False)]))
         assert c.status is ClauseStatus.PASS
         assert c.clause_type == "row_rule"
-        assert c.observed == "0 violating key(s)"
+        assert c.observed == {"violating_keys": 0}
 
     def test_reports_the_violating_keys(self):
         c = check({"where": "dpd > 90", "expect": "impaired_flag"},
@@ -156,7 +156,7 @@ class TestKeys:
     def test_a_duplicated_row_is_one_key(self):
         rows = [("F1", "2024-06", 120, False), ("F1", "2024-06", 120, False)]
         c = check({"where": "dpd > 90", "expect": "impaired_flag"}, book(rows))
-        assert c.observed == "1 violating key(s)"
+        assert c.observed == {"violating_keys": 1}
 
     def test_key_given_on_the_rule(self):
         rows = [("E1", "A", 5), ("E2", "A", -1)]
@@ -167,7 +167,7 @@ class TestKeys:
     def test_without_a_key_rows_are_reported_by_position(self):
         frame = pd.DataFrame({"amount": [5, -1, 3, -2]})
         c = check({"expect": "amount >= 0"}, frame, sections={"periods": None})
-        assert c.observed == "2 violating key(s)"
+        assert c.observed == {"violating_keys": 2}
         assert c.violating_keys == [{"row": 2}, {"row": 4}]
 
     def test_position_follows_the_frame_order_on_a_large_frame(self):
@@ -178,7 +178,7 @@ class TestKeys:
     def test_max_keys_caps_the_list_but_not_the_count(self):
         rows = [(f"F{i}", "2024-06", 120, False) for i in range(30)]
         c = check({"where": "dpd > 90", "expect": "impaired_flag"}, book(rows), max_keys=5)
-        assert c.observed == "30 violating key(s)"
+        assert c.observed == {"violating_keys": 30}
         assert len(c.violating_keys or []) == 5
 
     def test_another_dataset(self):
@@ -274,7 +274,7 @@ class TestBusinessRulesAreUnchanged:
         )
         c = clause(result, "B")
         assert c.clause_type == "business_rule"
-        assert c.observed == "1 violating row(s)"
+        assert c.observed == {"violating_rows": 1}
 
     def test_both_sections_can_be_used_together(self):
         result = engine.validate_dataframe(

@@ -31,7 +31,7 @@ class TestFreshnessViaFileModifiedTime:
         stale_ts = time.time() - 7200  # 2 hours ago
         results = FreshnessValidator().validate(df, contract, stale_ts)
         assert results[0].status == ClauseStatus.FAIL
-        assert "2.0h" in results[0].observed
+        assert results[0].observed["age_hours"] == pytest.approx(2.0, abs=0.01)
 
 
 class TestFreshnessViaCheckColumn:
@@ -103,7 +103,7 @@ class TestFreshnessAuditFixes:
         contract = make_contract(freshness={"max_age_hours": 24, "check_column": "ts"})
         results = FreshnessValidator().validate(df, contract, None)
         assert results[0].status == ClauseStatus.FAIL
-        assert "240." in results[0].observed
+        assert results[0].observed["age_hours"] == pytest.approx(240.0, abs=0.01)
 
     def test_all_future_dated_rows_fail(self):
         now_utc = pd.Timestamp.now(tz="UTC")
@@ -160,7 +160,7 @@ class TestMixedTextFormats:
         fresh = (pd.Timestamp.now(tz="UTC") - pd.Timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
         results = _run(pd.Series([old, fresh], dtype=object))
         assert results[0].status == ClauseStatus.PASS
-        assert results[0].observed == "age = 1.0h"
+        assert results[0].observed["age_hours"] == pytest.approx(1.0, abs=0.01)
 
     def test_every_format_is_parsed(self):
         s = pd.Series(["2024-01-01", "2024-06-01 10:00:00", "June 3, 2024 10:00", "garbage", None], dtype=object)
@@ -186,7 +186,7 @@ class TestMixedTextFormats:
     def test_empty_strings_and_nulls_only_is_error(self):
         results = _run(pd.Series(["", None, ""], dtype=object))
         assert results[0].status == ClauseStatus.ERROR
-        assert results[0].observed == "no parseable date values"
+        assert results[0].observed == {"error": "no parseable date values"}
 
 
 class TestNaiveAwareMix:
@@ -231,7 +231,7 @@ class TestNaiveAwareMix:
     def test_non_date_columns_without_numbers_are_unparseable(self):
         results = _run(pd.to_timedelta(["1h"]))
         assert results[0].status == ClauseStatus.ERROR
-        assert results[0].observed == "no parseable date values"
+        assert results[0].observed == {"error": "no parseable date values"}
 
     def test_date_objects_are_local_midnight(self):
         s = pd.Series([dt.date(2024, 7, 1)], dtype=object)
@@ -250,7 +250,7 @@ class TestEpochColumns:
         assert results[0].status == ClauseStatus.ERROR
         assert results[0].clause_target == "ts"
         assert "freshness.unit" in results[0].message
-        assert "1970" not in results[0].observed
+        assert "1970" not in str(results[0].observed)
 
     @pytest.mark.parametrize("values", [
         [1.7e9, np.nan],
@@ -267,12 +267,12 @@ class TestEpochColumns:
         epoch_s = int(time.time()) - 2 * 3600
         results = _run([epoch_s * factor, (epoch_s - 86400) * factor], unit=unit)
         assert results[0].status == ClauseStatus.PASS
-        assert results[0].observed == "age = 2.0h"
+        assert results[0].observed["age_hours"] == pytest.approx(2.0, abs=0.01)
 
     def test_numeric_text_without_unit_is_error(self):
         results = _run(pd.Series(["1700000000", "1700000060"], dtype=object))
         assert results[0].status == ClauseStatus.ERROR
-        assert results[0].observed == "numeric text without freshness.unit"
+        assert results[0].observed == {"error": "numeric text without freshness.unit"}
         assert "set freshness.unit" in results[0].message
 
     def test_unit_ignores_timezone(self):

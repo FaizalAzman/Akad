@@ -122,7 +122,7 @@ By default, a failing business rule reports only the number of violating rows. A
 
 ```json
 {"clause_type": "business_rule", "clause_target": "end_after_start", "status": "FAIL",
- "observed": "2 violating row(s)", "violating_keys": [{"order_id": "O-1042"}, {"order_id": "O-1077"}]}
+ "observed": {"violating_rows": 2}, "violating_keys": [{"order_id": "O-1042"}, {"order_id": "O-1077"}]}
 ```
 
 Expressions are checked when the contract loads (`akad check` fails on `amount >>> 0`). They may use column names, `col('any name')`, `and`/`or`/`not`, comparisons, `in` a literal list, `+ - * / // %`, and the functions `isnull`, `notnull`, `abs` and `coalesce` (also the methods `.isnull()` and `.notnull()`). A row whose expression evaluates to `NULL` is a violation, for every column dtype, as in `row_rules`: write `isnull(x) or ...` when a missing value is acceptable. On an empty dataset each business rule reports `SKIPPED`. Rule names must be unique across `business_rules` and the other rule sections.

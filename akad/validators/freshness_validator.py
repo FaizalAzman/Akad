@@ -21,6 +21,7 @@ import numbers
 import time
 import warnings
 from datetime import UTC, datetime
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -28,6 +29,7 @@ import pandas as pd
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus
 from akad.validators.base import Validator
+from akad.validators.percent import reported
 
 # Epoch units accepted by ``freshness.unit``, as divisors to seconds.
 _UNIT_PER_SECOND = {"s": 1, "ms": 1_000, "us": 1_000_000, "ns": 1_000_000_000}
@@ -225,13 +227,18 @@ class FreshnessValidator(Validator):
         now  = time.time()
 
         if spec.check_column:
+            expected: dict[str, Any] = {
+                "max_age_hours": spec.max_age_hours,
+                "max_future_skew_minutes": spec.max_future_skew_minutes,
+                "via": f"max({spec.check_column})",
+            }
             if spec.check_column not in df.columns:
                 return [ClauseResult(
                     clause_type="freshness",
                     clause_target=spec.check_column,
                     status=ClauseStatus.FAIL,
-                    expected=f'column "{spec.check_column}" present for freshness check',
-                    observed="column missing",
+                    expected=expected,
+                    observed={"age_hours": None, "latest": None},
                     message=f'Freshness check_column "{spec.check_column}" not found in dataset',
                 )]
 
@@ -242,8 +249,8 @@ class FreshnessValidator(Validator):
                     clause_type="freshness",
                     clause_target=spec.check_column,
                     status=ClauseStatus.ERROR,
-                    expected=f"age <= {spec.max_age_hours}h",
-                    observed=exc.observed,
+                    expected=expected,
+                    observed={"error": exc.observed},
                     message=exc.message,
                 )]
             if parsed.empty:
@@ -251,8 +258,8 @@ class FreshnessValidator(Validator):
                     clause_type="freshness",
                     clause_target=spec.check_column,
                     status=ClauseStatus.ERROR,
-                    expected=f"age <= {spec.max_age_hours}h",
-                    observed="no parseable date values",
+                    expected=expected,
+                    observed={"error": "no parseable date values"},
                     message=f'Column "{spec.check_column}" has no parseable date values',
                 )]
 
@@ -265,23 +272,22 @@ class FreshnessValidator(Validator):
                     clause_type="freshness",
                     clause_target=spec.check_column,
                     status=ClauseStatus.FAIL,
-                    expected=f"age <= {spec.max_age_hours}h (no future timestamps beyond {spec.max_future_skew_minutes}m)",
-                    observed=f"all timestamps in future (latest is +{ahead_h:.1f}h ahead)",
+                    expected=expected,
+                    observed=_age(now, max_val.timestamp()),
                     message=f'Column "{spec.check_column}" contains only future-dated timestamps (+{ahead_h:.1f}h ahead of now)',
                 )]
 
             last_ts = non_future.max().timestamp()
-            method  = f"max({spec.check_column})"
         elif reader_last_modified is not None:
             last_ts = reader_last_modified
-            method  = "file last-modified time"
+            expected = {"max_age_hours": spec.max_age_hours, "via": _VIA_FILE}
         else:
             return [ClauseResult(
                 clause_type="freshness",
                 clause_target=None,
                 status=ClauseStatus.ERROR,
-                expected=f"age <= {spec.max_age_hours}h",
-                observed="could not determine last update time",
+                expected={"max_age_hours": spec.max_age_hours, "via": _VIA_FILE},
+                observed={"error": "could not determine last update time"},
                 message="No check_column and no file modification time available",
             )]
 
@@ -289,6 +295,18 @@ class FreshnessValidator(Validator):
 
         return [ClauseResult.check(
             "freshness", None, age_hours <= spec.max_age_hours,
-            expected=f"age <= {spec.max_age_hours}h (via {method})", observed=f"age = {age_hours:.1f}h",
+            expected=expected, observed=_age(now, last_ts),
             fail_message=f"Dataset is {age_hours:.1f}h old, exceeds max_age_hours={spec.max_age_hours}",
         )]
+
+
+_VIA_FILE = "file last-modified time"
+
+
+def _age(now: float, latest: float) -> dict[str, Any]:
+    """``observed`` of a freshness clause: the age in hours of the newest
+    timestamp (negative when it lies in the future) and that timestamp in UTC."""
+    return {
+        "age_hours": reported((now - latest) / 3600),
+        "latest": datetime.fromtimestamp(latest, tz=UTC).isoformat(),
+    }

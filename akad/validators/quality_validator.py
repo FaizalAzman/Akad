@@ -8,7 +8,7 @@ import pandas as pd
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus
 from akad.validators.base import Validator
-from akad.validators.percent import percentage, within_percentage
+from akad.validators.percent import percentage, reported, within_percentage
 from akad.validators.schema_validator import first_occurrences
 
 
@@ -75,8 +75,8 @@ class QualityValidator(Validator):
                     clause_type="quality",
                     clause_target=rule.column,
                     status=ClauseStatus.FAIL,
-                    expected="column present",
-                    observed="column missing",
+                    expected={"present": True},
+                    observed={"present": False},
                     message=f'Quality rule failed: column "{rule.column}" not found',
                 ))
                 continue
@@ -90,8 +90,8 @@ class QualityValidator(Validator):
                     clause_type="quality",
                     clause_target=rule.column,
                     status=ClauseStatus.SKIPPED,
-                    expected="non-empty dataset",
-                    observed="0 rows",
+                    expected={"present": True},
+                    observed={"reason": "0 rows"},
                     message=f'Quality rule skipped: column "{rule.column}" has 0 rows',
                 ))
                 continue
@@ -102,7 +102,8 @@ class QualityValidator(Validator):
                 results.append(ClauseResult.check(
                     "quality.null_percentage", rule.column,
                     within_percentage(nulls, total, rule.max_null_percentage),
-                    expected=f"<= {rule.max_null_percentage}%", observed=f"{null_pct:.2f}%",
+                    expected={"max_percentage": rule.max_null_percentage},
+                    observed={"percentage": reported(null_pct), "count": nulls, "total": total},
                     fail_message=f'Column "{rule.column}" null rate {null_pct:.2f}% exceeds {rule.max_null_percentage}%',
                 ))
 
@@ -112,7 +113,8 @@ class QualityValidator(Validator):
                 results.append(ClauseResult.check(
                     "quality.duplicate_percentage", rule.column,
                     within_percentage(non_null_dups, total, rule.max_duplicate_percentage),
-                    expected=f"<= {rule.max_duplicate_percentage}%", observed=f"{dup_pct:.2f}%",
+                    expected={"max_percentage": rule.max_duplicate_percentage},
+                    observed={"percentage": reported(dup_pct), "count": non_null_dups, "total": total},
                     fail_message=f'Column "{rule.column}" duplicate rate {dup_pct:.2f}% exceeds {rule.max_duplicate_percentage}%',
                 ))
 
@@ -127,14 +129,14 @@ class QualityValidator(Validator):
 
 def _check_bound(col: ColumnStats, column: str, bound: float, *, is_min: bool) -> ClauseResult:
     clause_type = "quality.min_value" if is_min else "quality.max_value"
-    op_label = ">=" if is_min else "<="
+    key = "min" if is_min else "max"
     if col.nulls == col.total:
         return ClauseResult(
             clause_type=clause_type,
             clause_target=column,
             status=ClauseStatus.SKIPPED,
-            expected=f"{op_label} {bound}",
-            observed="all values are null",
+            expected={key: bound},
+            observed={"reason": "all values are null"},
             message=f'Column "{column}" has no non-null values to check {clause_type}',
         )
     try:
@@ -149,14 +151,14 @@ def _check_bound(col: ColumnStats, column: str, bound: float, *, is_min: bool) -
             clause_type=clause_type,
             clause_target=column,
             status=ClauseStatus.ERROR,
-            expected=f"{op_label} {bound}",
-            observed=f"incomparable column dtype ({col.series.dtype})",
+            expected={key: bound},
+            observed={"error": f"incomparable column dtype ({col.series.dtype})"},
             message=f'Column "{column}" cannot be compared with numeric bound {bound}: {exc}',
         )
     verb = "min value" if is_min else "max value"
     relation = "is below" if is_min else "exceeds"
     return ClauseResult.check(
         clause_type, column, passed,
-        expected=f"{op_label} {bound}", observed=str(obs),
+        expected={key: bound}, observed={key: obs},
         fail_message=f'Column "{column}" {verb} {obs} {relation} {bound}',
     )

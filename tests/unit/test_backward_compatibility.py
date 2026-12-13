@@ -4,7 +4,9 @@ transition rules existed load unchanged and give identical results.
 The golden files in tests/fixtures/golden were captured from the original code
 before any of these rules were added. The result golden file gained the
 result-format fields of #52 (schema_version, run_id, duration_ms,
-clause_counts); its clauses are unchanged.
+clause_counts), and #87 replaced the display strings in each clause's
+expected/observed with structured values; status and message of every clause
+are unchanged.
 """
 from __future__ import annotations
 
@@ -83,8 +85,8 @@ def _golden_result() -> dict:
     expected = json.loads((GOLDEN / "valid_transactions.result.json").read_text(encoding="utf-8"))
     if int(pd.__version__.split(".")[0]) < 3:
         for clause in expected["clause_results"]:
-            if clause["clause_type"] == "schema.column_type" and clause["observed"] == "str":
-                clause["observed"] = "object"
+            if clause["clause_type"] == "schema.column_type" and clause["observed"] == {"dtype": "str"}:
+                clause["observed"] = {"dtype": "object"}
     return expected
 
 
