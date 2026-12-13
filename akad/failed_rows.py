@@ -6,7 +6,8 @@ Two features use this module:
   invalid rows (with the names of the clauses each one failed) and the result;
 - the failed-row export (``failed_rows_dir=`` on the validator,
   ``failed_rows=`` on :func:`akad.validate`, ``akad validate --failed-rows DIR``)
-  writes one Parquet or CSV file per failing clause and a ``manifest.json``.
+  writes one Parquet or CSV file per row-level check with violating rows
+  and a ``manifest.json``.
 
 Only row-level checks name rows (:data:`ROW_LEVEL_CLAUSE_TYPES`). Checks over
 the whole dataset or a group of rows (freshness, volume, periods, aggregate
@@ -90,7 +91,7 @@ class FailedRowsFormat(StrEnum):
 
 
 class FailedRowsError(AkadError):
-    """The rows behind a failing row-level clause could not be listed, so the
+    """The violating rows of a row-level check could not be listed, so the
     rows cannot be split into valid and invalid (Akad does not guess)."""
 
 
@@ -133,7 +134,7 @@ def _key(result: ClauseResult) -> ClauseKey:
 
 @dataclass
 class RowCollector:
-    """The rows each failing row-level clause named in one run.
+    """The violating rows each row-level check named in one run.
 
     Row positions are 0-based and count the rows of the data the engine was
     given (``rows`` of them). The row-level validators check the batch of the
@@ -306,7 +307,7 @@ def split_frame(data: Any, result: ValidationResult, collector: RowCollector | N
     rows carry :data:`FAILED_CLAUSES_COLUMN`, a list of clause names. Rows
     outside the run's periods were not checked and are in neither frame.
     pandas input gives pandas frames (index kept); Arrow input gives Arrow
-    tables. Raises :class:`FailedRowsError` if a failing row-level clause
+    tables. Raises :class:`FailedRowsError` if a row-level check with violations
     could not list its rows.
     """
     data = _as_table(data)
@@ -379,7 +380,8 @@ def write_failed_rows(
     collector: RowCollector,
     output: FailedRowsOutput,
 ) -> Path:
-    """Write one file per failing row-level clause and ``manifest.json`` into
+    """Write one file per row-level check with violating rows (FAIL, WARN or
+    within a violation limit, see :func:`violated`) and ``manifest.json`` into
     ``<output.directory>/<run_id>/``, creating it. Returns the manifest's path.
 
     Each file holds the clause's failed rows, in data order: the columns
