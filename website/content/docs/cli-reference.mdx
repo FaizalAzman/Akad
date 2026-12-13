@@ -145,7 +145,7 @@ akad validate -c contracts/financing_book.yaml --failed-rows failed/
 AKAD_REDACT_VALUES=1 akad validate -c contracts/financing_book.yaml --failed-rows failed/ --failed-rows-format csv
 ```
 
-Only row-level checks name rows: nullability, allowed values, wrong-typed values in an object column, quality bounds and failing null or duplicate thresholds, business rules, row rules and `unique` aggregate rules on the primary dataset. The manifest lists the other failing clauses under `not_listed`. `--failed-rows-format` or `--failed-rows-include-values` without `--failed-rows` exits `2` before the run, and so does nothing else: the exit code is the same as without these options. A directory that cannot be written exits `2` (`Error: cannot write failed rows to DIR: ...`). See [Failed rows](./failed-rows.mdx).
+Only row-level checks name rows, whatever their status: rows that broke a `WARN` check or a check within its violation limit are written too. They are: nullability, allowed values, wrong-typed values in an object column, quality bounds and failing null or duplicate thresholds, business rules, row rules and `unique` aggregate rules on the primary dataset. The manifest lists the other failing clauses under `not_listed`. `--failed-rows-format` or `--failed-rows-include-values` without `--failed-rows` exits `2` before the run, and so does nothing else: the exit code is the same as without these options. A directory that cannot be written exits `2` (`Error: cannot write failed rows to DIR: ...`). See [Failed rows](./failed-rows.mdx).
 
 ## `akad validate`: redaction
 

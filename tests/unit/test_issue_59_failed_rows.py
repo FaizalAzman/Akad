@@ -589,3 +589,78 @@ def test_cli_json_output_prints_no_extra_lines(tmp_path):
     res = runner.invoke(app, ["validate", "-c", str(contract), "--failed-rows", str(out), "-o", "json"])
     assert res.exit_code == 1
     json.loads(res.stdout)
+
+
+# ── WARN, violation limits (#58) and Polars input (#61) ─────────────────────
+
+
+def test_warn_rows_are_invalid_and_exported(tmp_path):
+    contract = _contract(business_rules=[{"name": "positive", "expression": "amount > 0", "on_fail": "warn"}])
+    validator = DataContractValidator(contract=contract, failed_rows_dir=tmp_path, redact_values=False)
+    valid, invalid, result = validator.split(_frame())
+    assert result.overall_status == OverallStatus.COMPLIANT
+    assert result.clause_results[0].status == ClauseStatus.WARN
+    assert list(invalid["id"]) == ["B", "D"]
+    assert len(valid) == 4
+    (entry,) = _manifest(tmp_path, result)["files"]
+    assert entry["status"] == "WARN" and entry["rows"] == 2
+
+
+def test_rows_within_a_violation_limit_are_still_invalid(tmp_path):
+    pytest.importorskip("duckdb")
+    contract = _contract(
+        schema={"columns": [{"name": "status", "type": "string", "allowed_values": ["ok"], "max_violations": 5}]},
+        quality=[{"column": "amount", "min_value": 0, "max_violation_percentage": 50}],
+        business_rules=[{"name": "positive", "expression": "amount > 0", "max_violations": 5}],
+        row_rules=[{"name": "small", "expect": "amount < 35", "max_violations": 5}],
+    )
+    validator = DataContractValidator(contract=contract, failed_rows_dir=tmp_path, redact_values=False)
+    valid, invalid, result = validator.split(_frame())
+    assert result.overall_status == OverallStatus.COMPLIANT
+    assert all(c.status == ClauseStatus.PASS for c in result.clause_results)
+    by_id = dict(zip(invalid["id"], invalid[FAILED_CLAUSES_COLUMN], strict=True))
+    assert by_id == {
+        "B": ["quality.min_value(amount)", "business_rule(positive)"],
+        "C": ["schema.allowed_values(status)"],
+        "D": ["business_rule(positive)", "row_rule(small)"],   # NULL amount
+        "F": ["row_rule(small)"],
+    }
+    assert list(valid["id"]) == ["A", "E"]
+    files = {f["clause"]: f for f in _manifest(tmp_path, result)["files"]}
+    assert files["row_rule(small)"]["status"] == "PASS" and files["row_rule(small)"]["rows"] == 2
+
+
+def test_warned_threshold_names_rows_but_a_passing_one_does_not():
+    contract = _contract(quality=[
+        {"column": "status", "max_null_percentage": 10, "on_fail": "warn"},
+        {"column": "id", "max_duplicate_percentage": 50},
+    ])
+    df = pd.DataFrame({"status": ["x", None, "x"], "id": ["a", "a", "b"]})
+    _, invalid, result = DataContractValidator(contract=contract).split(df)
+    assert {c.clause_type: c.status for c in result.clause_results}["quality.null_percentage"] == ClauseStatus.WARN
+    assert list(invalid.index) == [1]
+    assert invalid[FAILED_CLAUSES_COLUMN].iloc[0] == ["quality.null_percentage(status)"]
+
+
+def test_split_accepts_polars_and_returns_arrow():
+    pl = pytest.importorskip("polars")
+    frame = pl.from_pandas(_frame().reset_index(drop=True))
+    for data in (frame, frame.lazy()):
+        valid, invalid, result = DataContractValidator(contract=_rows_contract()).split(data)
+        assert isinstance(valid, pa.Table) and isinstance(invalid, pa.Table)
+        assert invalid.column("id").to_pylist() == ["B", "C", "D"]
+        # every column comes back, not only the checked ones
+        assert "secret" in valid.column_names
+        assert valid.num_rows + invalid.num_rows == result.row_count
+        assert pl.from_arrow(valid).height == 3
+
+
+def test_export_from_polars_input_writes_every_column(tmp_path):
+    pl = pytest.importorskip("polars")
+    frame = pl.from_pandas(_frame().reset_index(drop=True)).lazy()
+    validator = DataContractValidator(contract=_contract(business_rules=BUSINESS), failed_rows_dir=tmp_path)
+    result = validator.validate_dataframe(frame)
+    (entry,) = _manifest(tmp_path, result)["files"]
+    written = pq.read_table(manifest_path(tmp_path, result.run_id).parent / entry["file"])
+    assert written.column("secret").to_pylist() == ["s2", "s4"]
+    assert written.column(ROW_COLUMN).to_pylist() == [2, 4]
