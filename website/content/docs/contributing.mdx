@@ -3,7 +3,7 @@ title: "Contributing"
 description: "Development setup, the issue-to-release flow, and the project layout."
 ---
 
-Issues and pull requests are welcome.
+Issues and pull requests are welcome. By taking part you agree to the [Code of Conduct](https://github.com/FaizalAzman/Akad/blob/main/CODE_OF_CONDUCT.md). Report security problems privately as described in [SECURITY.md](https://github.com/FaizalAzman/Akad/blob/main/SECURITY.md), not in a public issue.
 
 ## Development setup
 
@@ -12,7 +12,7 @@ git clone https://github.com/FaizalAzman/Akad.git
 cd Akad
 
 pip install uv
-uv sync --all-extras
+uv sync --all-extras   # Python 3.11 to 3.14
 
 uv run pytest
 ```
@@ -26,11 +26,11 @@ uv run ruff check .          # lint
 uv run mypy                  # type-check
 ```
 
-CI runs all three checks on every push and pull request, and all of them must pass before merge. Include tests for new behavior—the project maintains ~95% coverage (with an 85% minimum enforced in CI). Place unit tests in `tests/unit/` using `validate_dataframe()` with no real storage or network calls; place Parquet, SQLite, and DuckDB tests in `tests/integration/`.
+CI runs all three checks on every push and pull request, and all of them must pass before merge. It runs the suite on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; once more with the lowest dependency versions `pyproject.toml` allows (`uv sync --resolution lowest-direct --all-extras`), so a stale version floor fails in CI; and once with the `iceberg` extra installed. CI installs from `uv.lock` with `--locked`: if you change a dependency range, run `uv lock` and commit `uv.lock`. Include tests for new behavior—the project maintains ~95% coverage (with an 85% minimum enforced in CI). Place unit tests in `tests/unit/` using `validate_dataframe()` with no real storage or network calls; place Parquet, SQLite, DuckDB, and Iceberg tests in `tests/integration/`.
 
 ## Issues, branches and releases
 
-Every change starts with a GitHub issue, a dedicated branch (`fix/<n>-…`, `feat/<n>-…`, or `chore/<n>-…`), and a pull request that closes the issue.
+Every change starts with a GitHub issue, a dedicated branch (`fix/<n>-…`, `feat/<n>-…`, or `chore/<n>-…`), and a pull request that closes the issue. The pull request template asks for the problem, the changes, behaviour changes for users, the tests, and a ready-to-paste changelog entry.
 
 Pull requests that modify the package also cut the release. Include these updates in the same PR:
 
@@ -39,7 +39,7 @@ Pull requests that modify the package also cut the release. Include these update
 3. Add a `## [x.y.z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
 4. Update the version in the README footer.
 
-If any of these are out of sync, `tests/unit/test_release_consistency.py` will fail. On merge, the `Release` workflow (`.github/workflows/publish.yml`) detects that `v<version>` is untagged, runs the test suite, publishes to PyPI, and creates the Git tag and GitHub release from your changelog entry. Docs-only or CI-only merges without a version bump do not trigger a release.
+If any of these are out of sync, `tests/unit/test_release_consistency.py` will fail. On merge, the `Release` workflow (`.github/workflows/publish.yml`) detects that `v<version>` is untagged, runs the test suite on Ubuntu and Windows with Python 3.11 to 3.14, builds the wheel and sdist, checks them with `twine check` and smoke-tests the wheel in a clean virtual environment (`import akad`, `akad --help`), publishes to PyPI through Trusted Publishing, and creates the Git tag and GitHub release from your changelog entry. Docs-only or CI-only merges without a version bump do not trigger a release.
 
 ## Project structure
 
@@ -64,7 +64,8 @@ akad/
 │   └── fixtures/           # Sample contract YAML & golden JSON files
 ├── contracts/              # Example contracts
 ├── website/                # This site: Next.js + Fumadocs, docs in website/content/docs
-├── .github/workflows/      # CI (Python matrix, coverage gate, site build), site deploy, release
+├── .github/workflows/      # CI (OS × Python matrix, lowest-direct, extras, lint, site build), site deploy, release
+├── .github/dependabot.yml  # Weekly updates: GitHub Actions (pinned by SHA), Python (uv), website (npm)
 └── pyproject.toml
 ```
 

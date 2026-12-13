@@ -1,0 +1,52 @@
+name: Bug report
+description: Akad gives a wrong result, crashes, or behaves differently from the docs.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go to a private report instead
+        (see SECURITY.md), not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: |
+        A minimal contract (YAML) and dataset, or Python code, that shows the
+        problem. Remove any real data or secrets.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or traceback
+      description: The full error message or validation result.
+      render: text
+  - type: input
+    id: akad-version
+    attributes:
+      label: Akad version
+      description: Output of `python -c "import akad; print(akad.__version__)"`
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and operating system
+      placeholder: Python 3.12, Ubuntu 24.04
+    validations:
+      required: true
+  - type: textarea
+    id: packages
+    attributes:
+      label: Relevant package versions
+      description: pandas, pyarrow, duckdb, pyiceberg (for example from `pip list`).
+      render: text

@@ -3,7 +3,7 @@
 **Akad** (Malay/Arabic: *contract, covenant* — the term for the underlying contract of any Islamic finance product) is a lightweight, zero-infrastructure Python library and CLI for defining and enforcing data quality contracts and regulatory rules on batch datasets. Built for data engineering pipelines — works standalone, in CI, in Airflow, or on AWS Glue.
 
 [![PyPI](https://img.shields.io/pypi/v/akad-framework.svg)](https://pypi.org/project/akad-framework/)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11 | 3.12 | 3.13 | 3.14](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org/downloads/)
 [![Docs](https://img.shields.io/badge/docs-faizalazman.github.io%2FAkad-0b8a5f.svg)](https://faizalazman.github.io/Akad/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -76,6 +76,8 @@ pip install "akad-framework[rules]"          # + DuckDB for multi-row/multi-tabl
 pip install "akad-framework[iceberg]"        # + Apache Iceberg reader (pyiceberg)
 pip install "akad-framework[all]"            # everything
 ```
+
+Python 3.11 to 3.14 (tested on Linux and Windows). Minimum dependency versions are listed in the [installation guide](https://faizalazman.github.io/Akad/docs/installation/).
 
 ---
 
@@ -153,6 +155,8 @@ uv run pytest
 uv run ruff check .
 uv run mypy
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, [SECURITY.md](SECURITY.md) to report a vulnerability, and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ---
 

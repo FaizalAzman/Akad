@@ -1,10 +1,16 @@
 name: CI
 
+# Actions are pinned to full commit SHAs (the comment names the release);
+# Dependabot (.github/dependabot.yml) proposes updates.
+
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -12,18 +18,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11", "3.12"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync
+        run: uv sync --locked
 
       - name: Check the interpreter is the matrix version
         shell: bash
@@ -35,18 +43,74 @@ jobs:
       - name: Run tests with coverage gate
         run: uv run pytest --cov-fail-under=85
 
-  lint-and-security:
+  lowest-direct:
+    # Installs the lowest version every pyproject.toml floor allows (core
+    # dependencies, extras and the dev group), so a floor that no longer works
+    # fails here instead of on a user's machine.
+    name: test (lowest direct dependencies)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+
+      - name: Install the lowest allowed versions
+        run: uv sync --resolution lowest-direct --all-extras
+
+      - name: Show the installed versions
+        run: uv pip list
+
+      # --no-sync: a plain `uv run` would re-resolve to the highest versions.
+      - name: Run tests with coverage gate
+        run: uv run --no-sync pytest --cov-fail-under=85
+
+  extras:
+    # The iceberg extra is not part of the default install; this job runs the
+    # suite with it, including the tests against a real pyiceberg catalog.
+    name: test (iceberg extra, ${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
+      - name: Install dependencies with the iceberg extra
+        run: uv sync --locked --extra iceberg
+
+      - name: Check pyiceberg is installed (so its tests do not skip)
+        run: uv run python -c "import pyiceberg; print('pyiceberg', pyiceberg.__version__)"
+
+      - name: Run tests with coverage gate
+        run: uv run pytest --cov-fail-under=85
+
+  lint-and-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.11"
+
       - name: Install dependencies
-        run: uv sync --group lint
+        run: uv sync --locked --group lint
 
       - name: Ruff check (including Bandit security rules)
         run: uv run ruff check .
@@ -57,19 +121,21 @@ jobs:
   website:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
       - name: Generate the API reference and changelog pages
         run: |
-          uv sync
+          uv sync --locked
           uv run python website/scripts/sync_content.py
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm

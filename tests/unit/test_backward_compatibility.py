@@ -71,13 +71,27 @@ def _legacy_contract_with_rules():
     return type(contract).model_validate(raw)
 
 
+def _golden_result() -> dict:
+    """The golden validation result, adjusted for the installed pandas.
+
+    It was captured on pandas 3, which reports text columns as dtype "str";
+    pandas 2 reports the same columns as "object". Nothing else differs.
+    """
+    expected = json.loads((GOLDEN / "valid_transactions.result.json").read_text(encoding="utf-8"))
+    if int(pd.__version__.split(".")[0]) < 3:
+        for clause in expected["clause_results"]:
+            if clause["clause_type"] == "schema.column_type" and clause["observed"] == "str":
+                clause["observed"] = "object"
+    return expected
+
+
 class TestValidationResultIsUnchanged:
     def test_result_equals_golden(self):
         contract = _legacy_contract_with_rules()
         result = engine.validate_dataframe(
             _legacy_frame(), contract, _now=datetime(2026, 1, 1, tzinfo=UTC),
         )
-        expected = json.loads((GOLDEN / "valid_transactions.result.json").read_text(encoding="utf-8"))
+        expected = _golden_result()
         assert result.to_dict() == expected
 
 
@@ -198,7 +212,7 @@ class TestDuckDbIsOnlyNeededForNewRules:
         result = engine.validate_dataframe(
             _legacy_frame(), contract, _now=datetime(2026, 1, 1, tzinfo=UTC),
         )
-        expected = json.loads((GOLDEN / "valid_transactions.result.json").read_text(encoding="utf-8"))
+        expected = _golden_result()
         assert result.to_dict() == expected
 
     def test_new_rule_without_duckdb_is_an_error_not_a_pass(self):

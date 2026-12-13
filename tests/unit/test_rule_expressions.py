@@ -121,7 +121,8 @@ class TestOperators:
 
 class TestFunctions:
     def test_period_of(self):
-        assert ev("period_of(d1)", d1="DATE '2024-06-17'") == dt.datetime(2024, 6, 1)
+        # date_trunc on a TIMESTAMP returns DATE before DuckDB 1.5 and TIMESTAMP from 1.5 on.
+        assert ev("period_of(d1)", d1="DATE '2024-06-17'") in (dt.datetime(2024, 6, 1), dt.date(2024, 6, 1))
 
     def test_period_end(self):
         assert ev("period_end(d1)", d1="DATE '2024-02-10'") == dt.date(2024, 2, 29)
