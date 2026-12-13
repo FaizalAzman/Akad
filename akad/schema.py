@@ -14,7 +14,8 @@ IDEs, Neovim) complete and check a contract that starts with::
 
 The schema checks structure: keys, types and allowed values. Some checks
 need Python and only :func:`akad.load_contract` makes them: rule
-expressions, unique rule names, registered dataset formats.
+expressions, unique rule names, registered dataset formats, custom check
+types and their parameters.
 """
 from __future__ import annotations
 
@@ -35,11 +36,16 @@ def contract_json_schema() -> dict[str, Any]:
 
     Keys use their YAML spelling (``apiVersion``, ``schema``). Every section
     rejects keys it does not define (``additionalProperties: false``), as
-    :func:`akad.load_contract` does.
+    :func:`akad.load_contract` does, except a ``custom_checks`` item: it
+    requires ``type`` and takes any further key, since the parameters are
+    defined by the check (``load_contract`` validates them).
     """
     schema = DataContract.model_json_schema(by_alias=True)
     for definition in [schema, *schema.get("$defs", {}).values()]:
-        if definition.get("type") == "object" and "properties" in definition:
+        # A custom_checks item is open: its parameters are defined by the
+        # check's own Params model, which load_contract applies.
+        if definition.get("type") == "object" and "properties" in definition \
+                and definition.get("additionalProperties") is not True:
             definition["additionalProperties"] = False
     schema.update({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
