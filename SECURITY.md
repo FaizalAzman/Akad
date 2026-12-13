@@ -3,7 +3,7 @@
 ## Supported versions
 
 Security fixes go into the latest minor release line only. If the current
-release is 3.3.x, a fix ships as the next 3.3 patch release (or in the next
+release is 3.4.x, a fix ships as the next 3.4 patch release (or in the next
 minor release); older minor lines are not patched. Upgrade to the latest
 release before reporting, if you can.
 

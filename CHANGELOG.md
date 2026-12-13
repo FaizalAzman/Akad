@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [3.4.0] - 2026-12-13
+
+This release adds the most-requested checks from the 3.2.0 audit: warnings and violation limits, value and distribution checks, failed-row export, PII-aware redaction, a producer schema gate, custom checks, Polars input and evidence reports. Existing contracts keep their meaning. Read **Changed** before upgrading.
+
+### Changed
+- **Result format 1.1 (#58).** Adds the clause status `WARN` and the keys `violating_rows`, `total_rows` and `percentage` on checks with a violation limit. `clause_counts` always includes `WARN`. A 1.0 payload still validates against the schema.
+- **An unrecognised `AKAD_REDACT_VALUES` value now means `all` (#62).** It used to mean off, so a typo exposed values. `1`/`true`/`yes`/`on` still mean `all`; unset and `0`/`false`/`no`/`off` mean `none`.
+- The `[all]` extra now includes `polars`.
+
+### Added
+- **Warnings and violation limits per check (#58).** Every check and rule accepts `on_fail: warn`: a failure is reported as `WARN`, logged and listed under `Warnings`, but is not a breach, never raises and leaves the exit code `0`. `schema.on_fail` sets the default for columns. `allowed_values`, `min_value`/`max_value`, `business_rules` and `row_rules` accept `max_violations` or `max_violation_percentage`. `on_fail` is separate from a rule's `severity: soft`.
+- **Value checks and text functions (#57).** `quality` entries accept `pattern` (RE2, full match), `min_length`/`max_length` (characters), `unique: true` (NULLs excluded) and `precision`/`scale`. Business rules and SQL rules gain `matches`, `length`, `lower`, `upper`, `trim`, `starts_with` and `ends_with`, with the same results in both engines. Patterns are compiled when the contract loads; an invalid pattern, or one over 1,000 characters, is a load error.
+- **Distribution checks (#64).** A new `distribution` section bounds `mean`, `stddev` (sample), `quantiles` (linear interpolation), `distinct_count`, `distinct_ratio` and `sum`, and checks `psi` against reference bins written inline or in a JSON/YAML file that the security policy must allow. NULLs are ignored; a column with no values fails.
+- **Failed rows (#59).** `akad validate --failed-rows DIR` (`failed_rows_dir=` in the SDK) writes the rows that failed each row-level check to Parquet or CSV, plus `manifest.json`. Under redaction only row numbers, clause names and rule ids are written unless `--failed-rows-include-values` is given. `DataContractValidator.split(df)` returns `(valid, invalid, result)`.
+- **Column classification and targeted redaction (#62).** Columns take `classification: pii | confidential | public`. Redaction modes are `all`, `classified` (masks only values that may come from pii and confidential columns, failing closed) and `none`, set with `redact_values=`, `--redact-mode` or `AKAD_REDACT_VALUES`. `akad infer --classify email=pii` writes no sample values for classified columns.
+- **`akad compat` (#63).** Checks a contract's schema against the producer's Parquet footers, Iceberg table schema or SQL columns without reading rows (`akad.check_compatibility()` in Python). A contract's `compatibility: backward | forward | full` makes `akad diff` reject schema changes that break it.
+- **Custom checks (#67).** A `custom_checks` section names Python checks by registered type; the contract holds no code. Register with `akad.register_check()` or an `akad.checks` entry point. Parameters are validated when the contract loads. A check that raises or returns malformed results gives an `ERROR` clause and the run continues.
+- **Polars input (#61).** `validate_dataframe()` accepts `polars.DataFrame` and `polars.LazyFrame` with the new `[polars]` extra. A `LazyFrame` is collected once, with only the columns and periods the contract reads.
+- **Evidence reports (#60).** `akad validate --report evidence.html` (or `.md`) writes a self-contained, escaped report of the run. `--results-dir DIR` writes `<run_id>.json` and `junit.xml` for CI.
+- `akad diff` classifies every new key: adding or tightening a check is non-breaking; removing, loosening, `fail` to `warn`, a lowered classification or a changed custom-check parameter is breaking.
+
+### Fixed
+- Business-rule `in` / `not in` on Arrow-backed pandas columns treated `-0.0` as different from `0.0`, disagreeing with DuckDB (#110).
+
 ## [3.3.0] - 2026-12-13
 
 This release fixes the findings of a production-readiness audit of 3.2.0 (issues #41 to #99): wrong verdicts, security gaps, an unstable result format and slow reads. Several fixes change behaviour. Read **Changed** before upgrading.
