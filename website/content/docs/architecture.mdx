@@ -30,7 +30,7 @@ Dev-time profiler behind `akad infer`. Inspects a dataset to scaffold a starter 
 
 ### Differ (`akad.differ`)
 
-Pure, I/O-free contract comparator behind `akad diff`. Classifies changes between two `DataContract` versions as `BREAKING` (loosening guarantees, switching `on_breach` from `fail` to `warn`, relaxing `enforce_no_extra_columns`, or changing dataset targets) or `NON_BREAKING` (tightening guarantees).
+Pure, I/O-free contract comparator behind `akad diff`. Walks the `DataContract` model field by field and classifies each change with a table keyed by field path (`_POLICY`), as `BREAKING` (loosening guarantees, switching `on_breach` or `on_error` from `fail` to `warn`, relaxing `enforce_no_extra_columns`, or changing dataset targets) or `NON_BREAKING` (tightening guarantees, documentation, metadata). A unit test fails when a contract field has no entry in the table.
 
 ### Trace (`akad.trace`)
 

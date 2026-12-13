@@ -112,7 +112,17 @@ akad diff --old contracts/daily_sales.yaml --new contracts/daily_sales.next.yaml
 
 Exits `1` if any breaking change is found. Wire it into CI on your contracts repository to catch breaking changes before merge—before a downstream pipeline breaks.
 
-The guiding rule is simple: **loosening** a guarantee is breaking; **tightening** one is non-breaking.
+The guiding rule is simple: **loosening** a guarantee is breaking; **tightening** one is non-breaking. Raising a maximum, lowering a minimum, removing a check and moving a gate from `fail` to `warn` are all loosening.
+
+Every field of the contract is compared. Each line names the changed field by its dotted path: list items by their name (`schema.columns.amount.type`, `quality.amount.min_value`, `datasets.gl.location`), and a rule by its section and name (`row_rules.R1`), with the changed parts in the message. When a column has more than one quality rule, the rules are numbered in contract order (`quality.amount[2]`).
+
+```
+  ✗ BREAKING     volume.max_spike_percentage: changed from 5.0 to 50.0
+  ✗ BREAKING     on_error: changed from 'fail' to 'warn'
+  ✓ NON_BREAKING metadata.version: changed from '1.0.0' to '1.1.0'
+
+2 breaking, 1 non-breaking change(s).
+```
 
 | Change | Breaking? | Why |
 |---|---|---|
@@ -123,29 +133,40 @@ The guiding rule is simple: **loosening** a guarantee is breaking; **tightening*
 | `nullable: true → false` | Non-breaking | Stronger guarantee; strictly compatible |
 | `allowed_values` gains a value | Breaking | Exhaustive consumer handling (e.g., switch/case) may not cover the new value |
 | `allowed_values` loses a value only | Non-breaking | Narrower set of values; existing consumers already handle them |
+| Column `timezone_aware` removed, or flipped between `true` and `false` | Breaking | Values the old contract rejected are now accepted |
+| Column `timezone_aware` added | Non-breaking | Stronger guarantee |
 | `min_rows` decreased, or removed | Breaking | Weaker lower bound; consumers expecting at least N rows may fail |
 | `max_rows` increased, or removed | Breaking | Weaker upper bound; consumers with fixed-size assumptions may break |
+| `max_drop_percentage` / `max_spike_percentage` increased, or removed | Breaking | Larger day-to-day swings in row count now pass |
+| Volume `scope` changed | Breaking | A different set of rows is counted |
 | `max_age_hours` increased, or removed | Breaking | Data may be staler than consumers expect |
 | Freshness `unit` added, removed or changed | Breaking | The same column values now mean different instants, so the check measures something else |
+| Freshness `check_column` or `timezone` added, removed or changed | Breaking | A different column, or the same values read in another timezone, is checked |
+| `max_future_skew_minutes` increased | Breaking | Timestamps further in the future now pass |
+| A whole `volume` or `freshness` section added | Non-breaking | Every field in it is a new check |
 | `max_null_percentage` / `max_duplicate_percentage` increased, or removed | Breaking | Consumers assuming a stricter threshold may break |
 | `min_value` decreased, or removed | Breaking | Consumers assuming a stricter floor may break |
 | `max_value` increased, or removed | Breaking | Consumers assuming a stricter ceiling may break |
-| Quality rule removed | Breaking | An existing guarantee is removed |
+| Quality rule removed (also one of several rules on the same column) | Breaking | An existing guarantee is removed |
 | Quality rule added | Non-breaking | Adds a new guarantee without affecting existing consumers |
 | Business rule removed | Breaking | An existing guarantee is removed |
 | Business rule added | Non-breaking | Adds a new guarantee without affecting existing consumers |
 | Business rule expression changed | Breaking (always) | Strictness cannot be inferred statically from arbitrary expressions; flagged conservatively for review |
-| Business rule `severity`, `override_column`, `effective_from`, or `effective_to` changed | Breaking | Enforcement may be weaker; flagged conservatively |
+| Business rule `severity`, `override_column`, `effective_from`, `effective_to` or `tolerance` changed | Breaking | Enforcement may be weaker; flagged conservatively |
+| Business rule `key` changed | Non-breaking | The key only names the reported rows; which rows pass is unchanged |
 | Only a rule's `source` or `description` changed | Non-breaking | Documentation only |
 | Row, aggregate, reconciliation, temporal, or transition rule removed | Breaking | An existing guarantee is removed |
 | Row, aggregate, reconciliation, temporal, or transition rule added | Non-breaking | Adds a new guarantee |
 | Row, aggregate, reconciliation, temporal, or transition rule definition changed (expression, measure, key, tolerance, dates, ...) | Breaking | Strictness cannot be judged statically |
 | An auxiliary dataset removed from `datasets` | Breaking | A consumer may depend on it |
 | An auxiliary dataset added to `datasets` | Non-breaking | Additive |
+| Any field of an auxiliary dataset changed (`datasets.<alias>.format`, `location`, ...) | Breaking | Dataset source target changed |
 | `periods` changed or removed | Breaking | Changes the semantics of every month-based rule |
 | `periods` added | Non-breaking | Additive |
 | `on_breach: fail → warn` | Breaking | Enforcement was loosened |
+| `on_error: fail → warn` (an unset `on_error` counts as the `on_breach` value) | Breaking | Enforcement was loosened |
 | `enforce_no_extra_columns: true → false` | Breaking | Undeclared columns are now permitted |
-| `dataset` (`format`, `location`, `table_name`) changed | Breaking | Dataset source target changed |
+| `dataset` (`format`, `location`, `table_name`, `connection_string`, `partition_column`, `catalog_name`, `catalog_properties`) changed | Breaking | Dataset source target changed. The values of `connection_string` and `catalog_properties` are not printed, as they may hold credentials |
+| `metadata`, `consumers`, or a column or rule `description` changed | Non-breaking | Documentation and ownership; the data guarantees are unchanged |
 
-Out of scope by design: metadata (`name`, `owner`, `tags`) and consumer lists are not compared, as they do not affect the data guarantees seen by consumers.
+A field the differ has no classification for is reported as breaking. Akad's own test suite fails when a contract field has no classification, so a new contract field cannot be left out of `akad diff`.
