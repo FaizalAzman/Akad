@@ -17,7 +17,7 @@ Allowed:
 - column names, optionally qualified (``left.dpd``, ``prev.amount``);
 - numbers, strings, ``True``, ``False``;
 - ``and``, ``or``, ``not``; ``== != < <= > >=``; ``in`` / ``not in`` a list of
-  literals; ``+ - * /``;
+  literals; ``+ - * /`` (division by zero gives NULL);
 - the functions ``period_of``, ``period_end``, ``days_in_period``,
   ``days_between``, ``add_months``, ``isnull``, ``notnull``, ``coalesce``,
   ``min``, ``max`` and ``round``.
@@ -44,6 +44,7 @@ Authors who mean "NULL is fine" write ``isnull(x) or ...``.
 Limits. An expression may be at most :data:`MAX_EXPRESSION_LENGTH` characters
 long and nest at most :data:`MAX_EXPRESSION_DEPTH` levels deep (every operand,
 operator, comparison and call is a level: ``a + b + c`` is three levels deep). Numbers must be finite: ``1e999`` is rejected.
+Integers must fit DuckDB's widest integer type (``-(2**127 - 1)`` to ``2**127 - 1``).
 """
 from __future__ import annotations
 
@@ -58,6 +59,11 @@ from akad.errors import AkadError
 from akad.rules import grain as grains
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+# The largest integer literal accepted: DuckDB's HUGEINT holds it exactly. A
+# larger one would silently become an inexact DOUBLE (and Python cannot even
+# print one of more than 4300 digits).
+_MAX_INTEGER = 2**127 - 1
 
 #: The longest expression accepted, in characters.
 MAX_EXPRESSION_LENGTH = 10_000
@@ -128,6 +134,11 @@ def literal(value: object) -> str:
         return "TRUE" if value else "FALSE"
     if isinstance(value, float) and not math.isfinite(value):
         raise ExpressionError(f"the number {value!r} is not finite (a literal such as 1e999 overflows); write a finite value")
+    if isinstance(value, int) and not -_MAX_INTEGER <= value <= _MAX_INTEGER:
+        raise ExpressionError(
+            f"the integer literal of {value.bit_length()} bits is too large; integers must lie "
+            f"between -(2**127 - 1) and 2**127 - 1"
+        )
     if isinstance(value, int | float):
         return repr(value)
     if isinstance(value, str):
@@ -257,6 +268,10 @@ class _Compiler:
         op = _ARITHMETIC.get(type(node.op))
         if op is None:
             raise ExpressionError(f"operator {type(node.op).__name__} is not allowed")
+        if op == "/":
+            # Division by zero is NULL, as in business_rules. DuckDB itself
+            # gives inf or NaN (and NaN compares equal to NaN there).
+            return f"({self.compile(node.left)} / NULLIF({self.compile(node.right)}, 0))"
         return f"({self.compile(node.left)} {op} {self.compile(node.right)})"
 
     def _compare(self, node: ast.Compare) -> str:
@@ -397,6 +412,8 @@ def _parse(text: str) -> ast.expr:
         tree = ast.parse(f"({text})", mode="eval").body
     except SyntaxError as exc:
         raise ExpressionError(f"cannot parse {_short(text)}: {exc.msg}") from exc
+    except ValueError as exc:   # Python 3.11: "source code string cannot contain null bytes"
+        raise ExpressionError(f"cannot parse {_short(text)}: {exc}") from exc
     except (RecursionError, MemoryError) as exc:
         raise ExpressionError(f"expression {_short(text)} is nested too deeply to parse") from exc
     depth = _depth(tree)

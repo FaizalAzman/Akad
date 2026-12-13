@@ -73,6 +73,12 @@ dev = [
     "duckdb>=1.1,<3",
     # tests validate results against schemas/result-v1.json
     "jsonschema>=4.18",
+    # property-based tests (tests/property/)
+    "hypothesis>=6.100",
+]
+# Drivers for the integration tests against real services (the postgres CI job).
+integration = [
+    "psycopg[binary]>=3.1",
 ]
 lint = [
     "ruff>=0.8",
@@ -82,6 +88,12 @@ lint = [
 [tool.pytest.ini_options]
 testpaths        = ["tests"]
 addopts          = "-v --cov=akad --cov-report=term-missing --cov-report=html:htmlcov"
+# Tests against real services. Each is skipped unless its service is configured
+# (see tests/integration/test_postgres_real.py and test_s3_real.py).
+markers = [
+    "postgres: needs a PostgreSQL server; set AKAD_TEST_POSTGRES_URL",
+    "s3: needs an S3-compatible server; set AKAD_TEST_S3_ENDPOINT",
+]
 
 [tool.coverage.run]
 source   = ["akad"]

@@ -22,3 +22,6 @@ site/
 
 # Local preview of the website build
 /.site-preview/
+
+# Hypothesis example database
+.hypothesis/

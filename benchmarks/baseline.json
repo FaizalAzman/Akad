@@ -1,0 +1,17 @@
+{
+  "calibration_seconds": 0.884,
+  "memory_tolerance": 1.5,
+  "peak_rss_mib": 897,
+  "platform": "Windows AMD64",
+  "python": "3.12.10",
+  "rows": 1000000,
+  "seconds": 24.869,
+  "status": "BREACH",
+  "time_ratio": 28.148,
+  "time_tolerance": 2.0,
+  "versions": {
+    "akad": "3.2.0",
+    "pandas": "3.0.3",
+    "pyarrow": "24.0.0"
+  }
+}

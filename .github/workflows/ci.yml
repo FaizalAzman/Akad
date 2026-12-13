@@ -97,6 +97,117 @@ jobs:
       - name: Run tests with coverage gate
         run: uv run pytest --cov-fail-under=85
 
+  postgres:
+    # SQLReader against a real PostgreSQL server: nullable BIGINTs above 2**53,
+    # schema-qualified and quoted table names, the security policy's ${VAR}
+    # allow-list (tests/integration/test_postgres_real.py).
+    name: integration (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 # 17-alpine
+        env:
+          POSTGRES_USER: akad
+          POSTGRES_PASSWORD: akad-test
+          POSTGRES_DB: akad
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U akad -d akad"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      AKAD_TEST_POSTGRES_URL: postgresql+psycopg://akad:akad-test@127.0.0.1:5432/akad
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies with the PostgreSQL driver
+        run: uv sync --locked --group integration
+
+      - name: Run the PostgreSQL tests
+        run: uv run pytest -m postgres --no-cov -rs tests/integration/test_postgres_real.py
+
+  s3:
+    # ParquetReader against a real S3-compatible server: files, directories and
+    # hive partitions read through pyarrow's S3FileSystem, the endpoint set by
+    # the operator (AWS_ENDPOINT_URL) and refused in the contract URI
+    # (tests/integration/test_s3_real.py).
+    name: integration (S3, MinIO)
+    runs-on: ubuntu-latest
+    services:
+      minio:
+        # MinIO no longer publishes server images on Docker Hub. This is
+        # Bitnami's MinIO build (frozen, pinned by digest), which starts the
+        # server without arguments, as a service container needs.
+        image: bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20 # 2025.7.23-debian-12-r5
+        env:
+          MINIO_ROOT_USER: akadtest
+          MINIO_ROOT_PASSWORD: akadtest-secret
+        ports:
+          - 9000:9000
+    env:
+      AKAD_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+      AWS_ACCESS_KEY_ID: akadtest
+      AWS_SECRET_ACCESS_KEY: akadtest-secret
+      AWS_REGION: us-east-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Wait for MinIO
+        run: |
+          for _ in $(seq 1 60); do
+            curl -sf http://127.0.0.1:9000/minio/health/live && exit 0
+            sleep 2
+          done
+          echo "MinIO did not start" >&2
+          exit 1
+
+      - name: Run the S3 tests
+        run: uv run pytest -m s3 --no-cov -rs tests/integration/test_s3_real.py
+
+  perf:
+    # Validates 1M seeded rows with the full benchmark contract (every section,
+    # every rule kind; benchmarks/bench_contract.py) and fails if time
+    # (relative to a calibration workload on the same runner) or peak memory
+    # regress beyond the tolerances in benchmarks/baseline.json. Ubuntu only:
+    # the baseline was recorded there.
+    name: performance (1M rows)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Check time and memory against the baseline
+        run: uv run python benchmarks/check_regression.py --check
+
   lint-and-security:
     runs-on: ubuntu-latest
     steps:

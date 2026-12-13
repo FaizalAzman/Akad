@@ -98,6 +98,17 @@ When `AKAD_ALLOWED_LOCATIONS` is set, a SQLite or DuckDB database file whose pat
 
 Without `AKAD_ALLOWED_LOCATIONS`, a contract can read any Parquet file the worker can read. Set it on any worker that runs contracts from more than one team.
 
+**S3-compatible storage (MinIO, Ceph, a private endpoint).** The endpoint is the operator's choice, so it belongs in the worker's environment, not in the contract. pyarrow's S3 client reads the standard AWS variables, so the contract keeps a plain `s3://bucket/path` location and the policy needs no change:
+
+```bash
+export AWS_ENDPOINT_URL=http://minio.internal:9000   # or AWS_ENDPOINT_URL_S3; the scheme sets http or https
+export AWS_ACCESS_KEY_ID=...  AWS_SECRET_ACCESS_KEY=...
+export AWS_REGION=us-east-1                          # any value your server accepts
+akad validate -c contracts/sales.yaml                # location: s3://sales/2024/
+```
+
+Writing `?endpoint_override=` in the location instead is refused unless `AKAD_ALLOW_URI_OPTIONS=1`. The CI `s3` job runs this setup against MinIO (`tests/integration/test_s3_real.py`).
+
 ## Iceberg catalog properties
 
 `catalog_properties` go to `pyiceberg.catalog.load_catalog()`, and they override the operator's `.pyiceberg.yaml` and `PYICEBERG_CATALOG__*` settings for the same `catalog_name`.
