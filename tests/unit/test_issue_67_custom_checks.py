@@ -630,3 +630,27 @@ class TestDiffer:
         b = {"type": "min_total", "column": "id"}
         assert _diff([a, b], [a]) == [(B, "custom_checks.min_total[2]", "custom check removed")]
         assert _diff([a], [a, b]) == [(NB, "custom_checks.min_total[2]", "custom check added")]
+
+
+# ── failed rows and split (#59) ──────────────────────────────────────────────
+
+class TestFailedRows:
+    CONTRACT: ClassVar[dict[str, Any]] = {"type": "min_total", "name": "big", "column": "amount", "min_total": 100}
+
+    def test_split_does_not_move_rows_for_a_custom_check(self):
+        validator = DataContractValidator(contract=_contract(self.CONTRACT))
+        valid, invalid, result = validator.split(DF)
+        assert len(valid) == len(DF) and len(invalid) == 0
+        assert [c.status for c in _clauses(result)] == [ClauseStatus.FAIL]
+
+    def test_export_lists_a_custom_check_as_not_row_level(self, tmp_path):
+        import json
+
+        from akad.failed_rows import manifest_path
+
+        result = DataContractValidator(contract=_contract(self.CONTRACT), failed_rows_dir=tmp_path) \
+            .validate_dataframe(DF)
+        manifest = json.loads(manifest_path(tmp_path, result.run_id).read_text(encoding="utf-8"))
+        assert manifest["files"] == []
+        assert {e["clause"]: e["reason"] for e in manifest["not_listed"]} == {
+            "custom.min_total(amount)": "not a row-level check"}
