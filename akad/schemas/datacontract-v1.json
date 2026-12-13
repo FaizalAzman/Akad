@@ -572,6 +572,111 @@
       "title": "DatasetSpec",
       "type": "object"
     },
+    "DistributionCheck": {
+      "additionalProperties": false,
+      "description": "Statistics of one column, each with inclusive bounds.\n\nStatistics ignore NULLs (and NaN), as SQL aggregates do. ``stddev`` is\nthe sample standard deviation (n - 1). ``quantiles`` are interpolated\nlinearly between the two nearest values (numpy's default, DuckDB's\n``quantile_cont``). ``distinct_ratio`` is distinct non-null values over\nnon-null values. A column without non-null values has no statistic: every\ncheck of the entry fails. ``on_fail`` applies to every check of the entry.",
+      "properties": {
+        "column": {
+          "title": "Column",
+          "type": "string"
+        },
+        "distinct_count": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatBounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "distinct_ratio": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatBounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "mean": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatBounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "on_fail": {
+          "default": "fail",
+          "enum": [
+            "warn",
+            "fail"
+          ],
+          "title": "On Fail",
+          "type": "string"
+        },
+        "psi": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PsiSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "quantiles": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/StatBounds"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quantiles"
+        },
+        "stddev": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatBounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sum": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StatBounds"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "column"
+      ],
+      "title": "DistributionCheck",
+      "type": "object"
+    },
     "ExistsSpec": {
       "additionalProperties": false,
       "description": "A matching row in another dataset (used as a guard of a transition).",
@@ -919,6 +1024,92 @@
         }
       },
       "title": "PeriodsSpec",
+      "type": "object"
+    },
+    "PsiSpec": {
+      "additionalProperties": false,
+      "description": "Population stability index of a column against a reference distribution.\n\nThe reference is numeric bins (``edges``, strictly increasing, ``.inf``\nand ``-.inf`` allowed; bin i holds ``edges[i] <= v < edges[i+1]`` and\nthe last bin also its right edge) or ``categories``, each with its\nexpected share in ``proportions``. ``reference`` names a JSON or YAML\nfile holding the same keys; :func:`akad.load_contract` reads it\n(relative to the contract) and fills in the bins, so the model always\ncarries them. The check passes while PSI is at most ``max_psi``.",
+      "properties": {
+        "categories": {
+          "anyOf": [
+            {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Categories"
+        },
+        "edges": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Edges"
+        },
+        "max_psi": {
+          "exclusiveMinimum": 0,
+          "title": "Max Psi",
+          "type": "number"
+        },
+        "proportions": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Proportions"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reference"
+        }
+      },
+      "required": [
+        "max_psi"
+      ],
+      "title": "PsiSpec",
       "type": "object"
     },
     "QualityRule": {
@@ -1603,6 +1794,38 @@
       "title": "SourceStatus",
       "type": "string"
     },
+    "StatBounds": {
+      "additionalProperties": false,
+      "description": "Inclusive bounds on one statistic: ``{min: 10, max: 20}``. At least\none is required; both are finite numbers.",
+      "properties": {
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        }
+      },
+      "title": "StatBounds",
+      "type": "object"
+    },
     "TemporalRule": {
       "additionalProperties": false,
       "description": "A rule over the months of one entity.\n\n- ``continuity``: an entity whose row in month t-1 satisfies\n  ``when_previous`` has a row in month t.\n- ``compare_previous``: ``expect`` over the current row (``cur.``) and the\n  row of the same key one month earlier (``prev.``).\n- ``max_run``: ``cond`` holds for at most ``max`` consecutive months.",
@@ -2233,6 +2456,14 @@
       "default": {},
       "title": "Datasets",
       "type": "object"
+    },
+    "distribution": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DistributionCheck"
+      },
+      "title": "Distribution",
+      "type": "array"
     },
     "freshness": {
       "anyOf": [

@@ -140,6 +140,7 @@ def redact_error_message(message: str) -> str:
 SAFE_OBSERVED_KEYS = frozenset({
     "present", "dtype", "nulls", "count", "total", "percentage", "rows",
     "previous_rows", "current_rows", "earlier_rows", "violating_keys", "violating_rows", "total_rows", "reason",
+    "metric", "non_null", "outside",
 })
 """Keys of a built-in clause's ``observed`` object whose values are counts,
 shares, dtypes or Akad's own words, never values read from the data. Under

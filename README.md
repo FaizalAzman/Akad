@@ -128,6 +128,14 @@ quality:
   - column: sale_id
     max_null_percentage: 0.0
     max_duplicate_percentage: 0.0
+distribution:                 # statistics of a whole column (NULLs ignored)
+  - column: amount
+    mean: {min: 50, max: 500}
+    quantiles: {p95: {max: 5000}}
+    psi:                      # population stability index against reference bins
+      max_psi: 0.25
+      edges: [-.inf, 100, 1000, .inf]
+      proportions: [0.3, 0.5, 0.2]
 ```
 
 Unknown keys (usually typos such as `freshnes:`) are errors: Akad names the file, the key path and the closest valid key. For completion and typo checks in your editor, start the contract with the line below; the schema, [`schemas/datacontract-v1.json`](schemas/datacontract-v1.json), is generated from the contract model.

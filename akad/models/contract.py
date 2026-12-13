@@ -291,6 +291,152 @@ class QualityRule(_OmitUnsetExtras):
         return self
 
 
+# ─── Distribution checks: statistics of a whole column ───────────────────────
+
+PSI_EPSILON = 1e-4
+"""The smallest proportion PSI uses: an expected or observed bin share below
+it (an empty bin) counts as this value, so ``ln(actual / expected)`` stays finite."""
+
+PROPORTION_TOLERANCE = 1e-3
+"""How far the proportions of a PSI reference may sum from 1 (0.1 percentage
+point), so that hand-rounded proportions such as 0.333/0.333/0.334 load."""
+
+_QUANTILE_KEY = re.compile(r"p(100|[0-9]{1,2}(\.[0-9]+)?)")
+
+
+def quantile_level(key: str) -> float:
+    """The quantile a ``quantiles`` key names: ``p95`` is 0.95, ``p99.9`` is 0.999."""
+    return float(key[1:]) / 100
+
+
+class StatBounds(_ContractModel):
+    """Inclusive bounds on one statistic: ``{min: 10, max: 20}``. At least
+    one is required; both are finite numbers."""
+
+    min: float | None = Field(None, allow_inf_nan=False)
+    max: float | None = Field(None, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _check(self) -> StatBounds:
+        if self.min is None and self.max is None:
+            raise ValueError("give min, max or both")
+        if self.min is not None and self.max is not None and self.min > self.max:
+            raise ValueError(f"min ({self.min}) is greater than max ({self.max})")
+        return self
+
+    def as_expected(self) -> dict[str, float]:
+        """The bounds as they go into a clause's ``expected``."""
+        return {k: v for k, v in (("min", self.min), ("max", self.max)) if v is not None}
+
+
+class PsiSpec(_ContractModel):
+    """Population stability index of a column against a reference distribution.
+
+    The reference is numeric bins (``edges``, strictly increasing, ``.inf``
+    and ``-.inf`` allowed; bin i holds ``edges[i] <= v < edges[i+1]`` and
+    the last bin also its right edge) or ``categories``, each with its
+    expected share in ``proportions``. ``reference`` names a JSON or YAML
+    file holding the same keys; :func:`akad.load_contract` reads it
+    (relative to the contract) and fills in the bins, so the model always
+    carries them. The check passes while PSI is at most ``max_psi``.
+    """
+
+    max_psi:     float = Field(gt=0, allow_inf_nan=False)
+    edges:       list[float] | None = None
+    categories:  list[str | int | float | bool] | None = None
+    proportions: list[float] | None = None
+    reference:   str | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> PsiSpec:
+        if self.edges is None and self.categories is None:
+            if self.reference is not None:
+                raise ValueError(
+                    "reference is read by akad.load_contract from a file next to the contract; a contract "
+                    "built from a Python dict must give edges (or categories) and proportions inline"
+                )
+            raise ValueError("give edges or categories, with proportions, or a reference file")
+        if self.edges is not None and self.categories is not None:
+            raise ValueError("give edges or categories, not both")
+        if self.proportions is None:
+            raise ValueError("proportions is required: the expected share of each bin")
+        bins = self._check_bins()
+        if len(self.proportions) != bins:
+            raise ValueError(f"{bins} bin(s) need {bins} proportions, got {len(self.proportions)}")
+        if any(not (0 <= p <= 1) for p in self.proportions):
+            raise ValueError("every proportion must be between 0 and 1")
+        total = sum(self.proportions)
+        if abs(total - 1) > PROPORTION_TOLERANCE:
+            raise ValueError(f"proportions must sum to 1 (within {PROPORTION_TOLERANCE}), they sum to {total:g}")
+        return self
+
+    def _check_bins(self) -> int:
+        """The number of bins, after checking the edges or categories."""
+        if self.edges is not None:
+            if len(self.edges) < 2:
+                raise ValueError("edges needs at least two values (one bin)")
+            if any(e != e for e in self.edges):
+                raise ValueError("edges must not hold NaN")
+            if any(b <= a for a, b in zip(self.edges, self.edges[1:], strict=False)):
+                raise ValueError(f"edges must be strictly increasing, got {self.edges}")
+            return len(self.edges) - 1
+        if not self.categories:
+            raise ValueError("categories needs at least one value")
+        if any(isinstance(c, float) and c != c for c in self.categories):
+            raise ValueError("categories must not hold NaN; NULL values are left out of PSI")
+        keys = [(type(c).__name__, c) for c in self.categories]
+        if len(set(keys)) != len(keys):
+            raise ValueError("categories repeats a value")
+        return len(self.categories)
+
+
+class DistributionCheck(_OmitUnsetExtras):
+    """Statistics of one column, each with inclusive bounds.
+
+    Statistics ignore NULLs (and NaN), as SQL aggregates do. ``stddev`` is
+    the sample standard deviation (n - 1). ``quantiles`` are interpolated
+    linearly between the two nearest values (numpy's default, DuckDB's
+    ``quantile_cont``). ``distinct_ratio`` is distinct non-null values over
+    non-null values. A column without non-null values has no statistic: every
+    check of the entry fails. ``on_fail`` applies to every check of the entry.
+    """
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = (
+        "on_fail", "mean", "stddev", "quantiles", "distinct_count", "distinct_ratio", "sum", "psi",
+    )
+
+    column:         str
+    on_fail:        OnFail = "fail"
+    mean:           StatBounds | None = None
+    stddev:         StatBounds | None = None
+    quantiles:      dict[str, StatBounds] | None = None
+    distinct_count: StatBounds | None = None
+    distinct_ratio: StatBounds | None = None
+    sum:            StatBounds | None = None
+    psi:            PsiSpec | None = None
+
+    @model_validator(mode="after")
+    def _check(self) -> DistributionCheck:
+        who = f"distribution check on {self.column!r}"
+        checks = ("mean", "stddev", "quantiles", "distinct_count", "distinct_ratio", "sum", "psi")
+        if all(getattr(self, name) is None for name in checks):
+            raise ValueError(f"{who}: give at least one of {', '.join(checks)}")
+        if self.quantiles is not None:
+            if not self.quantiles:
+                raise ValueError(f"{who}: quantiles needs at least one entry, such as p50")
+            bad = [k for k in self.quantiles if not _QUANTILE_KEY.fullmatch(k)]
+            if bad:
+                raise ValueError(f"{who}: quantile keys are p0 to p100 (p50, p95, p99.9), got {bad}")
+        for name in ("stddev", "distinct_count"):
+            bounds = getattr(self, name)
+            if bounds is not None and any(v < 0 for v in bounds.as_expected().values()):
+                raise ValueError(f"{who}: {name} bounds cannot be negative")
+        ratio = self.distinct_ratio
+        if ratio is not None and any(not 0 <= v <= 1 for v in ratio.as_expected().values()):
+            raise ValueError(f"{who}: distinct_ratio bounds lie between 0 and 1")
+        return self
+
+
 # ─── Rule metadata shared by every rule type ─────────────────────────────────
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -829,7 +975,7 @@ PRIMARY_ALIAS = "snapshot"
 
 class DataContract(_OmitUnsetExtras):
     _omit_when_default: ClassVar[tuple[str, ...]] = (
-        "on_error", "compatibility", "datasets", "periods", "row_rules",
+        "on_error", "compatibility", "distribution", "datasets", "periods", "row_rules",
         "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules",
     )
 
@@ -846,6 +992,8 @@ class DataContract(_OmitUnsetExtras):
     freshness:      FreshnessSpec | None          = None
     volume:         VolumeSpec | None             = None
     quality:        list[QualityRule]             = []
+    # Statistics of whole columns (mean, quantiles, PSI ...): see DistributionCheck.
+    distribution:   list[DistributionCheck]       = []
     business_rules: list[BusinessRule]            = []
 
     # `dataset` is the primary dataset, known to rules as "snapshot".

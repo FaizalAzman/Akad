@@ -39,7 +39,8 @@ REDACTED = "[REDACTED]"   # akad.secrets.REDACTED (not imported: akad.secrets im
 
 _RULE_SECTIONS = ("row_rule", "aggregate_rule", "reconciliation_rule", "temporal_rule", "transition_rule")
 _VALIDATOR_CLASSES = (
-    "SchemaValidator", "FreshnessValidator", "VolumeValidator", "QualityValidator", "BusinessRuleValidator",
+    "SchemaValidator", "FreshnessValidator", "VolumeValidator", "QualityValidator", "DistributionValidator",
+    "BusinessRuleValidator",
     "RowValidator", "AggregateValidator", "ReconciliationValidator", "TemporalValidator", "TransitionValidator",
 )
 _PERCENT_OBSERVED = ("percentage", "count", "total")
@@ -51,6 +52,10 @@ LIMIT_CLAUSE_TYPES = ("schema.allowed_values", "quality.min_value", "quality.max
 """The clause types whose check can set a violation limit."""
 _JUDGED = ["PASS", "FAIL", "WARN"]   # statuses whose observed is the check's own object
 _CLAUSE_COUNTS_SINCE_1_0 = ("PASS", "FAIL", "SKIPPED", "ERROR")
+_DISTRIBUTION_OBSERVED = ("metric", "value", "non_null", "total")
+_DISTRIBUTION_BOUNDED = tuple(
+    f"distribution.{m}" for m in ("mean", "stddev", "distinct_count", "distinct_ratio", "sum")
+)
 _TREND_OBSERVED = ("percentage", "previous_period", "previous_rows", "current_period", "current_rows")
 
 BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] = {
@@ -66,6 +71,10 @@ BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] 
     "quality.duplicate_percentage": (("max_percentage",), _PERCENT_OBSERVED),
     "quality.min_value":            (("min",), ("min",)),
     "quality.max_value":            (("max",), ("max",)),
+    "distribution":                 (("present",), ("present",)),
+    **dict.fromkeys(_DISTRIBUTION_BOUNDED, ((), _DISTRIBUTION_OBSERVED)),
+    "distribution.quantile":        (("quantile",), _DISTRIBUTION_OBSERVED),
+    "distribution.psi":             (("max_psi",), (*_DISTRIBUTION_OBSERVED, "proportions", "outside")),
     "volume.min_rows":              (("min_rows",), ("rows",)),
     "volume.max_rows":              (("max_rows",), ("rows",)),
     "volume.max_drop_percentage":   (("max_percentage",), _TREND_OBSERVED),

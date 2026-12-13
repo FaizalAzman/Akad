@@ -42,6 +42,7 @@ from akad.secrets import redact_error_message
 from akad.validators.aggregate_validator import AggregateValidator
 from akad.validators.base import ContextValidator
 from akad.validators.business_rule_validator import BusinessRuleValidator
+from akad.validators.distribution_validator import DistributionValidator
 from akad.validators.freshness_validator import FreshnessValidator
 from akad.validators.quality_validator import QualityValidator
 from akad.validators.reconciliation_validator import ReconciliationValidator
@@ -58,6 +59,7 @@ _DEFAULT_VALIDATORS = [
     FreshnessValidator(),
     VolumeValidator(),
     QualityValidator(),
+    DistributionValidator(),
     BusinessRuleValidator(),
 ]
 

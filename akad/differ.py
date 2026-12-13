@@ -10,7 +10,10 @@ guarantee also satisfied the old, looser one). Raising a maximum, lowering a
 minimum, removing a check, moving a gate or a check's ``on_fail`` from
 ``fail`` to ``warn``, and letting a check tolerate more violating rows
 (``max_violations``, ``max_violation_percentage``) are all loosening, so all
-are BREAKING. Any change to the definition of an aggregate,
+are BREAKING. In ``distribution``, widening a statistic's bounds, raising
+``max_psi`` or removing a check or quantile is BREAKING, and any change to a
+PSI reference (bins, proportions or the file named) is BREAKING too. Any
+change to the definition of an aggregate,
 reconciliation, temporal or transition rule, or to the periods, is
 conservatively breaking, because strictness cannot be judged statically.
 
@@ -376,6 +379,14 @@ def _periods_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) ->
     return [DiffEntry(severity, path, "period definition changed")]
 
 
+def _psi_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
+    if old is None:
+        return [DiffEntry(_NON_BREAKING, path, "PSI check added")]
+    if new is None:
+        return [DiffEntry(_BREAKING, path, "PSI check removed")]
+    return entries
+
+
 # ─── The classification table ────────────────────────────────────────────────
 #
 # Every field of DataContract, at every depth, has an entry: a leaf policy
@@ -426,6 +437,11 @@ _RULE_SECTIONS: dict[str, tuple[str, ...]] = {
     "transition_rules":     ("dataset", "state", "from", "to", "when", "when_exists", "forbid", "requires",
                              "requires_run", "allowed_transitions"),
 }
+
+
+# Statistics of a distribution check with min/max bounds (quantiles too, per key).
+_DISTRIBUTION_STATS = ("mean", "stddev", "distinct_count", "distinct_ratio", "sum")
+_STAT_BOUNDS: dict[str, _Policy] = {"min": _Bound(higher_is_looser=False), "max": _Bound(higher_is_looser=True)}
 
 
 def _prefixed(prefix: str, fields: Mapping[str, _Policy]) -> dict[str, _Policy]:
@@ -499,6 +515,23 @@ _POLICY: dict[str, _Policy] = {
     "quality.*.max_value":                _Bound(higher_is_looser=True),
     "quality.*.on_fail":                  _OnFail(),
     **_prefixed("quality.*", _LIMITS),
+
+    "distribution":                  _Keyed("distribution check", identity="column"),
+    "distribution.*.column":         _IDENTITY,
+    "distribution.*.on_fail":        _OnFail(),
+    **{f"distribution.*.{stat}": _Section() for stat in _DISTRIBUTION_STATS},
+    **{f"distribution.*.{stat}.{bound}": policy for stat in _DISTRIBUTION_STATS
+       for bound, policy in _STAT_BOUNDS.items()},
+    # Adding a quantile adds a check; removing one (or renaming p95 to p90) removes one.
+    "distribution.*.quantiles":      _Keyed("quantile"),
+    **_prefixed("distribution.*.quantiles.*", _STAT_BOUNDS),
+    "distribution.*.psi":            _Section(summary=_psi_summary),
+    "distribution.*.psi.max_psi":    _Bound(higher_is_looser=True),
+    # Whether new reference bins are stricter cannot be judged: any change breaks.
+    **dict.fromkeys(
+        (f"distribution.*.psi.{f}" for f in ("edges", "categories", "proportions", "reference")),
+        _Fixed(_BREAKING, template="reference distribution changed"),
+    ),
 
     "business_rules": _Keyed("business rule", identity="name", summary=_business_rule_summary),
     **_prefixed("business_rules.*", _RULE_META_FIELDS),

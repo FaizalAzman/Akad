@@ -172,6 +172,8 @@ Outside validation, `current_policy()` returns `SecurityPolicy.from_env()`. Wrap
 
 An alias inside the value it refers to (`a: &a [*a]`) is refused too. Nesting and alias expansion are checked while the YAML is read, before validation, so a "billion laughs" file of a few hundred bytes is refused in milliseconds. Real contracts are far below every limit; a program that needs more can raise the module attribute before loading.
 
+A PSI reference file (`distribution[].psi.reference`) is read when the contract loads, with the same loader and limits. It must be a local path (relative to the contract, or absolute; URIs are refused) inside `AKAD_ALLOWED_LOCATIONS` when that is set. `DataContractValidator(contract_path=..., policy=...)` checks it against the given policy; `load_contract()` and the CLI against the policy in effect (`use_policy()`, else the `AKAD_*` environment variables).
+
 ## Not covered
 
 - A contract can make its own rules pass, or fail.

@@ -32,6 +32,7 @@ from akad.result_schema import BUILTIN_CLAUSE_TYPES, load_result_schema
 from akad.secrets import REDACTED, SAFE_OBSERVED_KEYS, describe_expected, redact_result
 from akad.validators.aggregate_validator import AggregateValidator
 from akad.validators.business_rule_validator import BusinessRuleValidator
+from akad.validators.distribution_validator import DistributionValidator
 from akad.validators.freshness_validator import FreshnessValidator
 from akad.validators.quality_validator import QualityValidator
 from akad.validators.reconciliation_validator import ReconciliationValidator
@@ -118,6 +119,24 @@ def _quality_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]
         {"column": "absent", "max_null_percentage": 1},      # FAIL: column missing
     ])
     return engine.validate_dataframe(df, contract), ["987654", "123456789", "424242"]
+
+
+def _distribution_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
+    df = pd.DataFrame({
+        "amt": [LOW, HIGH, None, LOW],
+        "pos": [PASSING] * 4,
+        "txt": ["a", "b", "c", "d"],
+    })
+    bounds = {"min": 0, "max": 1}
+    contract = _contract(distribution=[
+        {"column": "amt", "mean": bounds, "stddev": bounds, "quantiles": {"p50": bounds},
+         "distinct_count": {"max": 1}, "distinct_ratio": {"max": 0.1}, "sum": bounds,
+         "psi": {"max_psi": 0.1, "edges": [0, 1, 2], "proportions": [0.5, 0.5]}},
+        {"column": "pos", "mean": {"min": 0}, "quantiles": {"p95": {"min": 0}}},   # passes: the value is a cell value
+        {"column": "txt", "mean": bounds},                                         # ERROR: text has no mean
+        {"column": "absent", "sum": bounds},                                       # FAIL: column missing
+    ])
+    return engine.validate_dataframe(df, contract), ["987654", "424242"]
 
 
 def _empty_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
@@ -225,8 +244,8 @@ def _context_error_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list
 
 
 _VALIDATORS = (
-    SchemaValidator, FreshnessValidator, VolumeValidator, QualityValidator, BusinessRuleValidator,
-    RowValidator, AggregateValidator, ReconciliationValidator, TemporalValidator, TransitionValidator,
+    SchemaValidator, FreshnessValidator, VolumeValidator, QualityValidator, DistributionValidator,
+    BusinessRuleValidator, RowValidator, AggregateValidator, ReconciliationValidator, TemporalValidator, TransitionValidator,
 )
 
 
@@ -262,6 +281,7 @@ CASES: dict[str, Case] = {
     "compat": _compat_case,
     "schema": _schema_case,
     "quality": _quality_case,
+    "distribution": _distribution_case,
     "empty": _empty_case,
     "volume": _volume_case,
     "volume_spike": _volume_spike_case,

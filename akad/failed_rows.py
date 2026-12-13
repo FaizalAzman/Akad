@@ -10,8 +10,8 @@ Two features use this module:
   and a ``manifest.json``.
 
 Only row-level checks name rows (:data:`ROW_LEVEL_CLAUSE_TYPES`). Checks over
-the whole dataset or a group of rows (freshness, volume, periods, aggregate
-measures, reconciliation, temporal and transition rules, missing or extra
+the whole dataset or a group of rows (freshness, volume, periods, distribution
+statistics, aggregate measures, reconciliation, temporal and transition rules, missing or extra
 columns, custom validators) can fail without naming any row; the manifest
 lists them under ``not_listed`` and :meth:`~akad.DataContractValidator.split`
 leaves them to the result.
