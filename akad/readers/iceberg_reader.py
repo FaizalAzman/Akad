@@ -52,6 +52,18 @@ class IcebergReader(DataReader):
             detail = scrub(str(exc), catalog_secrets(spec.catalog_properties))
             raise DataReadError(f"Cannot read Iceberg table '{spec.table_name}': {detail}") from None
 
+    def read_schema(self, spec: DatasetSpec) -> Any:
+        """The table's current Iceberg schema (``pyiceberg.schema.Schema``),
+        from the catalog and table metadata only: no data file is read. The
+        operator's security policy applies as for :meth:`read`."""
+        try:
+            return _load_iceberg_table(spec).schema()
+        except DataReadError:
+            raise
+        except Exception as exc:
+            detail = scrub(str(exc), catalog_secrets(spec.catalog_properties))
+            raise DataReadError(f"Cannot read the schema of Iceberg table '{spec.table_name}': {detail}") from None
+
     def get_last_modified(self, spec: DatasetSpec) -> float:
         try:
             table = _load_iceberg_table(spec)

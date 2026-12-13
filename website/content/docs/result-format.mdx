@@ -3,7 +3,7 @@ title: "Result format"
 description: "The JSON shape of a validation result, its schema_version promise, and Akad's log fields."
 ---
 
-Every validation run produces one `ValidationResult`. `result.to_dict()` turns it into plain JSON data, and `akad validate -o json` prints exactly that dict. Downstream tools (a results table, a dashboard, an alerting job) can depend on this shape.
+Every validation run produces one `ValidationResult`. So does `akad compat` (`akad.check_compatibility()`), which checks the schema section against the producer's schema: its `row_count` is `null`, and in its `schema.column_type` clauses `observed` is the producer's type (`{"dtype": "decimal128(10, 2)", "reads_as": "decimal"}`). `result.to_dict()` turns it into plain JSON data, and `akad validate -o json` prints exactly that dict. Downstream tools (a results table, a dashboard, an alerting job) can depend on this shape.
 
 ```python
 import json
@@ -103,6 +103,7 @@ Keys are named after the contract setting where there is one (`max_percentage`, 
 | `schema.column_nullable` | `{"nulls": 0}` | `{"nulls": 3}` |
 | `schema.allowed_values` | `{"allowed": ["MYR", "USD"]}` | `{"unexpected": ["XYZ"], "count": 1}`: the first 10 values outside the list, in text order, and the number of distinct values outside it |
 | `schema.no_extra_columns` | `{"extra_columns": []}` | `{"extra_columns": ["note"]}` |
+| `schema.declared_nullable` | `{"nullable": false}` | `{"nullable": true}`: the producer schema allows NULLs in a column the contract declares `nullable: false`. Reported by `akad compat` only; SKIPPED when the producer schema does not record nullability or with `--skip-nullability` |
 | `quality` | `{"present": true}` | `{"present": false}`: the rule's column is missing. SKIPPED `{"reason": "0 rows"}` when the dataset is empty |
 | `quality.null_percentage`, `quality.duplicate_percentage` | `{"max_percentage": 7.0}` | `{"percentage": 7.0, "count": 7, "total": 100}`: null (or repeated non-null) values out of all rows |
 | `quality.min_value` | `{"min": 0.0}` | `{"min": -250.0}`: the column's smallest value. SKIPPED `{"reason": "all values are null"}` |

@@ -61,6 +61,23 @@ class ParquetReader(DataReader):
             shown, detail = _describe(location, exc)
             raise DataReadError(f"Cannot read Parquet at '{shown}': {detail}") from None
 
+    def read_schema(self, spec: DatasetSpec) -> tuple[pa.Schema, frozenset[str]]:
+        """The dataset's schema as :meth:`read_arrow` would read it, and the
+        names of its hive partition columns (the columns no file holds).
+        Only the file list and one footer are read, no rows.
+
+        For a directory, the schema is the one ``pyarrow.dataset`` discovers
+        (from the first file, plus the partition keys), as for every read."""
+        location = _checked_location(spec)
+        dataset = self.open_dataset(spec)
+        try:
+            first = next(iter(dataset.get_fragments()), None)
+            in_files = set(first.physical_schema.names) if first is not None else set(dataset.schema.names)
+        except Exception as exc:
+            shown, detail = _describe(location, exc)
+            raise DataReadError(f"Cannot read Parquet at '{shown}': {detail}") from None
+        return dataset.schema, frozenset(n for n in dataset.schema.names if n not in in_files)
+
     def read_arrow(
         self,
         spec: DatasetSpec,

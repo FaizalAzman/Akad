@@ -205,6 +205,7 @@
                   "schema.column_exists",
                   "schema.column_type",
                   "schema.column_nullable",
+                  "schema.declared_nullable",
                   "schema.allowed_values",
                   "schema.no_extra_columns",
                   "quality",
@@ -520,6 +521,62 @@
                           "type": "object",
                           "required": [
                             "nulls"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "schema.declared_nullable"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "nullable"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "nullable"
                           ]
                         }
                       ]

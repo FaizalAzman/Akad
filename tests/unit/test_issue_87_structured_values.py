@@ -240,7 +240,26 @@ def _validator_error_case(mp: pytest.MonkeyPatch) -> tuple[ValidationResult, lis
     return engine.validate_dataframe(pd.DataFrame({"acct": ["a"], "period": [PERIOD], "bal": [1.0]}), contract), [EXC]
 
 
+def _compat_case(mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
+    # akad compat (#63): the producer schema, not the data; nothing to redact.
+    from akad.compat import ProducerColumn, check_compatibility
+
+    columns = [
+        ProducerColumn("id", "int64", "integer", None, True),
+        ProducerColumn("code", "string", "string", None, False),
+        ProducerColumn("untyped", "null", None, None, None, "it is a hive partition key"),
+    ]
+    mp.setattr("akad.compat.producer_schema", lambda _contract: columns)
+    contract = _contract(schema={"columns": [
+        {"name": "id", "type": "integer", "nullable": False},
+        {"name": "code", "type": "string", "nullable": False},
+        {"name": "untyped", "type": "string", "nullable": False},
+    ]})
+    return check_compatibility(contract), []
+
+
 CASES: dict[str, Case] = {
+    "compat": _compat_case,
     "schema": _schema_case,
     "quality": _quality_case,
     "empty": _empty_case,

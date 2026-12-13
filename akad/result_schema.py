@@ -58,6 +58,7 @@ BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] 
     "schema.column_exists":         (("present",), ("present",)),
     "schema.column_type":           (("type",), ("dtype",)),
     "schema.column_nullable":       (("nulls",), ("nulls",)),
+    "schema.declared_nullable":     (("nullable",), ("nullable",)),   # akad compat
     "schema.allowed_values":        (("allowed",), ("unexpected", "count")),
     "schema.no_extra_columns":      (("extra_columns",), ("extra_columns",)),
     "quality":                      (("present",), ("present",)),

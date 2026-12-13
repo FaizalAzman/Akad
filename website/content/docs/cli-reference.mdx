@@ -1,6 +1,6 @@
 ---
 title: "CLI Reference"
-description: "validate, check, diff, infer, trace and schema: options and exit codes."
+description: "validate, compat, check, diff, infer, trace and schema: options and exit codes."
 ---
 
 ```
@@ -9,6 +9,7 @@ akad [--version] [--log-level debug|info|warning|error|critical] COMMAND ...
 akad infer     --name NAME      [--format parquet|sql]  [--location PATH | [--connection-string URL] [--connection-env-var VAR] --table-name NAME]  [--output PATH]
 akad diff      --old PATH --new PATH  [--output text|json]  [--strict | --no-strict]
 akad check     --contract PATH  [--strict | --no-strict]
+akad compat    --contract PATH  [--output text|json]  [--skip-nullability]  [--strict | --no-strict]
 akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]  [--redact | --no-redact]
                [--on-breach warn|fail]  [--on-error warn|fail]  [--strict | --no-strict]  [--fail-on-skipped]
                [--report PATH]  [--report-format html|md]  [--results-dir DIR]
@@ -21,6 +22,7 @@ akad schema    [--output PATH]
 | `akad infer` | Profile an existing dataset and scaffold a starter contract YAML | — |
 | `akad diff` | Compare two contract YAML files and classify breaking vs. non-breaking changes | Yes — fail the build on a breaking change |
 | `akad check` | Parse and validate contract YAML syntax without reading data. An invalid contract is reported with one line per problem (`<file>: <key path>: <what is wrong>`). Unknown keys (usually typos) are errors since 3.3.0; `--no-strict` turns them into warnings | Yes — catch typos before they hit a pipeline |
+| `akad compat` | Check the contract's schema section against the producer's schema (Parquet footers, Iceberg table schema, SQL catalog) without reading rows | Yes — a fast producer gate |
 | `akad validate` | Validate a dataset against a contract; optionally write an evidence report, the JSON result and JUnit XML | Yes — fail the build on a breach or error |
 | `akad trace` | Export a contract's clause-to-rule traceability matrix as CSV or Markdown. Needs no data | Yes — export alongside the contract |
 | `akad schema` | Print the JSON Schema of the contract format, for editors and CI schema checks | Yes — check contracts with any JSON Schema validator |
@@ -31,8 +33,8 @@ Every command uses the same table:
 
 | Code | Meaning |
 |---|---|
-| `0` | Success: the contract is valid (`check`), the dataset is compliant (`validate`), no breaking change (`diff`), the file was written (`infer`, `trace`). |
-| `1` | The check found a problem: a breach (`validate`) or at least one breaking change (`diff`). |
+| `0` | Success: the contract is valid (`check`), the dataset is compliant (`validate`), the producer schema is compatible (`compat`), no breaking change (`diff`), the file was written (`infer`, `trace`). |
+| `1` | The check found a problem: a breach (`validate`), an incompatible producer schema (`compat`) or at least one breaking change (`diff`). |
 | `2` | Invalid input or could not evaluate: a missing or invalid contract (also unknown keys, unless `--no-strict`), an unreadable dataset, an errored clause (`validate`), an output file that cannot be written (also a `validate` report or results file), or a bad option value (`-o xml`, `--report-format pdf`, a `--report` path without a known extension). |
 
 Per command:
@@ -40,8 +42,9 @@ Per command:
 | Command | `0` | `1` | `2` |
 |---|---|---|---|
 | `akad validate` | `COMPLIANT` | `BREACH`, also when some clauses errored | `ERROR`, the contract could not be loaded, or a report or results file could not be written |
+| `akad compat` | producer schema compatible | producer schema incompatible | producer schema could not be read (also a security policy refusal), unsupported dataset format, no `schema` section, or the contract could not be loaded |
 | `akad check` | contract valid (with `--no-strict`, unknown keys print warnings) | — | contract missing or invalid, or unknown keys unless `--no-strict` |
-| `akad diff` | no breaking change | a breaking change | a contract missing or invalid |
+| `akad diff` | no breaking change | a breaking change, including a change that violates the old contract's `compatibility` | a contract missing or invalid |
 | `akad infer` | contract written | — | missing options, unreadable dataset, output file not writable |
 | `akad trace` | matrix written | — | contract missing or invalid, output file not writable |
 | `akad schema` | schema printed or written | — | output file not writable |
@@ -75,7 +78,7 @@ Put these before the command: `akad --log-level info validate -c contract.yaml`.
 |---|---|
 | `--on-breach warn\|fail` | Overrides the contract's `on_breach`. `warn`: a breach is printed and exits `0`. `fail`, or no flag: a breach exits `1`, whatever the contract says. |
 | `--on-error warn\|fail` | Overrides the contract's `on_error`. `warn`: an evaluation error (status `ERROR`, or errored clauses) is printed and exits `0`. `fail`, or no flag: it exits `2`. With `--on-breach warn` alone, a run with failed and errored clauses exits `2`. |
-| `--strict` / `--no-strict` | `--strict`: unknown contract keys (usually typos such as `freshnes:`) are an error, exit `2`. `--no-strict`: they print a warning, naming the file and the key path, and the key is ignored. Neither: same as `--strict` (the default since 3.3.0). Also on `check`, `diff` and `trace`. |
+| `--strict` / `--no-strict` | `--strict`: unknown contract keys (usually typos such as `freshnes:`) are an error, exit `2`. `--no-strict`: they print a warning, naming the file and the key path, and the key is ignored. Neither: same as `--strict` (the default since 3.3.0). Also on `check`, `compat`, `diff` and `trace`. |
 | `--fail-on-skipped` | A `SKIPPED` clause (for example a business rule on an empty dataset) makes the result a breach, exit `1`. |
 
 ```bash
@@ -151,6 +154,49 @@ AKAD_REDACT_VALUES=1 akad validate -c contracts/sales.yaml
 ```
 
 See [Redaction](./sdk-reference.mdx#redaction) for what is masked in the SDK, and [Result format](./result-format.mdx#redaction) for what happens to `observed` in each clause.
+
+## `akad compat`: check the producer's schema without reading rows
+
+Checks only the contract's `schema` section, against the schema the producer declares:
+
+| Dataset format | Where the schema comes from |
+|---|---|
+| `parquet` | The `pyarrow.dataset` schema: the file footer, or for a directory the first file's footer plus the hive partition keys (`year=2024/` gives a `year` column), as `akad validate` reads it |
+| `iceberg` | The table's current schema from the catalog (`pyiceberg`), no data files |
+| `sql` | The table's columns from the database catalog (SQLAlchemy inspector); `schema.table` is looked up in that schema |
+
+No rows are read, so it runs in seconds on any table size: run it in the producer's CI after the job writes its output, before consumers see it. The [security policy](./security.mdx) applies as for `akad validate` (locations, `${VAR}` interpolation, connection parameters, Iceberg catalog overrides).
+
+```bash
+akad compat -c contracts/daily_sales.yaml
+# ✗ producer schema is INCOMPATIBLE: daily_sales v1.2.0 (s3://lake/silver/daily_sales/)
+# Failed clauses:
+#   - [schema.column_type] [amount] Column "amount" type mismatch: expected decimal, the producer declares double (read as float)
+#   - [schema.column_exists] [region] Column "region" is declared in the contract but missing from the producer schema
+# 6 passed, 2 failed, 0 skipped.
+```
+
+For each column the contract declares, it reports:
+
+| Clause | FAIL when |
+|---|---|
+| `schema.column_exists` | the producer schema has no such column |
+| `schema.column_type` | `akad validate` would refuse the producer's type for the declared type, `timezone_aware` included (see below) |
+| `schema.declared_nullable` | the column is declared `nullable: false` and the producer schema allows NULLs in it (a nullable Parquet field, an optional Iceberg field, a SQL column without `NOT NULL`). SKIPPED for hive partition keys, whose nullability no file records |
+| `schema.no_extra_columns` | with `enforce_no_extra_columns: true`, the producer has a column the contract does not declare |
+| `schema.duplicate_columns` | a column name appears more than once |
+
+`allowed_values` cannot be judged without data and is not checked; `akad validate` checks it.
+
+The type rules are those of `akad validate`'s `schema.column_type` check, applied to the type the reader delivers: `integer` and `long` accept any integer width, `date` accepts dates and timestamps, `timestamp` accepts timestamps only, and `timezone_aware: true` / `false` requires a zoned / naive timestamp. A SQL `NUMERIC` or `DECIMAL` column is read as a float, so it matches `float`, not `decimal`; a SQL `DATE` column is read as a naive timestamp, so it matches `date` and `timestamp`. An Arrow or Iceberg map is read as a list of pairs and matches `array`. Binary, time-of-day, duration, interval and UUID columns match no contract type. A column whose type the producer does not declare (an untyped SQLite column, a SQL `JSON` column, an Arrow `null` column) gets a SKIPPED `schema.column_type`.
+
+| Option | Meaning |
+|---|---|
+| `-o text\|json` | `json` prints exactly `ValidationResult.to_dict()`, as `akad validate -o json` does. `row_count` is `null`. See [Result format](./result-format.mdx). |
+| `--skip-nullability` | Report the `schema.declared_nullable` clauses as SKIPPED instead of checking them. pandas and many other writers mark every Parquet column nullable, so a contract with `nullable: false` columns fails against their files even when no value is NULL. `akad validate` still counts the NULLs. |
+| `--strict` / `--no-strict` | As for `akad validate`. |
+
+The SDK function is `akad.check_compatibility(contract, policy=None, skip_nullability=False)`; see the [SDK reference](./sdk-reference.mdx#producer-schema-compatibility).
 
 ## `akad trace`: which clause does each rule enforce
 
@@ -279,4 +325,17 @@ Every field of the contract is compared. Each line names the changed field by it
 | `dataset` (`format`, `location`, `table_name`, `connection_string`, `partition_column`, `catalog_name`, `catalog_properties`) changed | Breaking | Dataset source target changed. The values of `connection_string` and `catalog_properties` are not printed, as they may hold credentials |
 | `metadata`, `consumers`, or a column or rule `description` changed | Non-breaking | Documentation and ownership; the data guarantees are unchanged |
 
-A field the differ has no classification for is reported as breaking. Akad's own test suite fails when a contract field has no classification, so a new contract field cannot be left out of `akad diff`.
+| `compatibility` loosened (`full` to `backward` or `forward`, anything to `none`, `backward` to `forward` or back) | Breaking | Consumers relied on the dropped promise |
+| `compatibility` tightened (`none` to anything, anything to `full`) | Non-breaking | A stronger promise. It is enforced from the next version on |
+
+A field the differ has no classification for is reported as breaking.
+
+### The `compatibility` policy
+
+The table above judges each change for consumers of the old contract. A contract can also declare a `compatibility` policy for its `schema` section, as a schema registry does (see [Contract reference](./contract-reference.mdx#compatibility)). `akad diff` then reports every schema change that breaks the **old** contract's policy as breaking, with the policy in the message, and exits `1`:
+
+```
+  ✗ BREAKING     schema.columns.region: column added; violates compatibility: backward: the new contract requires this column, and data written under the old contract may not have it
+```
+
+The old contract's policy governs, so changing `compatibility` in the same version does not escape it: `backward` to `none` is itself breaking, and this diff is still checked against `backward`. A policy set in a new version applies from the version after it. Akad's own test suite fails when a contract field has no classification, so a new contract field cannot be left out of `akad diff`.
