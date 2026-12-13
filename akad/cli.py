@@ -24,7 +24,6 @@ import typer
 
 from akad import __version__
 from akad.contract_loader import load_contract
-from akad.errors import AkadError
 from akad.models.contract import DataContract, UnknownContractKeyWarning
 from akad.models.result import OverallStatus, ValidationResult
 
@@ -160,7 +159,7 @@ def _load_contract_with_warnings(path: Path, strict: bool | None = None) -> tupl
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always", UnknownContractKeyWarning)
             contract = load_contract(path, **_strict_kwargs(strict))
-    except AkadError as exc:
+    except Exception as exc:  # load_contract raises ContractLoadError; nothing prints a traceback
         _fail(exc)
     return contract, [str(w.message) for w in caught if issubclass(w.category, UnknownContractKeyWarning)]
 
