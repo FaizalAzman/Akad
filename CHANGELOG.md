@@ -2,6 +2,61 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [3.3.0] - 2026-12-13
+
+This release fixes the findings of a production-readiness audit of 3.2.0 (issues #41 to #99): wrong verdicts, security gaps, an unstable result format and slow reads. Several fixes change behaviour. Read **Changed** before upgrading.
+
+### Changed
+- **A contract reaches only what the operator allows (#41).** A new operator-side `SecurityPolicy`, which a contract cannot set, governs the readers. **`${VAR}` interpolation is off by default**: allow names with `AKAD_ALLOWED_ENV_VARS` (comma-separated, patterns such as `DB_*`), or a contract that uses `${WAREHOUSE_DSN}` reports `ERROR` with `Refused by the security policy: ... set AKAD_ALLOWED_ENV_VARS=WAREHOUSE_DSN`.
+  - Query parameters written in a contract's SQL connection string need `AKAD_ALLOWED_CONNECTION_PARAMS`. Parameters inside an allowed variable's value are the operator's and need no setting.
+  - Parquet URI options (`?endpoint_override=...`) and embedded credentials need `AKAD_ALLOW_URI_OPTIONS=1`. `AKAD_ALLOWED_LOCATIONS` optionally limits Parquet locations and SQLite/DuckDB files to path prefixes. Point Akad at S3-compatible storage with `AWS_ENDPOINT_URL` instead.
+  - Iceberg `catalog_properties` keys containing `impl` are always refused; connection and credential keys need `AKAD_ALLOW_ICEBERG_CATALOG_OVERRIDES=1`. Define catalogs in `.pyiceberg.yaml` and refer to them by `catalog_name`.
+  - Pass `policy=SecurityPolicy(...)` to `DataContractValidator` or `akad.validate()` to set it in code. `dataset_location` and reader errors mask credentials. `akad infer --format sql` writes `${DATABASE_URL}` instead of the connection string.
+- **Unknown contract keys are errors (#54).** A typo such as `freshnes:` used to disable the check it meant to declare, with only a warning. Loading now fails with the file, key path and closest valid key (`contracts/sales.yaml: freshnes: unknown key; did you mean 'freshness'?`). Pass `strict=False` (`--no-strict` in the CLI) for the old warning.
+- **`business_rules` read NULL as `row_rules` do, for every dtype (#44).** A NULL row used to pass `x != 5` or `s not in [...]` with numpy `float64` or `object` columns. A row whose expression is NULL is now a violation in every dtype. Expressions are checked when the contract loads (`akad check` fails on `amount >>> 0` and on `None` literals; write `isnull(x)`). `override_column` accepts only booleans, `1`/`0`, `true`/`false`, `yes`/`no`, `y`/`n`; any other value is `ERROR` (`"N"` used to count as overridden). An empty dataset gives `SKIPPED`. Rule names must be unique across all rule sections. Rules with `tolerance` now apply it (#86).
+- **SQL rules handle NULL consistently (#50).** A `sum`, `min` or `max` over rows that are all NULL is NULL and the rule fails (it read as 0); add `null_as_zero: true` to a measure for the old reading. Key joins match NULL to NULL, so a NULL key component is one entity. Aggregate rules grouped by period check batch periods with no rows. `from`, `to` and `allowed_transitions` accept `null`.
+- **Division by zero is NULL in every section (#56).** SQL rules gave infinity or NaN (`a / b > 0.5` passed when `b` was 0), and `business_rules` gave infinity or `ERROR`. An assertion that divides by zero is now a violation.
+- **`on_error: fail` raises when another clause also fails (#47).** An errored clause used to be returned silently inside a `BREACH` result under `on_breach: warn`.
+- **Result format 1.0 (#52, #87).** `ValidationResult.to_dict()` carries `schema_version` (`"1.0"`), `run_id`, `validated_at`, `duration_ms`, `clause_counts` and every clause, and `from_dict()` reads it back. `expected` and `observed` are JSON objects of a fixed shape per clause type (`{"max_percentage": 7.0}` / `{"percentage": 7.0, "count": 7, "total": 100}`) instead of display strings; messages and text output are unchanged. **`akad validate -o json` prints exactly `to_dict()`**: read `overall_status` and `clause_results` instead of `status`, `failed_clauses` and `errored_clauses`. The JSON Schema is `schemas/result-v1.json`; see the new Result format page.
+- **Exceptions (#52).** Every Akad exception derives from `akad.AkadError`. `load_contract()` raises `ContractLoadError` (also a `ValueError`) with readable one-line messages instead of `FileNotFoundError`, YAML errors or pydantic `ValidationError`.
+- **CLI exit codes (#53).** Every command uses `0` success, `1` breach or breaking change, `2` invalid input or could not evaluate. `akad check` exits `2` (was `1`) for a missing or invalid contract. Unknown option values (`-o xml`) are errors.
+- **Periods (#45).** With `--periods`, rows whose period is NULL are checked by schema, quality, business and row rules instead of being dropped; temporal and transition rules compare the first batch period with the one before it; the right side of `exists`, `not_exists`, `lookup` and `when_exists` reads the dataset's whole history. `--periods 2024` at month grain means January to December.
+- **Nullable integer dtypes (#48).** Integer and boolean columns from Parquet, Iceberg, SQL and Arrow input arrive as `Int64` / `boolean`, so IDs above 2^53 stay exact.
+- **Freshness on numeric columns needs `unit` (#49).** A numeric `check_column` used to be read as nanoseconds since 1970 (a false breach). Set `freshness.unit` (`s`, `ms`, `us`, `ns`); without it the clause is `ERROR`.
+- **Volume trend clauses (#46).** A configured trend limit always gives a clause: `SKIPPED` when there is no earlier period or no `periods` section, which `fail_on_skipped` turns into a breach.
+- **Dependencies (#55).** Minimum versions are the lowest the suite passes with: pandas 2.2.2, pyarrow 17, pydantic 2.4.2, Typer 0.13, PyIceberg 0.10. pyarrow 26 is allowed. duckdb and pyiceberg gained upper bounds. Python 3.13 and 3.14 are supported.
+- Removed the unused `akad.metrics` module, left over from the registry removed in 3.0.0 (#52).
+
+### Security
+- **Redaction covers `akad validate` output, logs and exceptions (#42, #87).** With `AKAD_REDACT_VALUES=1` the CLI printed raw values and violating keys and the engine logged raw error text. Now the CLI prints the redacted result (`--redact/--no-redact` overrides the variable), logs carry only Akad's prefix under redaction, `DataContractError.result` is the redacted copy, and passed clauses mask data values too. `validate()` still returns the full result to its caller.
+- **The DuckDB rule session is locked down (#43):** no file, network or extension access, time zone UTC (verdicts on tz-aware timestamps no longer depend on the host), settings locked. `AKAD_DUCKDB_MEMORY_LIMIT`, `AKAD_DUCKDB_THREADS` and `AKAD_RULE_TIMEOUT_SECONDS` (or `RuleLimits`) cap it. Expressions with overflowing numbers, more than 10,000 characters or 100 levels, and non-finite tolerances are refused at load.
+- **Hostile contract files are refused (#92):** YAML nested deeper than 100 levels, alias expansion beyond 1,000,000 values ("billion laughs") and files over 5 MiB raise `ContractLoadError` instead of exhausting the worker.
+- `business_rules` refuse text used with `*` or `%`, which could allocate gigabytes from a few characters (#44). `akad trace` CSV escapes cells that a spreadsheet would run as formulas (#53).
+- Release and CI workflows pin every action to a commit SHA, default to read-only permissions, test from the lock file and smoke-test the built wheel before publishing (#55).
+
+### Fixed
+- **Periods (#45):** integer periods with a NULL were read as year 0001 (every row vanished); each dataset now has its own batch bounds, so an unrelated dataset no longer changes `continuity` or `requires_run` verdicts; `periods.grain` (`day`, `week`, `month`, `quarter`, `year`) is honoured everywhere instead of everything becoming months; an unreadable period is a `periods` `ERROR` naming the column.
+- **Percentages (#46):** limits compare exactly, so 7 nulls in 100 rows pass `max_null_percentage: 7`. The volume trend compares real calendar periods (`2024-10` no longer sorts before `2024-9`), never bridges a missing period, and honours `--periods` under `scope: full`.
+- **Parquet and schema (#48):** directory and hive-partitioned datasets work with column pruning (partition keys become columns); a repeated column name fails `schema.duplicate_columns` while every other check still runs; Arrow-backed tz timestamps satisfy `timezone_aware: true`; `akad infer` handles nullable booleans, list/struct and mixed columns, and its contract validates the data it came from.
+- **Freshness (#49):** every parseable timestamp format counts (a second text format used to be dropped, giving a false "240h old"); naive and tz-aware mixes are handled; a repeated DST hour is read as the earlier instant instead of being dropped.
+- **`akad diff` compares every contract field (#51).** Loosening volume trend limits, freshness settings, `timezone_aware`, `on_error`, anything under `datasets`, or the connection string used to print "No differences detected". A test now fails if a new contract field has no classification.
+- **`business_rules` apply `tolerance` (#86)** as `row_rules` do; it was accepted and ignored.
+- `lookup` rules number rows by their stable row id; `compare_previous` checks repeated previous rows in its own query (#50). Integer literals beyond +/-(2^127 - 1) and NUL bytes outside strings are refused; a NUL inside a text literal works on DuckDB 1.1 (#56).
+- The CLI no longer prints an evaluation error twice, no longer shows tracebacks, and importing `akad.cli` no longer reconfigures `sys.stdout` (#53).
+
+### Added
+- **Contract JSON Schema** `schemas/datacontract-v1.json` and `akad schema` (#54): add `# yaml-language-server: $schema=https://raw.githubusercontent.com/FaizalAzman/Akad/main/schemas/datacontract-v1.json` to a contract for completion and typo checks in editors.
+- **Result JSON Schema** `schemas/result-v1.json`, `ValidationResult.from_dict()`, and `akad_run_id` / `akad_contract` on every `akad.*` log record (#52).
+- CLI: `akad --version`, `akad --log-level`, and on `validate` `--on-breach`, `--on-error`, `--strict/--no-strict`, `--fail-on-skipped`, `--redact/--no-redact` (#42, #53).
+- SQL datasets accept an optional `where` filter in the rule expression language, sent as a parameterised query (#73).
+- `freshness.unit` (#49), `null_as_zero` on measures (#50), `quarter` grain (#45), `RuleLimits` (#43), `SecurityPolicy` (#41).
+- New docs pages: Security model, Result format, Stability and deprecation policy. `Validator`, `ContextValidator`, `DatasetSpec`, `UnknownContractKeyWarning`, `redact_result`, `RuleLimits`, `SecurityPolicy`, `AkadError` and `ContractLoadError` are exported from `akad`.
+- Tests: Hypothesis property tests (expression compiler against a three-valued-logic oracle, `business_rules` against `row_rules`, contract loading), CI jobs against real PostgreSQL and MinIO, a scaling test for every SQL rule kind, and a 1M-row performance check. `benchmarks/bench_contract.py` times a contract on seeded data (#56, #72, #94).
+
+### Performance
+- **Akad reads only what a contract uses and runs SQL rules on Arrow (#73).** Contracts with SQL rules are now column-pruned, unused `datasets:` entries are not read, `--periods` is pushed down into the Parquet scan, and SQL rules run on Arrow tables instead of pandas copies. At 10M rows the SQL rules take 4.1 s instead of 8.6 s (3.1 GB instead of 5.0 GB peak), and checking one month of 12 with a full contract takes 2.6 s instead of 7.9 s.
+- The schema checks are about 2x faster (no per-value Python loops), quality statistics are computed once per column, Arrow input is pruned (#72), and period columns are parsed once per distinct value (#45).
+
 ## [3.2.0] - 2026-12-13
 
 ### Added

@@ -3,7 +3,7 @@
 ## Supported versions
 
 Security fixes go into the latest minor release line only. If the current
-release is 3.2.x, a fix ships as the next 3.2 patch release (or in the next
+release is 3.3.x, a fix ships as the next 3.3 patch release (or in the next
 minor release); older minor lines are not patched. Upgrade to the latest
 release before reporting, if you can.
 
@@ -14,10 +14,11 @@ release before reporting, if you can.
 
 ## Reporting a vulnerability
 
-Report vulnerabilities privately through GitHub:
-[Security > Report a vulnerability](https://github.com/FaizalAzman/Akad/security/advisories/new).
-Do not open a public issue, pull request or discussion for a suspected
-vulnerability.
+Report vulnerabilities by opening a
+[GitHub issue](https://github.com/FaizalAzman/Akad/issues/new/choose) with the
+`security` label. If a working exploit would put users at risk, describe the
+problem and its impact in the issue and leave the exploit out; the maintainer
+will follow up there.
 
 Include:
 
@@ -30,7 +31,7 @@ What to expect (Akad has one maintainer, so these are targets, not guarantees):
 
 - an acknowledgement within 7 days;
 - an assessment, and a fix plan if the report is confirmed, within 30 days;
-- a GitHub security advisory and a patch release once the fix is ready,
+- a patch release once the fix is ready,
   crediting you unless you ask not to be named.
 
 ## Scope
