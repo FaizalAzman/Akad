@@ -29,7 +29,7 @@ validator = DataContractValidator(
 validator = DataContractValidator(contract=my_contract)
 
 result = validator.validate()                  # reads from storage
-result = validator.validate_dataframe(df)      # gated in-memory pandas DataFrame or PyArrow Table/RecordBatch
+result = validator.validate_dataframe(df)      # gated in-memory pandas, PyArrow or Polars data (see below)
 ```
 
 `policy` is the operator's `SecurityPolicy`: which environment variables, locations, and URI, connection and catalog options a contract may use when `validate()` reads from storage. Without it, Akad reads the policy from `AKAD_*` environment variables. See [Security model](./security.mdx).
@@ -174,6 +174,47 @@ result = validate_dataframe(df, contract, rule_limits=RuleLimits(memory_limit="2
 `DataContractValidator` reads the same environment variables. See [The DuckDB session](./rule-types.mdx#the-duckdb-session).
 
 `validate_dataframe()` also takes a `pyarrow.Table` or `RecordBatch`. Its integer and boolean columns become pandas nullable dtypes (`Int64`, `boolean`), as in the Parquet reader, so a column with nulls keeps its integer values exactly. Only the columns the row-level checks read are converted to pandas; the SQL rules run on the Arrow table itself (DuckDB scans it in place), and further `datasets` given as Arrow tables stay Arrow too. A contract with `enforce_no_extra_columns` or extra validators, or a table with a repeated column name, converts the whole table. Results are the same either way: a `NaN` in a floating-point column is `NULL` in the SQL rules, as for a DataFrame.
+
+### Polars input
+
+With the `polars` extra (`pip install "akad-framework[polars]"`), `validate_dataframe()` and `DataContractValidator.validate_dataframe()` also take a `polars.DataFrame` or `polars.LazyFrame`, as the primary frame and in `datasets`:
+
+```python
+import polars as pl
+
+result = validate_dataframe(pl.read_parquet("sales.parquet"), contract)
+
+# A LazyFrame: Akad adds the column projection and the period filter to the
+# query, then collects it once.
+result = validate_dataframe(
+    pl.scan_parquet("sales/*.parquet"), contract,
+    datasets={"gl": pl.scan_parquet("gl.parquet")}, periods="2024-06",
+)
+```
+
+The frame becomes a PyArrow table (`to_arrow()`) and then follows the PyArrow path above, so the result is the same as for the same data given as pandas or PyArrow. Akad recognises Polars objects by their module name and imports Polars only when one is passed, so installs without Polars are unaffected. Another Polars object (a `Series`) or a Polars release older than 1.0 raises `TypeError`.
+
+**Memory.**
+
+- A `DataFrame` is first cut to the columns the contract reads (selecting columns copies nothing). `to_arrow()` shares the buffers of numeric, boolean and temporal columns with Polars. String columns are converted, because Polars keeps strings in its own layout. The SQL rules then scan the Arrow data in place, and only the columns of the row-level checks are converted to pandas.
+- A `LazyFrame` is collected once, with only the columns the contract reads. With `periods`, the query also filters to the batch, plus the period before it when the contract has SQL rules. Rows whose period is missing or unreadable are kept. Only those rows and columns are materialised, and `scan_parquet` skips the other row groups. This is the filter the Parquet reader applies:
+  - a date or timestamp period column is filtered by range;
+  - a text, integer or categorical period column is filtered by its distinct values, which takes one extra query (`unique()` on that column). Above 100,000 distinct values there is no filter;
+  - when the volume checks count rows outside the batch (`scope: full`, or a trend limit), the period column of every row is collected too.
+- A `LazyFrame` that fails to collect (a missing file, a failing expression) gives an `ERROR` result `Failed to read dataset: ...`, as a reader error does. In `datasets`, the rules that use that frame report `ERROR`.
+
+**Types.**
+
+| Polars dtype | Akad reads it as |
+|---|---|
+| `Categorical`, `Enum` | text (decoded to strings), so `type: string`, `allowed_values` and the SQL rules treat it like a string column |
+| `String`, `Binary` | `large_string` / `large_binary`; string views become these too |
+| integer, `Boolean` | pandas nullable `Int64`, `boolean`, ... on the row-level side (IDs above 2^53 stay exact) |
+| `Decimal` | `decimal128` (`type: decimal`) |
+| `Datetime` with or without time zone, `Date` | Arrow `timestamp` / `date32` (`type: timestamp`, `timezone_aware`, `type: date`) |
+| `Duration`, `Time`, `List`, `Array`, `Struct`, `Null` | the matching Arrow type, unchanged |
+
+A `NaN` in a Polars float column is `NULL` in the SQL rules and a missing value in the row-level checks, as for pandas and PyArrow input.
 
 ## Custom validator plugin
 

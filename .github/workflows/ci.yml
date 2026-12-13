@@ -45,8 +45,8 @@ jobs:
 
   lowest-direct:
     # Installs the lowest version every pyproject.toml floor allows (core
-    # dependencies, extras and the dev group), so a floor that no longer works
-    # fails here instead of on a user's machine.
+    # dependencies, extras including polars, and the dev group), so a floor
+    # that no longer works fails here instead of on a user's machine.
     name: test (lowest direct dependencies)
     runs-on: ubuntu-latest
     steps:
@@ -70,9 +70,10 @@ jobs:
         run: uv run --no-sync pytest --cov-fail-under=85
 
   extras:
-    # The iceberg extra is not part of the default install; this job runs the
-    # suite with it, including the tests against a real pyiceberg catalog.
-    name: test (iceberg extra, ${{ matrix.os }})
+    # The iceberg and polars extras are not part of the default install; this
+    # job runs the suite with them, including the tests against a real
+    # pyiceberg catalog and the Polars input tests.
+    name: test (iceberg and polars extras, ${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -88,11 +89,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies with the iceberg extra
-        run: uv sync --locked --extra iceberg
+      - name: Install dependencies with the iceberg and polars extras
+        run: uv sync --locked --extra iceberg --extra polars
 
-      - name: Check pyiceberg is installed (so its tests do not skip)
-        run: uv run python -c "import pyiceberg; print('pyiceberg', pyiceberg.__version__)"
+      - name: Check pyiceberg and polars are installed (so their tests do not skip)
+        run: uv run python -c "import pyiceberg, polars; print('pyiceberg', pyiceberg.__version__, 'polars', polars.__version__)"
 
       - name: Run tests with coverage gate
         run: uv run pytest --cov-fail-under=85

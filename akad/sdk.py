@@ -105,12 +105,14 @@ class DataContractValidator:
 
     def validate_dataframe(
         self,
-        df: eng.TabularInput,
+        df: eng.FrameInput,
         *,
-        datasets: dict[str, eng.TabularInput] | None = None,
+        datasets: dict[str, eng.FrameInput] | None = None,
         reader_last_modified: float | None = None,
     ) -> ValidationResult:
-        """Run the full gated validation lifecycle on an in-memory DataFrame or PyArrow Table/RecordBatch.
+        """Run the full gated validation lifecycle on an in-memory pandas DataFrame,
+        PyArrow Table/RecordBatch, or Polars DataFrame/LazyFrame (see
+        :func:`akad.engine.validate_dataframe`).
 
         Returns the unredacted result even when redaction is on; see the
         class docstring.

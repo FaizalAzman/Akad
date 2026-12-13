@@ -12,7 +12,7 @@ Akad is a zero-infrastructure Python library and CLI that embeds directly into y
 
 ### SDK (`akad.sdk`)
 
-`DataContractValidator` loads a contract from YAML or an in-memory `DataContract` and runs it through the validation engine via `.validate()` (storage) or `.validate_dataframe()` (in-memory DataFrame/Arrow). It reuses the `run_id` and `duration_ms` the engine set, invokes an optional isolated `on_breach_callback`, and enforces `on_breach` and `on_error`.
+`DataContractValidator` loads a contract from YAML or an in-memory `DataContract` and runs it through the validation engine via `.validate()` (storage) or `.validate_dataframe()` (in-memory pandas, Arrow or Polars; Polars frames are converted to Arrow by `akad.polars_input`). It reuses the `run_id` and `duration_ms` the engine set, invokes an optional isolated `on_breach_callback`, and enforces `on_breach` and `on_error`.
 
 ### Validation Engine (`akad.engine`)
 

@@ -18,7 +18,7 @@ pip install akad-framework
 When a producer pipeline changes a dataset (renames a column, drops rows, adds bad values), downstream consumers break silently. Akad gives you:
 
 - A **contract file** (YAML, versioned in Git or S3) that declares what the dataset must look like
-- An **enforcement engine** that validates datasets at pipeline runtime (Parquet/S3, SQL, Apache Iceberg, or in-memory pandas/PyArrow)
+- An **enforcement engine** that validates datasets at pipeline runtime (Parquet/S3, SQL, Apache Iceberg, or in-memory pandas/PyArrow/Polars)
 - A **regulatory rule compiler** (DuckDB-backed) for cross-row, aggregate, reconciliation, temporal, and state-transition rules with clause traceability
 - A **CLI** (`validate`, `check`, `diff`, `infer`, `trace`) for CI/CD and local contract workflows
 
@@ -50,7 +50,7 @@ These rules run on an in-memory DuckDB session with no file, network or extensio
 - **SQL** (any SQLAlchemy database; integer and boolean columns as nullable dtypes too) with `${ENV_VAR}` interpolation in `connection_string` (only variables the operator allows with `AKAD_ALLOWED_ENV_VARS`), `schema.table` support, an optional `where` row filter (written in the rule expression language, sent as a parameterised query), and automatic engine disposal
 - **Apache Iceberg** (`pip install "akad-framework[iceberg]"`) with snapshot-timestamp freshness
 - **Pluggable readers** via `akad.register_reader(fmt, cls)`
-- **In-memory** `DataContractValidator.validate_dataframe()` supporting pandas DataFrames and PyArrow `Table`/`RecordBatch` (from an Arrow table only the columns of the row-level checks are converted to pandas; the SQL rules read the Arrow data itself)
+- **In-memory** `DataContractValidator.validate_dataframe()` supporting pandas DataFrames, PyArrow `Table`/`RecordBatch`, and Polars `DataFrame`/`LazyFrame` with the `[polars]` extra (from an Arrow table only the columns of the row-level checks are converted to pandas; the SQL rules read the Arrow data itself; Polars frames are converted to Arrow, and a `LazyFrame` is collected with only the columns and periods the run needs)
 
 ### Breach & Error Modes
 
@@ -78,6 +78,7 @@ Contracts written by other teams can run on a worker that holds your credentials
 pip install akad-framework                   # core — Airflow/Glue workers, CI gates
 pip install "akad-framework[rules]"          # + DuckDB for multi-row/multi-table/multi-month rules
 pip install "akad-framework[iceberg]"        # + Apache Iceberg reader (pyiceberg)
+pip install "akad-framework[polars]"         # + Polars DataFrame/LazyFrame input
 pip install "akad-framework[all]"            # everything
 ```
 
