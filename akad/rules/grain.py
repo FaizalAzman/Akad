@@ -34,6 +34,8 @@ from typing import Any, Literal, cast
 import numpy as np
 import pandas as pd
 
+from akad.errors import AkadError
+
 Grain = Literal["day", "week", "month", "quarter", "year"]
 
 #: The supported values of ``periods.grain``.
@@ -52,7 +54,7 @@ _EXAMPLES: dict[str, str] = {
 _NAT = np.datetime64("NaT", "ns")
 
 
-class PeriodParseError(ValueError):
+class PeriodParseError(AkadError, ValueError):
     """A period value cannot be read as a period of the grain."""
 
 

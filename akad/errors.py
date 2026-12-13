@@ -7,7 +7,8 @@ one ``except AkadError`` catches them all:
 - :class:`akad.DataReadError` and its subclass :class:`akad.SecurityPolicyError`
   (messages start with ``Refused by the security policy``);
 - :class:`akad.DataContractError` and its subclasses, raised for gating;
-- ``akad.rules.context.RuleEvaluationError`` and ``akad.rules.expr.ExpressionError``.
+- ``akad.rules.context.RuleEvaluationError``, ``akad.rules.expr.ExpressionError`` and
+  ``akad.rules.grain.PeriodParseError``.
 
 Akad does not wrap errors from user code (custom validators, readers,
 callbacks); they keep their own types.

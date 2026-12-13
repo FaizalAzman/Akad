@@ -52,6 +52,7 @@ Every exception Akad raises derives from `akad.AkadError`, so one `except AkadEr
 | `DataReadError` | A reader cannot load a dataset. `validate()` turns it into an `ERROR` result; you see it when you call a reader yourself |
 | `SecurityPolicyError` | A `DataReadError`: the operator's security policy refused the contract's location, variable or option. Its message starts with `Refused by the security policy` |
 | `DataContractError` and subclasses | Gating, see above |
+| `RuleEvaluationError`, `ExpressionError`, `PeriodParseError` (`akad.rules`) | A rule, expression or period value cannot be evaluated. The engine reports these as `ERROR` clauses or results; an invalid expression in a contract file surfaces through `ContractLoadError` |
 
 `load_contract()` used to raise `FileNotFoundError`, `yaml.YAMLError` or `pydantic.ValidationError` directly. Code that caught `ValueError` still works; code that caught `ValidationError` or `FileNotFoundError` should catch `ContractLoadError`.
 

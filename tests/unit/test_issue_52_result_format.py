@@ -37,6 +37,7 @@ from akad.readers.base import DataReadError
 from akad.result_schema import load_result_schema, result_json_schema, schema_paths, schema_text
 from akad.rules.context import RuleEvaluationError
 from akad.rules.expr import ExpressionError
+from akad.rules.grain import PeriodParseError
 from akad.sdk import (
     DataContractBreachError,
     DataContractError,
@@ -394,6 +395,7 @@ class TestAkadError:
     @pytest.mark.parametrize("cls", [
         ContractLoadError, DataReadError, SecurityPolicyError, DataContractError,
         DataContractBreachError, DataContractEvaluationError, RuleEvaluationError, ExpressionError,
+        PeriodParseError,
     ])
     def test_every_akad_exception_is_an_akad_error(self, cls):
         assert issubclass(cls, AkadError)
@@ -401,6 +403,7 @@ class TestAkadError:
     def test_compatible_bases_are_kept(self):
         assert issubclass(ContractLoadError, ValueError)
         assert issubclass(ExpressionError, ValueError)
+        assert issubclass(PeriodParseError, ValueError)
         assert issubclass(SecurityPolicyError, DataReadError)
 
     def _write(self, tmp_path: Path, text: str) -> Path:
