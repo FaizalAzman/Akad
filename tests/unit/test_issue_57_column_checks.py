@@ -446,3 +446,31 @@ class TestDiffer:
         entries = _diff(old, new)
         assert path in entries, entries
         assert entries[path][0] is severity, entries[path]
+
+
+# ─── failed rows and split() (#59) ───────────────────────────────────────────
+
+class TestFailedRows:
+    def test_split_moves_the_rows_of_each_row_level_check(self):
+        from akad import DataContractValidator
+        from akad.failed_rows import FAILED_CLAUSES_COLUMN
+
+        contract = _contract(quality=[
+            {"column": "code", "pattern": "[A-Z]{2}", "max_length": 2},
+            {"column": "id", "unique": True},
+            {"column": "amt", "scale": 1},
+            {"column": "name", "min_length": 2, "max_violations": 5},   # passes within the limit
+        ])
+        df = pd.DataFrame({
+            "code": ["AB", "abc", None, "CD"],
+            "id": [1, 2, 2, 3],
+            "amt": [1.5, 1.0, 2.0, 1.25],
+            "name": ["ok", "x", "ok", "ok"],
+        })
+        valid, invalid, _ = DataContractValidator(contract=contract).split(df)
+        assert list(valid.index) == [0]
+        assert dict(zip(invalid.index, invalid[FAILED_CLAUSES_COLUMN], strict=True)) == {
+            1: ["quality.pattern(code)", "quality.max_length(code)", "quality.unique(id)", "quality.min_length(name)"],
+            2: ["quality.unique(id)"],
+            3: ["quality.precision(amt)"],
+        }

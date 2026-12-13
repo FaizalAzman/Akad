@@ -1,0 +1,150 @@
+---
+title: "Failed rows"
+description: "Split a frame into valid and invalid rows, and export the rows that failed each clause to Parquet or CSV."
+---
+
+The result lists at most `max_keys` violating keys per rule. To quarantine bad rows, Akad can also say which rows failed:
+
+- `DataContractValidator.split(df)` returns the valid rows, the invalid rows and the result;
+- the failed-row export writes, per row-level check with violating rows, one Parquet or CSV file with those rows, plus a `manifest.json`.
+
+```python
+from akad import DataContractValidator
+
+validator = DataContractValidator(contract_path="contracts/financing_book.yaml")
+valid, invalid, result = validator.split(df)
+
+load(valid)
+quarantine(invalid)          # one extra column: _akad_failed_clauses
+```
+
+```bash
+akad validate -c contracts/financing_book.yaml --failed-rows failed/
+akad validate -c contracts/financing_book.yaml --failed-rows failed/ --failed-rows-format csv
+```
+
+## Which checks name rows
+
+Only row-level checks say which rows failed them. The others fail the dataset as a whole: they are in the result, but they move no row and get no file.
+
+| Clause type | Rows named |
+|---|---|
+| `schema.column_nullable` | Rows with a NULL in the column |
+| `schema.allowed_values` | Rows whose value is not allowed (NULL is allowed) |
+| `schema.column_type` | In a column of Python objects (`object` dtype), rows whose value has the wrong Python type for `string`, `boolean`, `decimal`, `date`, `array` or `struct`. When the column's dtype is wrong as a whole (a `float64` column declared `string`), no row is named |
+| `quality.min_value`, `quality.max_value` | Rows whose value is below the minimum or above the maximum |
+| `quality.pattern`, `quality.min_length`, `quality.max_length`, `quality.precision` | Rows whose non-null value does not match the pattern, is too short or too long, or does not fit the precision and scale |
+| `quality.unique` | When the check fails, every row whose non-null value occurs more than once, the first occurrence too |
+| `quality.max_null_percentage` | When the check fails, every row with a NULL in the column |
+| `quality.max_duplicate_percentage` | When the check fails, every row whose non-null value occurs more than once, the first occurrence too: Akad cannot tell which one is right |
+| `business_rules` | Rows on which the expression does not hold. NULL counts as not holding. Overridden rows and periods the rule is not in force for are not named |
+| `row_rules` on the primary dataset | Rows on which `expect` does not hold, with the same NULL, `where`, override and effective-date handling as the rule itself |
+| `aggregate_rules` with `unique` on the primary dataset | Every row of a key that occurs more than once. NULL matches NULL, as in the rule |
+
+These do not name rows: `schema.column_exists`, `schema.no_extra_columns`, repeated column names, `freshness`, `volume`, unreadable `periods`, `aggregate_rules` with `measures`, `reconciliation_rules`, `temporal_rules`, `transition_rules`, rules on further datasets, and custom validators.
+
+A row that fails several clauses is listed once in the invalid frame, and once in the file of each clause it failed.
+
+### Warnings and violation limits
+
+A row that broke a row-level check is invalid whatever the check's status, so that what is quarantined does not depend on how the run is gated:
+
+| Check status | Its violating rows |
+|---|---|
+| `FAIL` | invalid, and exported |
+| `WARN` (`on_fail: warn`) | invalid, and exported: the rows did break the check, only the run's verdict ignores it |
+| `PASS` within `max_violations` / `max_violation_percentage` | invalid, and exported: the limit decides whether the run passes, not whether the rows are good |
+| `PASS` with no violating row | none |
+
+The manifest gives each file the clause's status, so a pipeline can treat a `WARN` or `PASS` file differently. Threshold checks are the exception: `max_null_percentage` and `max_duplicate_percentage` name rows only when they fail or warn, because under the threshold no row breaks the check.
+
+## `split()`
+
+```python
+valid, invalid, result = validator.split(df, datasets={"gl": gl_df})
+```
+
+- **Input and output.** A pandas DataFrame gives pandas frames that keep the index, so rows can be joined back. A PyArrow `Table` or `RecordBatch` gives Arrow tables. A Polars `DataFrame` or `LazyFrame` is converted to Arrow whole (every column and row; a LazyFrame is collected once) and gives Arrow tables; `polars.from_arrow(valid)` turns them back into Polars frames without a copy.
+- **`_akad_failed_clauses`.** The invalid rows carry one extra column: a list of the checks each row broke (`FAIL`, `WARN` or within a limit), named `clause_type(target)`, as in Akad's exception messages and JUnit test names (`business_rule(positive_amount)`, `schema.column_nullable(id)`). The input frame is not changed.
+- **Row counts.** `len(valid) + len(invalid) == result.row_count`. With `periods`, only the rows of those periods are checked; the others are in neither frame.
+- **Memory.** The rows come from the checks Akad runs anyway: the masks of the pandas checks and one extra query per failing SQL rule. They are selected with a mask, so the frame is not copied whole, and a frame with no invalid row comes back as the same object.
+- **Gating.** A breach does not raise, even with `on_breach: fail`: the invalid rows are the answer. `on_error: fail` still raises `DataContractEvaluationError` when a clause could not be evaluated, and `on_breach_callback` is called as usual. Read `result` for the checks that name no row (a stale dataset, too few rows).
+- **Rows that cannot be listed.** If a row-level check with violating rows could not list them (for example, its row query passed the rule time limit), `split()` raises `akad.failed_rows.FailedRowsError` instead of calling those rows valid.
+- **Column names.** A frame that already has a column named `_akad_failed_clauses` raises `ValueError`.
+
+## The export
+
+`akad validate --failed-rows DIR`, or `failed_rows_dir=DIR` on `DataContractValidator`, writes into `DIR/<run_id>/`, creating it. Every run gets its own directory, so a run never mixes with the files of an earlier one. `DataContractValidator` writes on each `validate()`, `validate_dataframe()` and `split()`. `akad.validate()` and `akad.validate_dataframe()` take `failed_rows=FailedRowsOutput(DIR, format="csv")` from `akad.failed_rows`.
+
+| File | Content |
+|---|---|
+| `001-<clause>.parquet` (or `.csv`) | The rows that broke one check, in data order. One file per row-level check with violating rows, whatever its status (see [Warnings and violation limits](#warnings-and-violation-limits)) |
+| `manifest.json` | What the run wrote, written for every run that read the data, compliant runs included |
+
+The files of the clauses are numbered in result order. The clause name in a file name keeps only letters, digits, `_`, `.` and `-` (anything else becomes `_`) and at most 80 characters, so a rule name cannot reach outside the run directory or form a reserved file name. Use the manifest, not the file name, to find a clause.
+
+Each file has three columns, then the row's own columns when values are written (see [Redaction](#redaction)):
+
+| Column | Content |
+|---|---|
+| `_akad_row` | The 1-based number of the row in the data Akad validated: the input frame, or the rows read from the dataset. With `--periods`, Akad reads only the rows of those periods (and the period before, for SQL rules), so the number counts within those rows; the same holds for a Polars `LazyFrame` exported without values, which is collected with the period filter |
+| `_akad_clause` | `clause_type(target)` |
+| `_akad_rule_id` | The clause's `rule_id`, empty when it has none |
+
+In Parquet, a column whose values do not share one type (often the values a type check failed on) is written as text. Data with a column named `_akad_row`, `_akad_clause` or `_akad_rule_id` raises `ValueError` when values are written.
+
+To write every column of a row, `validate()` reads every column of the dataset when values are written, not only the columns the checks need, and a Polars input frame is converted whole.
+
+### `manifest.json`
+
+```json
+{
+  "manifest_version": "1.0",
+  "run_id": "3f2a...",
+  "contract_name": "financing_book",
+  "contract_version": "1.2.0",
+  "dataset_location": "data/financing_book.parquet",
+  "overall_status": "BREACH",
+  "format": "parquet",
+  "values_included": true,
+  "redaction": false,
+  "rows_checked": 1200,
+  "invalid_rows": 3,
+  "files": [
+    {"clause": "business_rule(positive_amount)", "clause_type": "business_rule",
+     "clause_target": "positive_amount", "rule_id": "positive_amount", "status": "FAIL",
+     "file": "001-business_rule_positive_amount.parquet", "rows": 2}
+  ],
+  "not_listed": [
+    {"clause": "volume.min_rows", "clause_type": "volume.min_rows", "clause_target": null,
+     "rule_id": null, "status": "FAIL", "reason": "not a row-level check"}
+  ]
+}
+```
+
+`invalid_rows` counts distinct rows across all files. Each entry of `files` has the clause's `status`: `FAIL`, `WARN`, or `PASS` for a check within its violation limit. `not_listed` names every `FAIL` or `WARN` clause that has no file, with the reason: not a row-level check, a failure of the column or rule as a whole, or rows that could not be listed. No manifest is written when the dataset could not be read.
+
+### CLI options
+
+| Option | Meaning |
+|---|---|
+| `--failed-rows DIR` | Write the failed rows of the run into `DIR/<run_id>/`. |
+| `--failed-rows-format parquet\|csv` | The file format. Default `parquet`. |
+| `--failed-rows-include-values` | Write the rows' values even with redaction on. |
+
+`--failed-rows-format` or `--failed-rows-include-values` without `--failed-rows` exits `2` before the run. A directory that cannot be written exits `2` with `Error: cannot write failed rows to DIR: ...`. The exit code is otherwise the same as without these options. With `-o text`, a `Wrote DIR/<run_id>/manifest.json` line follows the result.
+
+## Redaction
+
+The files hold whole rows, so they follow the redaction setting (`--redact`, `redact_values=True` or `AKAD_REDACT_VALUES=1`):
+
+| Redaction | `include_values` / `--failed-rows-include-values` | Files hold |
+|---|---|---|
+| off | not given | the three Akad columns and every column of the row |
+| on | not given | **only** `_akad_row`, `_akad_clause` and `_akad_rule_id` |
+| on | `True` / given | every column of the row: an explicit opt-in |
+| any | `False` (SDK only) | only the three Akad columns |
+
+Contracts do not mark columns as sensitive, so under redaction no column of the data is written by default, key columns included: the result masks violating keys too. The row numbers still let a process that holds the data find the rows. The manifest names clauses, rules and counts, which come from the contract, and masks the exception text in a `not_listed` reason.
+
+`split()` returns the frames to the caller, who already holds the data, so redaction does not change them, as it does not change the result `validate_dataframe()` returns.
