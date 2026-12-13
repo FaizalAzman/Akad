@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [3.0.1] - 2026-12-13
+
+### Fixed
+- **Redaction no longer leaks values through messages (#29).** With `redact_values=True` or `AKAD_REDACT_VALUES=1`, `redact_result()` masked `observed` and `violating_keys`, but kept each failed clause's `message`, which repeats the observed value (`contains values not in allowed list: ['INVALID_CCY']`, `min value -250.0 is below 0.01`). It also kept the exception text of errored clauses and of a run-level error, which can quote cell values. Now:
+  - a failed clause's message is rebuilt from what the contract says: `quality.min_value on "amount" failed: expected >= 0.01 (observed values redacted)`;
+  - an errored clause's `observed` and `message` are masked: `business_rule.error on "r1" could not be evaluated (details redacted)`;
+  - a run-level `error_message` keeps Akad's own prefix (`Failed to read dataset: [REDACTED]`).
+  - Clause type, target, expected value, rule id and source clauses stay, so a redacted failure can still be diagnosed. The unredacted result is unchanged: it is still returned by `validate()` and carried on `DataContractError.result`.
+
 ## [3.0.0] - 2026-12-13
 
 ### Removed (Breaking)

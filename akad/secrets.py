@@ -5,7 +5,7 @@ import os
 import re
 from dataclasses import replace
 
-from akad.models.result import ClauseStatus, ValidationResult
+from akad.models.result import ClauseResult, ClauseStatus, ValidationResult
 
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -36,15 +36,52 @@ def should_redact() -> bool:
     return os.environ.get("AKAD_REDACT_VALUES", "").lower() in ("1", "true", "yes")
 
 
+REDACTED = "[REDACTED]"
+
+
+def _target(c: ClauseResult) -> str:
+    return f' on "{c.clause_target}"' if c.clause_target else ""
+
+
+def _redact_error_message(message: str) -> str:
+    """Keep Akad's own prefix of a run-level error ("Failed to read dataset")
+    and drop the exception text after it, which can quote data."""
+    prefix, sep, _ = message.partition(": ")
+    return f"{prefix}: {REDACTED}" if sep else REDACTED
+
+
+def _redact_clause(c: ClauseResult) -> ClauseResult:
+    keys = (
+        [dict.fromkeys(row, REDACTED) for row in c.violating_keys]
+        if c.violating_keys is not None
+        else None
+    )
+    if c.status == ClauseStatus.FAIL:
+        # Failure messages repeat the observed value ("min value -250.0 is
+        # below 0.01"), so they are rebuilt from the parts the contract gives.
+        message = f"{c.clause_type}{_target(c)} failed: expected {c.expected} (observed values redacted)"
+        return replace(c, observed=REDACTED, message=message, violating_keys=keys)
+    if c.status == ClauseStatus.ERROR:
+        # Error text is often an exception message, which can quote cell values.
+        message = f"{c.clause_type}{_target(c)} could not be evaluated (details redacted)"
+        return replace(c, observed=REDACTED, message=message, violating_keys=keys)
+    return replace(c, violating_keys=keys)
+
+
 def redact_result(result: ValidationResult) -> ValidationResult:
-    """Return a copy of *result* with violating keys and observed breach values redacted."""
-    redacted_clauses = []
-    for c in result.clause_results:
-        redacted_keys = (
-            [dict.fromkeys(row, "[REDACTED]") for row in c.violating_keys]
-            if c.violating_keys is not None
-            else None
-        )
-        observed = "[REDACTED]" if c.status == ClauseStatus.FAIL else c.observed
-        redacted_clauses.append(replace(c, observed=observed, violating_keys=redacted_keys))
-    return replace(result, clause_results=redacted_clauses)
+    """Return a copy of *result* that carries no values read from the data.
+
+    Violating keys, the observed values and messages of failed clauses, and
+    the exception text of errored clauses and of a run-level error are masked.
+    What the contract itself says stays: clause type and target, the expected
+    value, rule id and source clauses. *result* is not changed, so the full
+    detail stays available inside the process.
+    """
+    error_message = (
+        _redact_error_message(result.error_message) if result.error_message is not None else None
+    )
+    return replace(
+        result,
+        clause_results=[_redact_clause(c) for c in result.clause_results],
+        error_message=error_message,
+    )
