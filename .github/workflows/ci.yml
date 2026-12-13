@@ -108,8 +108,9 @@ jobs:
         image: postgres:17-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67 # 17-alpine
         env:
           POSTGRES_USER: akad
-          POSTGRES_PASSWORD: akad-test
           POSTGRES_DB: akad
+          # a throwaway server reachable only from this job: no password
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -118,7 +119,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     env:
-      AKAD_TEST_POSTGRES_URL: postgresql+psycopg://akad:akad-test@127.0.0.1:5432/akad
+      AKAD_TEST_POSTGRES_URL: postgresql+psycopg://akad@127.0.0.1:5432/akad
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -149,14 +150,15 @@ jobs:
         # server without arguments, as a service container needs.
         image: bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20 # 2025.7.23-debian-12-r5
         env:
+          # throwaway credentials, new for every run
           MINIO_ROOT_USER: akadtest
-          MINIO_ROOT_PASSWORD: akadtest-secret
+          MINIO_ROOT_PASSWORD: akad-${{ github.run_id }}-${{ github.run_attempt }}
         ports:
           - 9000:9000
     env:
       AKAD_TEST_S3_ENDPOINT: http://127.0.0.1:9000
       AWS_ACCESS_KEY_ID: akadtest
-      AWS_SECRET_ACCESS_KEY: akadtest-secret
+      AWS_SECRET_ACCESS_KEY: akad-${{ github.run_id }}-${{ github.run_attempt }}
       AWS_REGION: us-east-1
       AWS_EC2_METADATA_DISABLED: "true"
     steps:
