@@ -15,6 +15,7 @@ from pydantic import (
     model_validator,
 )
 
+from akad.rules.business_expr import check_business_expression
 from akad.rules.expr import check_expression
 
 
@@ -235,10 +236,13 @@ def _expr(rule: str, field: str, text: str | None) -> None:
 
 
 class BusinessRule(RuleMeta):
-    """A row-level rule, evaluated by pandas (the 2.0.0 behaviour).
+    """A row-level rule, evaluated by pandas so that it runs without DuckDB.
 
-    New contracts should prefer :class:`RowRule` (``row_rules``): it reads
-    NULL the same way as every other rule section and can round.
+    The expression is checked against the grammar of
+    :mod:`akad.rules.business_expr` when the contract loads. NULL is read as
+    in ``row_rules`` (a NULL assertion is a violation). New contracts that can
+    use DuckDB may prefer :class:`RowRule` (``row_rules``): it can round and
+    has the calendar functions.
     """
 
     _omit_when_default: ClassVar[tuple[str, ...]] = (
@@ -253,6 +257,12 @@ class BusinessRule(RuleMeta):
 
     @model_validator(mode="after")
     def _check_key(self) -> BusinessRule:
+        try:
+            check_business_expression(self.expression)
+        except ValueError as exc:
+            raise ValueError(f"rule {self.name!r}: expression: {exc}") from exc
+        except (RecursionError, MemoryError) as exc:
+            raise ValueError(f"rule {self.name!r}: expression: the expression is too large to check") from exc
         if self.key is not None:
             if not self.key:
                 raise ValueError(f"rule {self.name!r}: key needs at least one column")
@@ -656,10 +666,17 @@ class DataContract(_OmitUnsetExtras):
         _check_identifiers(list(self.datasets), "datasets")
         if PRIMARY_ALIAS in self.datasets:
             raise ValueError(f"datasets: {PRIMARY_ALIAS!r} is the name of the primary dataset")
-        names = [r.name for r in self.context_rules]
-        repeated = sorted({n for n in names if names.count(n) > 1})
+        seen: dict[str, str] = {}
+        repeated: set[str] = set()
+        for section, rule in self.all_rules:
+            if rule.name in seen:
+                repeated.add(f"{rule.name!r} ({seen[rule.name]}, {section})")
+            seen.setdefault(rule.name, section)
         if repeated:
-            raise ValueError(f"rule names must be unique, repeated: {repeated}")
+            raise ValueError(
+                f"rule names must be unique across business_rules and the rule sections, "
+                f"repeated: {', '.join(sorted(repeated))}. Rename one of each pair"
+            )
         return self
 
     @property

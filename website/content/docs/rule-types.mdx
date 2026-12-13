@@ -164,7 +164,7 @@ Notes on the last four functions:
 
 When `NULL` is an acceptable outcome, allow it explicitly: `isnull(end_date) or end_date >= start_date`.
 
-Legacy `business_rules` still execute on pandas, where comparisons against missing values evaluate to `False`, so the two engines can handle `NULL` differently. All five SQL-backed sections on this page follow the NULL semantics above; use `row_rules` whenever a row-level rule requires this behavior.
+`business_rules` run on pandas but follow the same rule: an expression that evaluates to `NULL` is a violation, whatever the column dtype (numpy `float64` with `NaN`, nullable `Float64`/`Int64`/`boolean`, `object` with `None`, the pandas `str` dtype, or `ArrowDtype`). `and`, `or` and `not` use three-valued logic, so `NULL or true` is true and `NULL and false` is false. `NaN` counts as `NULL`.
 
 ## Row rules
 
@@ -205,19 +205,22 @@ Names in `where` and `expect` refer to columns of the row. Both clauses support 
 
 ### `row_rules` or `business_rules`?
 
-Both express row-level checks. `business_rules` (introduced in release 2.0) evaluates pandas expressions so existing contracts continue to run unchanged. `row_rules` compiles to SQL on DuckDB like the other sections on this page.
+Both express row-level checks and read `NULL` the same way. `business_rules` (introduced in release 2.0) evaluate on pandas, so they run on the core install without DuckDB. `row_rules` compile to SQL on DuckDB like the other sections on this page.
 
 | | `business_rules` | `row_rules` |
 |---|---|---|
-| Language | pandas expression | expression language on this page |
-| Guard evaluates to `NULL` | depends on column dtype; `not` on a `NULL` raises an error | row is skipped |
-| Assertion evaluates to `NULL` | not counted as a violation | counted as a violation |
+| Language | Python-like expression: columns, `col('name')`, `and`/`or`/`not` (also `&`, `\|`, `~`), comparisons, `in`, `+ - * / // %`, `isnull`, `notnull`, `abs`, `coalesce` | expression language on this page |
+| Guard | none (write `not guard or assertion`) | `where`; a `NULL` guard skips the row |
+| Assertion evaluates to `NULL` | counted as a violation | counted as a violation |
 | Rounding | none | `tolerance` and `round(x, n)` |
 | Calendar months | none | `add_months`, `period_of`, `period_end` |
+| Checked when the contract loads | grammar, length and depth | grammar, length and depth |
 | Result | violation count (or `violating_keys` when `key` is set) | sorted `violating_keys` |
 | Requires DuckDB | no | yes |
 
-Prefer `row_rules` for new contracts that involve nullable columns, monetary rounding, or calendar-month logic. Keep `business_rules` when a contract must run without DuckDB.
+Prefer `row_rules` for new contracts that involve monetary rounding or calendar-month logic. Keep `business_rules` when a contract must run without DuckDB.
+
+In a business rule, `None` is refused (write `isnull(x)` or `notnull(x)`), `*` and `%` refuse text (so `'x' * 100000000` cannot allocate memory), and an expression may be at most 10,000 characters long and 100 levels deep, as in the expression language. On an empty dataset each business rule reports `SKIPPED`, so `fail_on_skipped` catches it.
 
 ## Aggregate rules
 
@@ -490,11 +493,11 @@ Every rule in the five sections, and every entry of `business_rules`, accepts th
 
 | Field | Meaning |
 |---|---|
-| `name` | Required, and unique across all rule sections. |
+| `name` | Required, and unique across `business_rules` and all rule sections. |
 | `description` | Free text. |
 | `source` | The clause the rule enforces: one mapping or a list. See below. |
 | `severity` | `hard` (default) or `soft`. |
-| `override_column` | A boolean column. Rows where it is true are skipped. Needs `severity: soft`. |
+| `override_column` | A flag column. Rows where it is set are skipped. Needs `severity: soft`. |
 | `effective_from`, `effective_to` | The dates between which the rule is in force. |
 | `tolerance` | `round` and `abs` for the comparisons of the rule. |
 
@@ -523,7 +526,7 @@ The source is copied into the rule's result and into `akad trace`.
 
 ### `severity` and `override_column`
 
-A `soft` rule represents a rebuttable presumption that an analyst can override row by row. Rows where `override_column` is `true` are excluded from validation; a `NULL` value counts as **not** overridden. `override_column` is supported on every rule type except `equal` and `compare` reconciliation rules (which operate on aggregated totals rather than rows). On `aggregate_rules`, overridden rows are filtered out before measures are computed. The column must exist in the rule's dataset. Setting `severity: soft` on its own does not change how failures are reported.
+A `soft` rule represents a rebuttable presumption that an analyst can override row by row. Rows where `override_column` is `true` are excluded from validation; a `NULL` value counts as **not** overridden. In `business_rules` the column may hold booleans, the numbers `1` and `0`, or the text `true`/`false`, `yes`/`no`, `y`/`n` or `1`/`0` in any case; any other value makes the rule report `ERROR`, naming the row position of the first such value (never the value itself). `override_column` is supported on every rule type except `equal` and `compare` reconciliation rules (which operate on aggregated totals rather than rows). On `aggregate_rules`, overridden rows are filtered out before measures are computed. The column must exist in the rule's dataset. Setting `severity: soft` on its own does not change how failures are reported.
 
 ```yaml
 business_rules:
@@ -618,5 +621,5 @@ MFRS9-5.5.11,ifrs2014ifrs9,MFRS 9,SECONDARY,RI-11,business,soft,,
 - **No chained lookups.** One lookup cannot reference another lookup's result.
 - **No average measure.** Supported aggregate measures are `sum`, `count`, `min`, and `max`.
 - **In-memory execution.** Each dataset is loaded into a pandas DataFrame before DuckDB queries it, so size your machine for the largest period range you validate. `AKAD_DUCKDB_MEMORY_LIMIT` caps DuckDB's own working memory, not the DataFrames.
-- **`business_rules` preserve release 2.0 semantics.** They execute on pandas without rounding, calendar-month arithmetic, or SQL NULL handling. Use `row_rules` for row-level rules without these limitations.
+- **`business_rules` have no rounding or calendar functions.** They execute on pandas (without DuckDB) and read `NULL` as the SQL sections do. Use `row_rules` for rounding and calendar-month arithmetic.
 - **The primary dataset is always `snapshot`.** An auxiliary dataset cannot use that alias; declaring one under `snapshot` is rejected with an error.

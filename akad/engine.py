@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import logging
 from datetime import UTC, datetime
 from typing import Any, TypeAlias
@@ -13,6 +12,7 @@ from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
 from akad.readers.registry import get_reader
+from akad.rules.business_expr import referenced_columns
 from akad.rules.context import RuleContext, RuleLimits, parse_periods, to_month_start
 from akad.secrets import redact_error_message
 from akad.validators.aggregate_validator import AggregateValidator
@@ -90,24 +90,9 @@ def _read_error(exc: Exception) -> str:
 
 
 def _business_rule_columns(expression: str) -> set[str] | None:
-    try:
-        tree = ast.parse(expression, mode="eval")
-    except SyntaxError:
-        return None
-    cols: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Name):
-            cols.add(node.id)
-        elif (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id == "col"
-            and len(node.args) == 1
-            and isinstance(node.args[0], ast.Constant)
-            and isinstance(node.args[0].value, str)
-        ):
-            cols.add(node.args[0].value)
-    return cols
+    """The columns a business rule reads (function names such as ``abs`` or
+    ``coalesce`` are not columns), or None if the expression does not parse."""
+    return referenced_columns(expression)
 
 
 def required_columns(contract: DataContract, extra_validators: list | None = None) -> list[str] | None:

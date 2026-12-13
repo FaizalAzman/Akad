@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import pandas as pd
+import pytest
+from pydantic import ValidationError
 
 from akad.models.result import ClauseStatus
 from akad.validators.business_rule_validator import BusinessRuleValidator
@@ -88,14 +90,12 @@ class TestMultipleRules:
 
 
 class TestMalformedExpression:
-    def test_invalid_syntax_becomes_error_not_a_crash(self):
-        df = pd.DataFrame({"amount": [10.0]})
-        contract = make_contract(business_rules=[
-            {"name": "broken", "expression": "this is not valid python !!!"},
-        ])
-        results = BusinessRuleValidator().validate(df, contract, None)
-        assert results[0].status == ClauseStatus.ERROR
-        assert results[0].clause_target == "broken"
+    def test_invalid_syntax_is_refused_when_the_contract_loads(self):
+        # Changed in #44: was an ERROR clause at run time.
+        with pytest.raises(ValidationError, match="rule 'broken': expression: cannot parse"):
+            make_contract(business_rules=[
+                {"name": "broken", "expression": "this is not valid python !!!"},
+            ])
 
     def test_unknown_column_becomes_error_not_a_crash(self):
         df = pd.DataFrame({"amount": [10.0]})
@@ -113,49 +113,35 @@ class TestEdgeCases:
         results = BusinessRuleValidator().validate(df, contract, None)
         assert results == []
 
-    def test_empty_dataframe_returns_empty(self):
+    def test_empty_dataframe_gives_a_skipped_clause(self):
+        # Changed in #44: an empty frame gave no clause, so fail_on_skipped missed it.
         df = pd.DataFrame({"amount": pd.Series([], dtype="float64")})
         contract = make_contract(business_rules=[
             {"name": "positive_amount", "expression": "amount > 0"},
         ])
         results = BusinessRuleValidator().validate(df, contract, None)
-        assert results == []
+        assert [(r.clause_target, r.status) for r in results] == [("positive_amount", ClauseStatus.SKIPPED)]
+        assert "no rows" in results[0].message
 
     def test_blocks_unsafe_builtin_access(self):
-        df = pd.DataFrame({"amount": [10.0]})
-        contract = make_contract(business_rules=[
-            {"name": "unsafe", "expression": "__import__('os').system('echo hi') == 0"},
-        ])
-        results = BusinessRuleValidator().validate(df, contract, None)
-        assert results[0].status == ClauseStatus.ERROR
+        with pytest.raises(ValidationError, match=r"method \.system\(\) is not allowed"):
+            make_contract(business_rules=[
+                {"name": "unsafe", "expression": "__import__('os').system('echo hi') == 0"},
+            ])
 
 
 class TestSafeEvaluatorSecurity:
     """df.eval() is gone — locals (@), dunders, and arbitrary Series methods are blocked."""
 
-    def test_blocks_at_local_variable_access(self):
-        df = pd.DataFrame({"a": [1, 2]})
-        contract = make_contract(business_rules=[
-            {"name": "at_local", "expression": "@pd.Series([True, True])"},
-        ])
-        results = BusinessRuleValidator().validate(df, contract, None)
-        assert results[0].status == ClauseStatus.ERROR
-
-    def test_blocks_dunder_attribute_traversal(self):
-        df = pd.DataFrame({"a": [1, 2]})
-        contract = make_contract(business_rules=[
-            {"name": "dunder", "expression": "a.__class__.__mro__[1].__name__ == 'NDFrame'"},
-        ])
-        results = BusinessRuleValidator().validate(df, contract, None)
-        assert results[0].status == ClauseStatus.ERROR
-
-    def test_blocks_arbitrary_series_methods(self):
-        df = pd.DataFrame({"a": [1, 2]})
-        contract = make_contract(business_rules=[
-            {"name": "method", "expression": "a.to_json() != ''"},
-        ])
-        results = BusinessRuleValidator().validate(df, contract, None)
-        assert results[0].status == ClauseStatus.ERROR
+    # Changed in #44: these were ERROR clauses at run time; the contract now fails to load.
+    @pytest.mark.parametrize(("expression", "message"), [
+        ("@pd.Series([True, True])", "cannot parse"),
+        ("a.__class__.__mro__[1].__name__ == 'NDFrame'", "is not allowed"),
+        ("a.to_json() != ''", r"method \.to_json\(\) is not allowed"),
+    ])
+    def test_blocks_locals_dunders_and_arbitrary_methods_at_load(self, expression, message):
+        with pytest.raises(ValidationError, match=message):
+            make_contract(business_rules=[{"name": "r", "expression": expression}])
 
     def test_non_boolean_expression_becomes_error_and_scalar_bool_does_not_crash(self):
         df = pd.DataFrame({"amount": [10.0, 20.0]})
