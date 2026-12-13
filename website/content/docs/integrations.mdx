@@ -35,7 +35,7 @@ AssertionError: Contract "orders" 1.0.0: BREACH (run_id 3f2c9a...)
 
 - The assertion fails on a `BREACH`, an `ERROR` run or any errored clause. `WARN` clauses (checks set to `on_fail: warn`) are listed but pass, unless `fail_on_warn=True`. The contract's `on_breach` does not matter: a test asserts that the data complies.
 - Other keyword arguments go to `validate_dataframe()`: `datasets`, `periods`, `fail_on_skipped`, `max_keys`, `rule_limits` and so on. A contract path is loaded strictly (`strict=False` only warns about unknown keys).
-- With redaction on (`redact_values=True`, or `AKAD_REDACT_VALUES=1`), the message carries no values read from the data.
+- With redaction on (`redact_values="all"` or `"classified"`, or `AKAD_REDACT_VALUES`), the message is built from the result redacted in that mode, so it carries no masked values.
 - It returns the result when the assertion holds, and works under any test runner.
 
 Installing Akad also registers a pytest plugin that offers the same function as a fixture, so no import is needed:
@@ -64,7 +64,7 @@ validate_orders = AkadValidateOperator(
 ```
 
 - `contract_path`, `location` and `periods` are templated. `location` replaces the contract's `dataset.location` for the run; the security policy still applies to it.
-- The result (`result.to_dict()`, the [result format](./result-format.mdx)) is the task's XCom return value, also when the task fails, so a downstream task with `trigger_rule="all_done"` can read it. With redaction on, the XCom holds the redacted result.
+- The result (`result.to_dict()`, the [result format](./result-format.mdx)) is the task's XCom return value, also when the task fails, so a downstream task with `trigger_rule="all_done"` can read it. With redaction on (`redact_values`, or `AKAD_REDACT_VALUES`), the XCom holds the result redacted in that mode, as `DataContractValidator` redacts what it sends out.
 - The task fails with `AirflowException` on a breach under `on_breach="fail"` and on an evaluation error under `on_error="fail"`; the message names the clauses. `None` (the default) follows the contract's `on_breach` and `on_error`. `WARN` clauses never fail the task.
 - `fail_on_skipped`, `max_keys`, `strict`, `redact_values` and the `failed_rows_*` arguments mean what they mean for `DataContractValidator`; any other argument goes to Airflow's `BaseOperator` (`retries`, `pool` ...).
 
@@ -92,7 +92,7 @@ The check returns an `AssetCheckResult`:
 | breach | `False` | `ERROR` under `on_breach: fail`, else `WARN` |
 | evaluation error | `False` | `ERROR` under `on_error: fail`, else `WARN` |
 
-With `blocking=True`, an `ERROR` result stops downstream assets. The metadata holds the run id, contract name and version, status, duration, row count, the clause counts per status and the names of the clauses that did not pass. The contract is loaded when the factory is called, so a broken contract fails when the code location loads. `location`, `periods`, `on_breach`, `on_error`, `name` and `description` are optional arguments; `contract=` takes a loaded `DataContract` instead of a path.
+With `blocking=True`, an `ERROR` result stops downstream assets. The metadata holds the run id, contract name and version, status, duration, row count, the clause counts per status and the names of the clauses that did not pass, plus the run-level error message (redacted under `redact_values` or `AKAD_REDACT_VALUES`). The contract is loaded when the factory is called, so a broken contract fails when the code location loads. `location`, `periods`, `on_breach`, `on_error`, `name` and `description` are optional arguments; `contract=` takes a loaded `DataContract` instead of a path.
 
 ## OpenLineage
 

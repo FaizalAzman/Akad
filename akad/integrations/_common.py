@@ -5,7 +5,7 @@ from typing import Literal
 
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, OverallStatus, ValidationResult
-from akad.secrets import redact_result, should_redact
+from akad.secrets import RedactMode, parse_redact_mode, redact_result, redaction_mode
 
 Gate = Literal["warn", "fail"]
 
@@ -28,11 +28,14 @@ def gates(contract: DataContract, on_breach: Gate | None, on_error: Gate | None)
     return breach, error
 
 
-def outbound(result: ValidationResult, redact_values: bool | None) -> ValidationResult:
-    """*result* as it may leave the process: redacted when redaction is on
-    (*redact_values*, or ``AKAD_REDACT_VALUES`` when it is ``None``)."""
-    redacting = redact_values if redact_values is not None else should_redact()
-    return redact_result(result) if redacting else result
+def outbound(
+    result: ValidationResult, redact_values: bool | RedactMode | None, contract: DataContract,
+) -> ValidationResult:
+    """*result* as it may leave the process: redacted in the redaction mode
+    (*redact_values*, or ``AKAD_REDACT_VALUES`` when it is ``None``), as
+    :class:`akad.DataContractValidator` redacts what it sends out."""
+    mode = parse_redact_mode(redact_values)
+    return redact_result(result, mode=mode if mode is not None else redaction_mode(), contract=contract)
 
 
 def is_errored(result: ValidationResult) -> bool:

@@ -26,7 +26,7 @@ from akad.integrations._common import Gate, clause_name, gates, is_errored, outb
 from akad.integrations._optional import import_optional
 from akad.models.contract import DataContract
 from akad.models.result import ClauseStatus, OverallStatus, ValidationResult
-from akad.secrets import redaction_scope
+from akad.secrets import RedactMode, redaction_scope
 
 dg = import_optional(
     "dagster",
@@ -53,7 +53,7 @@ def akad_asset_check(
     fail_on_skipped: bool = False,
     max_keys: int = 20,
     strict: bool = True,
-    redact_values: bool | None = None,
+    redact_values: bool | RedactMode | None = None,
 ) -> Any:
     """An asset check on *asset* (an asset definition, key or key string)
     that validates *contract_path* (or a loaded *contract*).
@@ -77,8 +77,9 @@ def akad_asset_check(
 
     The check never raises for a breach or an evaluation error: Dagster
     shows the result instead. *name* is the check's name (unique per asset).
-    Redaction (*redact_values*, or ``AKAD_REDACT_VALUES`` when ``None``)
-    covers Akad's log records during the run.
+    Redaction (*redact_values*: ``True``/``"all"``, ``"classified"``,
+    ``False``/``"none"``; ``AKAD_REDACT_VALUES`` when ``None``) covers Akad's
+    log records during the run and the ``error_message`` metadata entry.
     """
     if contract_path is not None and contract is None:
         contract = load_contract(contract_path, strict=strict)
@@ -94,7 +95,7 @@ def akad_asset_check(
             result = validate(
                 loaded, periods=periods or None, max_keys=max_keys, fail_on_skipped=fail_on_skipped,
             )
-        return check_result(outbound(result, redact_values), on_breach=breach_gate, on_error=error_gate)
+        return check_result(outbound(result, redact_values, loaded), on_breach=breach_gate, on_error=error_gate)
 
     return _akad_check
 

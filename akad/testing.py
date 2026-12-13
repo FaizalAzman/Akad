@@ -20,7 +20,7 @@ from akad.contract_loader import load_contract
 from akad.engine import FrameInput, validate_dataframe
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
-from akad.secrets import describe_expected, redact_result, redaction_scope, should_redact
+from akad.secrets import RedactMode, describe_expected, redact_result, redaction_mode, redaction_scope
 
 #: Clauses listed in a failure message; the rest are counted.
 MAX_LISTED = 50
@@ -34,7 +34,7 @@ def assert_contract(
     contract: str | Path | DataContract,
     *,
     fail_on_warn: bool = False,
-    redact_values: bool | None = None,
+    redact_values: bool | RedactMode | None = None,
     strict: bool = True,
     **validate_kwargs: Any,
 ) -> ValidationResult:
@@ -59,9 +59,9 @@ def assert_contract(
 
     The message names the contract, the run id and the clause counts, then
     one line per clause that did not pass, with its message. With redaction
-    on (*redact_values*, or ``AKAD_REDACT_VALUES`` when it is ``None``) the
-    message carries no values read from the data (see
-    :func:`akad.redact_result`).
+    on (*redact_values* ``True``/``"all"`` or ``"classified"``, or
+    ``AKAD_REDACT_VALUES`` when it is ``None``) the message is built from the
+    result redacted in that mode (see :func:`akad.redact_result`).
 
     Returns the full (unredacted) result when the assertion holds.
     """
@@ -69,10 +69,9 @@ def assert_contract(
     loaded = contract if isinstance(contract, DataContract) else load_contract(contract, strict=strict)
     with redaction_scope(redact_values):
         result = validate_dataframe(data, loaded, **validate_kwargs)
-        redacting = should_redact()
+        mode = redaction_mode()
     if not _holds(result, fail_on_warn=fail_on_warn):
-        shown = redact_result(result) if redacting else result
-        raise AssertionError(failure_message(shown))
+        raise AssertionError(failure_message(redact_result(result, mode=mode, contract=loaded)))
     return result
 
 

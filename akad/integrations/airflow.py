@@ -35,6 +35,7 @@ from akad.integrations._common import Gate, outbound, with_location
 from akad.integrations._optional import missing_message
 from akad.models.result import ValidationResult
 from akad.sdk import DataContractError, DataContractValidator
+from akad.secrets import RedactMode
 
 _INSTALL = (
     "Akad has no Airflow extra: install Apache Airflow 2.9 or later with its constraints file "
@@ -76,9 +77,10 @@ class AkadValidateOperator(BaseOperator):
 
     The result dict is the task's XCom return value (when ``do_xcom_push``
     is true, Airflow's default), also when the task fails. With redaction on
-    (*redact_values*, or ``AKAD_REDACT_VALUES`` when it is ``None``) it is
-    the redacted result, because XCom values are stored in the Airflow
-    database and shown in its UI.
+    (*redact_values* ``True``/``"all"`` or ``"classified"``, or
+    ``AKAD_REDACT_VALUES`` when it is ``None``) it is the result redacted in
+    that mode, because XCom values are stored in the Airflow database and
+    shown in its UI.
 
     *fail_on_skipped*, *max_keys*, *strict* and the ``failed_rows_*``
     arguments mean what they mean for :class:`akad.DataContractValidator`.
@@ -98,7 +100,7 @@ class AkadValidateOperator(BaseOperator):
         fail_on_skipped: bool = False,
         max_keys: int = 20,
         strict: bool = True,
-        redact_values: bool | None = None,
+        redact_values: bool | RedactMode | None = None,
         failed_rows_dir: str | Path | None = None,
         failed_rows_format: Literal["parquet", "csv"] = "parquet",
         failed_rows_include_values: bool | None = None,
@@ -141,7 +143,7 @@ class AkadValidateOperator(BaseOperator):
             # exc.result is already redacted when redaction is on.
             self._push(context, exc.result)
             raise AirflowException(str(exc)) from exc
-        return outbound(result, self.redact_values).to_dict()
+        return outbound(result, self.redact_values, validator.contract).to_dict()
 
     def _push(self, context: Any, result: ValidationResult) -> None:
         if getattr(self, "do_xcom_push", True):

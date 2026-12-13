@@ -119,6 +119,21 @@ class TestAssertContract:
             assert_contract(frame, contract, redact_values=False)
         assert "98765" in str(info.value)
 
+    def test_classified_redaction_masks_only_classified_columns(self) -> None:
+        contract = _contract(
+            schema={"columns": [
+                {"name": "email", "type": "string", "classification": "pii", "allowed_values": ["a@x.io"]},
+                {"name": "amount", "type": "float"},
+            ]},
+            **_MIN_AMOUNT,
+        )
+        frame = pd.DataFrame({"email": ["leaked@secret.example"], "amount": [-98765.4321]})
+        with pytest.raises(AssertionError) as info:
+            assert_contract(frame, contract, redact_values="classified")
+        message = str(info.value)
+        assert "leaked@secret.example" not in message   # pii column: masked
+        assert "98765" in message                      # unclassified column: kept for diagnosis
+
 
 class TestFailureMessage:
     def test_run_error_is_shown(self) -> None:

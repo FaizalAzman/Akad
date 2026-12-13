@@ -203,6 +203,23 @@ class TestAirflowOperator:
         value, _ = _execute(op)
         assert "98765" in str(value)
 
+    def test_classified_redaction_of_the_xcom(self, airflow: Any, tmp_path: Path) -> None:
+        data = tmp_path / "people.parquet"
+        pq.write_table(pa.table({"email": ["leaked@secret.example"], "amount": [-98765.25]}), data)
+        contract = tmp_path / "people.yaml"
+        contract.write_text(yaml.safe_dump(_raw(
+            location=str(data),
+            schema={"columns": [
+                {"name": "email", "type": "string", "classification": "pii", "allowed_values": ["a@x.io"]},
+                {"name": "amount", "type": "float"},
+            ]},
+            **_MIN_AMOUNT,
+        )), encoding="utf-8")
+        op = airflow.AkadValidateOperator(task_id="v", contract_path=contract, redact_values="classified")
+        value, _ = _execute(op)
+        assert "leaked@secret.example" not in str(value)
+        assert "98765" in str(value)
+
     def test_no_push_when_xcom_push_is_off(self, airflow: Any, orders: dict[str, Path]) -> None:
         op = airflow.AkadValidateOperator(
             task_id="v", contract_path=orders["contract"], location=str(orders["bad"]), on_breach="fail",
