@@ -65,27 +65,27 @@ row_rules:
 const FEATURES = [
   {
     title: 'Contracts in YAML',
-    body: 'Schema, types, nullability, allowed values, freshness, volume trends and quality bounds, versioned in Git next to the pipeline that produces the data.',
+    body: 'Define schema, types, nullability, allowed values, freshness, volume trends, and quality bounds in Git alongside the pipeline that produces the data.',
   },
   {
-    title: 'Rules across rows, tables and months',
-    body: 'Row, aggregate, reconciliation, temporal and transition rules compiled to SQL on in-process DuckDB. Reconcile a loan book with the general ledger, or forbid a state change between months.',
+    title: 'Rules across rows, tables, and months',
+    body: 'Compile row, aggregate, reconciliation, temporal, and state-transition rules to SQL on in-process DuckDB—reconcile a loan book against the general ledger or block invalid month-over-month transitions.',
   },
   {
     title: 'Traceable to the clause',
-    body: 'Each rule can name the regulation it enforces. Results carry the clause, and akad trace exports the traceability matrix for audit.',
+    body: 'Link any rule to the regulatory clause it enforces. Validation results include the citation, and akad trace exports an audit-ready traceability matrix.',
   },
   {
     title: 'Fail closed',
-    body: 'A breach or an unreadable dataset stops the pipeline instead of passing silently. The error names the failed clauses, and keyed rules name the rows.',
+    body: 'Halt the pipeline on a contract breach or unreadable dataset instead of failing silently. Errors report the failed clauses, and keyed rules pinpoint the violating rows.',
   },
   {
     title: 'Breaking changes caught in CI',
-    body: 'akad diff compares two contract versions and flags every change that loosens a guarantee consumers rely on, before it is merged.',
+    body: 'Run akad diff on pull requests to compare contract versions and flag any change that weakens a downstream guarantee before merge.',
   },
   {
     title: 'No server to run',
-    body: 'A library and a CLI. Parquet on local disk or S3, any SQLAlchemy database, Apache Iceberg, or a DataFrame you already have in memory.',
+    body: 'Ship a lightweight Python library and CLI with zero infrastructure. Validate Parquet on disk or S3, any SQLAlchemy database, Apache Iceberg, or an in-memory DataFrame.',
   },
 ];
 
@@ -111,9 +111,9 @@ export default function HomePage() {
             <span className="text-fd-primary">and know exactly why.</span>
           </h1>
           <p className="mt-6 max-w-2xl text-balance text-lg text-fd-muted-foreground">
-            Akad is a lightweight Python library and CLI for data contracts and regulatory rules on batch
-            datasets. Declare what the data must look like. Akad enforces it inside your pipeline, and
-            names the clause and the rows that broke it.
+            Akad is a lightweight Python library and CLI for enforcing data contracts and regulatory rules
+            on batch datasets. Declare what your data must guarantee—Akad checks it inside your pipeline and
+            pinpoints the exact clauses and rows that failed.
           </p>
           <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row">
             <Link
@@ -142,8 +142,8 @@ export default function HomePage() {
             <p className="text-sm font-medium text-fd-primary">How it works</p>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight">One file, one call, one clear answer.</h2>
             <p className="mt-3 text-fd-muted-foreground">
-              The producer writes the contract. The pipeline calls the gate before it publishes. When the
-              data breaks the contract, the run stops, and the error says what broke.
+              Define the contract in YAML and validate before publishing. If the data breaks a rule, the run
+              halts immediately and reports the exact clauses and keys that failed.
             </p>
           </div>
           <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
@@ -181,11 +181,10 @@ export default function HomePage() {
             <p className="text-sm font-medium text-fd-primary">Built for regulated data</p>
             <h2 className="mt-2 text-3xl font-semibold tracking-tight">Every rule points back to its source.</h2>
             <p className="mt-4 text-fd-muted-foreground">
-              <em>Akad</em> is Malay and Arabic for <em>contract</em>, the underlying contract of every
-              Islamic finance product. Akad was built around central-bank reporting rules: a rule can cite
-              the document and clause it enforces, and how well that link is evidenced. Breaches carry the
-              citation, and <code className="text-sm">akad trace</code> turns a contract into a
-              traceability matrix an auditor can read.
+              <em>Akad</em> is Malay and Arabic for <em>contract</em>—the foundation of every Islamic
+              finance product. Built for central-bank reporting, Akad lets each rule cite its source
+              regulation, clause, and verification status. Breaches carry that citation automatically, and{' '}
+              <code className="text-sm">akad trace</code> exports an audit-ready traceability matrix.
             </p>
             <Link href="/docs/examples" className="mt-6 inline-block text-sm font-medium text-fd-primary hover:underline">
               See the worked banking example →
@@ -198,7 +197,7 @@ export default function HomePage() {
       {/* Runs on */}
       <section className="border-b">
         <div className="mx-auto flex max-w-6xl flex-col items-center gap-6 px-6 py-14 text-center">
-          <p className="text-sm text-fd-muted-foreground">Runs wherever your Python already runs</p>
+          <p className="text-sm text-fd-muted-foreground">Runs anywhere Python runs</p>
           <ul className="flex flex-wrap justify-center gap-3">
             {RUNS_ON.map((name) => (
               <li key={name} className="rounded-full border px-4 py-1.5 text-sm font-medium">
@@ -213,10 +212,10 @@ export default function HomePage() {
       <section>
         <div className="mx-auto flex max-w-3xl flex-col items-center px-6 py-24 text-center">
           <h2 className="text-balance text-3xl font-semibold tracking-tight md:text-4xl">
-            Put your first contract in front of your data.
+            Gate your first dataset in minutes.
           </h2>
           <p className="mt-4 text-fd-muted-foreground">
-            Infer a starter contract from a sample, tighten it, and gate your pipeline in minutes.
+            Scaffold a contract from existing data, tighten the rules, and enforce them in your pipeline.
           </p>
           <div className="mt-8 flex flex-col items-center gap-4 sm:flex-row">
             <Link

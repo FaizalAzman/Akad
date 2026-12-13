@@ -14,17 +14,17 @@ akad trace     --contract PATH  [--format csv|md]  [--output PATH]
 | Command | Purpose | CI-friendly |
 |---|---|---|
 | `akad infer` | Profile an existing dataset and scaffold a starter contract YAML | — |
-| `akad diff` | Compare two contract YAML files; flag breaking vs non-breaking changes | Yes — fail the build on a breaking contract change |
-| `akad check` | Parse and validate contract YAML syntax without touching data. Warns about unknown keys; `--strict` fails on them | Yes — run with `--strict` to catch typos before they hit a pipeline |
-| `akad validate` | Run full validation against the dataset; exits `0` compliant, `1` breach, `2` could not be evaluated (unreadable dataset, erroring rule, bad contract) | Yes — fail the build on a breach or error |
-| `akad trace` | Write the clause-to-rule matrix of a contract (CSV or Markdown). Needs no data | Yes — export it with the contract |
+| `akad diff` | Compare two contract YAML files and classify breaking vs. non-breaking changes | Yes — fail the build on a breaking change |
+| `akad check` | Parse and validate contract YAML syntax without reading data. Warns on unknown keys; `--strict` fails on them | Yes — run with `--strict` to catch typos before they hit a pipeline |
+| `akad validate` | Validate a dataset against a contract. Exits `0` on compliant, `1` on breach, and `2` on evaluation error (unreadable dataset, failing rule, or invalid contract) | Yes — fail the build on a breach or error |
+| `akad trace` | Export a contract's clause-to-rule traceability matrix as CSV or Markdown. Needs no data | Yes — export alongside the contract |
 
 ## `akad validate`: options for multi-row rules
 
 | Option | Meaning |
 |---|---|
-| `--periods RANGE` | The months to check, for contracts with a `periods` section: `2023-12..2024-12`, or one month `2024-06`. Default: every month present in the data. |
-| `--max-keys N` | Violating keys reported per rule. Default `20`; `0` reports all of them. |
+| `--periods RANGE` | Months to evaluate for contracts with a `periods` section: a range (`2023-12..2024-12`) or a single month (`2024-06`). Defaults to every month present in the data. |
+| `--max-keys N` | Maximum violating keys reported per rule. Defaults to `20`; pass `0` to report all. |
 
 ```bash
 akad validate -c contracts/financing_book.yaml --periods 2023-12..2024-12 --max-keys 0 -o json
@@ -34,18 +34,18 @@ See [Rules across rows, tables and months](./rule-types.mdx#setup) for how month
 
 ## `akad trace`: which clause does each rule enforce
 
-Writes one line per (source clause, rule). A rule without a `source` appears with status `NO-SOURCE`. Reads the contract only, not the data.
+Writes one row per `(source clause, rule)` pair. Rules without a `source` appear with status `NO-SOURCE`. Reads only the contract file, not the dataset.
 
 ```bash
 akad trace -c contracts/example_financing_book.yaml                   # CSV to stdout
 akad trace -c contracts/example_financing_book.yaml -f md -o trace.md # Markdown to a file
 ```
 
-Columns: `clause, doc, ref, status, rule, rule_type, severity, effective_from, effective_to`. Sample output is in [Rules across rows, tables and months](./rule-types.mdx#akad-trace). Exits `2` on an unknown format or an invalid contract.
+Output columns: `clause, doc, ref, status, rule, rule_type, severity, effective_from, effective_to`. See [Rules across rows, tables and months](./rule-types.mdx#akad-trace) for sample output. Exits `2` on an unknown format or invalid contract.
 
 ## `akad infer` — scaffold a starter contract
 
-Profiles an existing dataset and writes a starter contract YAML — column types, nullability, low-cardinality `allowed_values`, key-like column quality rules, and a volume band around the observed row count.
+Profiles an existing dataset and writes a starter contract YAML with inferred column types, nullability, low-cardinality `allowed_values`, key-like quality rules, and a volume band around the observed row count.
 
 ```bash
 akad infer --name daily_sales --location data/daily_sales.parquet \
@@ -53,61 +53,60 @@ akad infer --name daily_sales --location data/daily_sales.parquet \
   --output contracts/daily_sales.yaml
 ```
 
-For a SQL dataset, use `--format sql --connection-string ... --table-name ...` instead of `--location`.
+For a SQL dataset, pass `--format sql --connection-string ... --table-name ...` instead of `--location`.
 
-This is a **starting point, not a finished contract** — every inferred rule reflects only what the data looked like when profiled, not the rules it's actually supposed to follow:
+Treat the output as a **starting point, not a finished contract**. Every inferred rule reflects what the data happened to look like when profiled, not necessarily what it should enforce:
 
-- `allowed_values` is only inferred for string columns where values repeat and stay under a cardinality cap — but it still only knows about values seen in the sample. A rare-but-valid value not present when you ran `infer` will show up as a breach later.
-- Volume bounds are a 0.5×–2× band around the observed row count — adjust to your pipeline's actual expected range.
-- `on_breach` always defaults to `warn` — switch to `fail` deliberately once you trust the contract.
-- Freshness rules are never inferred — there's no reliable signal for `max_age_hours` from a single snapshot.
+- `allowed_values` is inferred only for string columns with repeating values under a cardinality cap—and only from values present in the sample. A rare-but-valid value absent during profiling will trigger a breach later.
+- Volume bounds default to a 0.5×–2× band around the observed row count. Tighten them to match your pipeline's expected range.
+- `on_breach` defaults to `warn`. Switch to `fail` once you have reviewed and trust the contract.
+- Freshness rules are never inferred because a single snapshot provides no reliable signal for `max_age_hours`.
 
-Review and tighten the output before relying on it in CI or production.
+Review and tighten the generated YAML before enforcing it in CI or production.
 
 ## `akad diff` — flag breaking changes before you merge
 
-Compares two contract YAML files and classifies every change as **breaking** or **non-breaking** for a consumer relying on the old contract's guarantees.
+Compares two contract YAML files and classifies each change as **breaking** or **non-breaking** for consumers relying on the old contract's guarantees.
 
 ```bash
 akad diff --old contracts/daily_sales.yaml --new contracts/daily_sales.next.yaml
 ```
 
-Exits `1` if any breaking change is found — wire it into CI on your contracts repo to catch breaking changes before merge, not after a consumer's pipeline breaks.
+Exits `1` if any breaking change is found. Wire it into CI on your contracts repository to catch breaking changes before merge—before a downstream pipeline breaks.
 
-The rule applied throughout: **loosening** a guarantee is breaking, **tightening** one is not.
+The guiding rule is simple: **loosening** a guarantee is breaking; **tightening** one is non-breaking.
 
 | Change | Breaking? | Why |
 |---|---|---|
-| Column removed | Breaking | A consumer reading that column fails |
-| Column added | Non-breaking | Additive — nothing existing depends on it |
-| Column type changed | Breaking | Consumer parsing/casting logic may fail |
-| `nullable: false → true` | Breaking | Consumer assuming non-null may fail on a null |
-| `nullable: true → false` | Non-breaking | Stronger guarantee, strictly compatible |
-| `allowed_values` gains a value | Breaking | Exhaustive consumer handling (switch/case) may not cover it |
-| `allowed_values` loses a value only | Non-breaking | Strictly fewer cases than before |
-| `min_rows` decreased, or removed | Breaking | Weaker lower bound — consumer expecting at least N rows may not get them |
-| `max_rows` increased, or removed | Breaking | Weaker upper bound — consumer with a fixed-size assumption may break |
-| `max_age_hours` increased, or removed | Breaking | Data may now be staler than a consumer expects |
-| `max_null_percentage` / `max_duplicate_percentage` increased, or removed | Breaking | Consumer assuming a stricter cap may break |
-| `min_value` decreased, or removed | Breaking | Consumer assuming a stricter floor may break |
-| `max_value` increased, or removed | Breaking | Consumer assuming a stricter ceiling may break |
-| A quality rule removed entirely | Breaking | A guarantee is gone |
-| A quality rule added | Non-breaking | A new guarantee, doesn't affect existing consumers |
-| A business rule removed entirely | Breaking | A guarantee is gone |
-| A business rule added | Non-breaking | A new guarantee, doesn't affect existing consumers |
-| A business rule's expression changed | Breaking (always) | Strictness can't be inferred statically from arbitrary code — flagged conservatively for human review |
-| A business rule's `severity`, `override_column`, `effective_from` or `effective_to` changed | Breaking | Enforcement may be weaker; flagged conservatively |
+| Column removed | Breaking | Consumers reading that column will fail |
+| Column added | Non-breaking | Additive; existing consumers are unaffected |
+| Column type changed | Breaking | Consumer parsing or casting logic may fail |
+| `nullable: false → true` | Breaking | Consumers assuming non-null values may fail on nulls |
+| `nullable: true → false` | Non-breaking | Stronger guarantee; strictly compatible |
+| `allowed_values` gains a value | Breaking | Exhaustive consumer handling (e.g., switch/case) may not cover the new value |
+| `allowed_values` loses a value only | Non-breaking | Narrower set of values; existing consumers already handle them |
+| `min_rows` decreased, or removed | Breaking | Weaker lower bound; consumers expecting at least N rows may fail |
+| `max_rows` increased, or removed | Breaking | Weaker upper bound; consumers with fixed-size assumptions may break |
+| `max_age_hours` increased, or removed | Breaking | Data may be staler than consumers expect |
+| `max_null_percentage` / `max_duplicate_percentage` increased, or removed | Breaking | Consumers assuming a stricter threshold may break |
+| `min_value` decreased, or removed | Breaking | Consumers assuming a stricter floor may break |
+| `max_value` increased, or removed | Breaking | Consumers assuming a stricter ceiling may break |
+| Quality rule removed | Breaking | An existing guarantee is removed |
+| Quality rule added | Non-breaking | Adds a new guarantee without affecting existing consumers |
+| Business rule removed | Breaking | An existing guarantee is removed |
+| Business rule added | Non-breaking | Adds a new guarantee without affecting existing consumers |
+| Business rule expression changed | Breaking (always) | Strictness cannot be inferred statically from arbitrary expressions; flagged conservatively for review |
+| Business rule `severity`, `override_column`, `effective_from`, or `effective_to` changed | Breaking | Enforcement may be weaker; flagged conservatively |
 | Only a rule's `source` or `description` changed | Non-breaking | Documentation only |
-| A row, aggregate, reconciliation, temporal or transition rule removed | Breaking | A guarantee is gone |
-| One of those rules added | Non-breaking | A new guarantee |
-| One of those rules' definition changed (expression, measure, key, tolerance, dates, ...) | Breaking | Strictness can't be judged statically |
-| A further dataset removed from `datasets` | Breaking | A consumer may read it |
-| A further dataset added | Non-breaking | Additive |
-| `periods` changed or removed | Breaking | The meaning of every month-based rule changes |
+| Row, aggregate, reconciliation, temporal, or transition rule removed | Breaking | An existing guarantee is removed |
+| Row, aggregate, reconciliation, temporal, or transition rule added | Non-breaking | Adds a new guarantee |
+| Row, aggregate, reconciliation, temporal, or transition rule definition changed (expression, measure, key, tolerance, dates, ...) | Breaking | Strictness cannot be judged statically |
+| An auxiliary dataset removed from `datasets` | Breaking | A consumer may depend on it |
+| An auxiliary dataset added to `datasets` | Non-breaking | Additive |
+| `periods` changed or removed | Breaking | Changes the semantics of every month-based rule |
 | `periods` added | Non-breaking | Additive |
-
 | `on_breach: fail → warn` | Breaking | Enforcement was loosened |
-| `enforce_no_extra_columns: true → false` | Breaking | Extra undeclared columns are now permitted |
+| `enforce_no_extra_columns: true → false` | Breaking | Undeclared columns are now permitted |
 | `dataset` (`format`, `location`, `table_name`) changed | Breaking | Dataset source target changed |
 
-Out of scope by design: metadata (name, owner, tags) and consumer lists aren't compared — they don't affect what the data looks like to a consumer.
+Out of scope by design: metadata (`name`, `owner`, `tags`) and consumer lists are not compared, as they do not affect the data guarantees seen by consumers.

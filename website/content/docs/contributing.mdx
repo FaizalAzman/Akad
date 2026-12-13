@@ -26,20 +26,20 @@ uv run ruff check .          # lint
 uv run mypy                  # type-check
 ```
 
-All three run automatically on every push/PR via CI — a PR won't merge cleanly if any of them fail. Please keep new functionality covered by tests — the project maintains ~95% coverage (enforced at >=85% in CI). Unit tests live in `tests/unit/` and should not touch real storage or the network (use `validate_dataframe()`). Integration tests in `tests/integration/` exercise real Parquet/SQLite/DuckDB runs.
+CI runs all three checks on every push and pull request, and all of them must pass before merge. Include tests for new behavior—the project maintains ~95% coverage (with an 85% minimum enforced in CI). Place unit tests in `tests/unit/` using `validate_dataframe()` with no real storage or network calls; place Parquet, SQLite, and DuckDB tests in `tests/integration/`.
 
 ## Issues, branches and releases
 
-Each change starts as a GitHub issue and gets its own branch (`fix/<n>-…`, `feat/<n>-…`, `chore/<n>-…`) and a pull request that closes it.
+Every change starts with a GitHub issue, a dedicated branch (`fix/<n>-…`, `feat/<n>-…`, or `chore/<n>-…`), and a pull request that closes the issue.
 
-A pull request that changes the package also releases it. In the same PR:
+Pull requests that modify the package also cut the release. Include these updates in the same PR:
 
-1. bump `version` in `pyproject.toml` and `__version__` in `akad/__init__.py` (patch for fixes, minor for features, major for breaking changes);
-2. run `uv lock` so `uv.lock` carries the new version;
-3. add a `## [x.y.z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`;
-4. update the version in the README footer.
+1. Bump `version` in `pyproject.toml` and `__version__` in `akad/__init__.py` (patch for fixes, minor for features, major for breaking changes).
+2. Run `uv lock` so `uv.lock` reflects the new version.
+3. Add a `## [x.y.z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`.
+4. Update the version in the README footer.
 
-`tests/unit/test_release_consistency.py` fails if any of these disagree. When the PR is merged, the `Release` workflow (`.github/workflows/publish.yml`) sees that `v<version>` is not tagged yet. It runs the tests, publishes to PyPI, then creates the tag and a GitHub release whose notes are the changelog section. Merges that don't bump the version (docs, CI) release nothing.
+If any of these are out of sync, `tests/unit/test_release_consistency.py` will fail. On merge, the `Release` workflow (`.github/workflows/publish.yml`) detects that `v<version>` is untagged, runs the test suite, publishes to PyPI, and creates the Git tag and GitHub release from your changelog entry. Docs-only or CI-only merges without a version bump do not trigger a release.
 
 ## Project structure
 
@@ -70,7 +70,7 @@ akad/
 
 ## Docs website
 
-The site (this page included) lives in `website/`: Next.js with [Fumadocs](https://fumadocs.dev), exported as static HTML. Pages are MDX files in `website/content/docs/`, with the sidebar order in `meta.json`. Two pages are generated at build time and never edited by hand: the API reference, from the docstrings, and the changelog, from `CHANGELOG.md`. The version in the navigation bar comes from `pyproject.toml`.
+This documentation site lives in `website/` and is built with Next.js and [Fumadocs](https://fumadocs.dev) as a static HTML export. Pages are MDX files in `website/content/docs/`, with sidebar ordering defined in `meta.json`. Two pages are auto-generated at build time and should not be edited by hand: the API reference (from docstrings) and the changelog (from `CHANGELOG.md`). The navbar version is read from `pyproject.toml`.
 
 ```bash
 uv run python website/scripts/sync_content.py   # generate the API reference and changelog pages
@@ -79,7 +79,7 @@ npm ci
 npm run dev                                      # http://localhost:3000
 ```
 
-CI builds the site on every pull request. `website/scripts/check_links.py` fails the build if a link between pages points at a missing page or heading. Every push to `main` deploys the site to GitHub Pages.
+CI builds the site on every pull request, and `website/scripts/check_links.py` fails the build if any internal link points to a missing page or heading. Pushes to `main` deploy automatically to GitHub Pages.
 
 See the [Changelog](./changelog.mdx) for release history.
 

@@ -5,6 +5,8 @@ description: "DataContractValidator, gating modes and exceptions."
 
 ## `DataContractValidator`
 
+The main entry point for loading contracts, validating datasets from storage or memory, and enforcing breach or evaluation gates.
+
 ```python
 from akad import DataContractValidator, DataContractBreachError
 
@@ -42,7 +44,7 @@ The exception text names the clauses by type and target, so an orchestrator log 
 DataContractBreachError: Contract "daily_sales_silver" breached. 4 clause(s) failed: schema.allowed_values(currency_code), quality.duplicate_percentage(sale_id), quality.min_value(amount), business_rule(positive_amount).
 ```
 
-Clause names come from the contract, never from the data, so the text is safe to log with redaction on. More than ten clauses are cut off with "and N more". A run-level evaluation error (such as an unreadable dataset) is quoted after "could not be evaluated:". With `redact_values=True`, its exception detail is masked. For values and violating keys, read `exc.result`.
+Clause names come from the contract rather than the data, keeping exception messages safe to log even with redaction enabled. If more than ten clauses fail, the message truncates with `"and N more"`. Run-level evaluation failures (such as an unreadable dataset) appear after `"could not be evaluated:"`—with `redact_values=True`, the underlying error detail is masked. Inspect `exc.result` for full values and violating keys.
 
 ```python
 from akad import DataContractError
@@ -54,7 +56,7 @@ except DataContractError as exc:
     raise
 ```
 
-Under `on_breach: warn` neither is raised; check `result.overall_status` yourself.
+Under `on_breach: warn`, `DataContractBreachError` is not raised—check `result.overall_status` directly. (`DataContractEvaluationError` still raises on evaluation errors when `on_error="fail"`.)
 
 ## `ValidationResult`
 
@@ -74,11 +76,11 @@ for c in result.failed_clauses:
 
 ### Months and violating keys
 
-`periods` takes a range string (`"2023-12..2024-12"`), a single month (`"2024-06"`) or a `(first, last)` pair, and applies to contracts with a `periods` section. `max_keys` caps the `violating_keys` listed per rule; `0` lists all. See [Rules across rows, tables and months](./rule-types.mdx#setup).
+Pass `periods` as a range string (`"2023-12..2024-12"`), a single month (`"2024-06"`), or a `(first, last)` tuple for contracts with a `periods` section. Set `max_keys` to cap the `violating_keys` returned per rule, or `0` to return all. See [Rules across rows, tables and months](./rule-types.mdx#setup).
 
 ## `ClauseResult` fields for multi-row rules
 
-Results of row, aggregate, reconciliation, temporal and transition rules carry three more fields. `business_rules` that declare a `source` carry `rule_id` and `source`. All three are `None` otherwise, and are left out of `to_dict()` and of the published JSON when unset.
+Results from row, aggregate, reconciliation, temporal, and transition rules populate three additional fields (`rule_id`, `source`, and `violating_keys`). `business_rules` that declare a `source` populate `rule_id` and `source`. When unset, these fields are `None` and omitted from `to_dict()` and JSON output.
 
 ```python
 for c in result.failed_clauses:
@@ -126,7 +128,7 @@ DataContractValidator(
 
 ## `akad.profiler` — programmatic contract inference
 
-The same logic behind [`akad infer`](./cli-reference.mdx#akad-infer--scaffold-a-starter-contract) is available as a library, if you'd rather generate a starter contract from code than the CLI:
+Use `akad.profiler` when you want to generate a starter contract in Python instead of running [`akad infer`](./cli-reference.mdx#akad-infer--scaffold-a-starter-contract):
 
 ```python
 import pyarrow.parquet as pq
@@ -146,11 +148,11 @@ contract = generate_contract(
 print(contract_to_yaml_dict(contract))   # dict, ready for yaml.dump()
 ```
 
-`generate_contract()` returns a fully-validated `DataContract` — same model the rest of the SDK uses — so it can be passed directly to `validate_dataframe()` without a round-trip through YAML. As with the CLI command, treat the result as a starting point: review `allowed_values` and volume bounds before relying on it.
+`generate_contract()` returns a validated `DataContract` instance—the same model used across the SDK—so you can pass it straight to `validate_dataframe()` without round-tripping through YAML. As with the CLI, treat the output as a starting point and review `allowed_values` and volume bounds before enforcing it.
 
 ## `akad.differ` — programmatic breaking-change detection
 
-The same logic behind [`akad diff`](./cli-reference.mdx#akad-diff--flag-breaking-changes-before-you-merge) is available as a library — useful for a pre-merge check that needs to do more than print to a terminal:
+Use `akad.differ` to run the same breaking-change checks as [`akad diff`](./cli-reference.mdx#akad-diff--flag-breaking-changes-before-you-merge) directly from Python—ideal for custom CI checks or automated PR comments:
 
 ```python
 from akad.contract_loader import load_contract
@@ -167,6 +169,6 @@ if breaking:
     raise SystemExit(f"{len(breaking)} breaking change(s) — see above")
 ```
 
-`diff_contracts()` is a pure function — no I/O — so it works equally well on two contracts loaded from files or built in memory (e.g. in a test asserting a proposed change is non-breaking).
+`diff_contracts()` is a pure function with no I/O, so it works equally well on contracts loaded from files or constructed in memory (for example, in tests asserting that a contract update is non-breaking).
 
 For auto-generated signatures and docstrings, see the [API Reference](./api-reference.mdx).

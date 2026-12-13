@@ -3,57 +3,50 @@ title: "Real-World Example"
 description: "A worked regulatory example from Malaysian Islamic finance."
 ---
 
-Most data quality tools check whether a column looks right. The harder, more
-expensive failures happen when every column looks right on its own, and the
-row is still wrong — because two or three columns disagree with each other
-about what's actually going on.
+Most data quality tools check whether individual columns look valid. The costlier
+failures happen when every column is valid on its own, yet the row as a whole is
+wrong—because two or more columns contradict each other.
 
-This is the story of one of those failures, and the contract that would have
-caught it.
+This case study walks through one of those failures and the Akad contract that
+would have caught it on day one.
 
 ## The story
 
-Aishah's team submits the bank's non-performing financing (NPF) figures to
-Bank Negara Malaysia every month. It's not exciting work, exactly, but it's
-the kind of work where being wrong has a different weight than most software
-bugs — wrong numbers here don't get logged and forgotten, they get reported
-to a regulator.
+Aishah's team submits the bank's non-performing financing (NPF) figures to Bank
+Negara Malaysia (BNM) every month. Errors here don't sit quietly in a log—they
+end up in regulatory filings.
 
-The rule itself is simple, and every analyst in Malaysian banking knows it
-without looking it up: a financing account 90 days or more past due is
-non-performing. Full stop. It's in Bank Negara's guidelines, it's in MFRS9,
-it's in the training every new hire gets in their first week.
+The domain rule is straightforward and universal in Malaysian banking: any
+financing account 90 days or more past due is non-performing. It is codified in
+BNM guidelines, MFRS 9, and every analyst's onboarding.
 
-The bug wasn't in anyone misunderstanding the rule. It was in a batch job
-that updated `days_past_due` every night, and a *separate* batch job —
-written by a different team, eighteen months earlier, half-remembered by
-everyone — that was supposed to flip an account's status to
-`NON_PERFORMING` once that threshold was crossed. The two jobs had run
-in lockstep for years. Then a schema migration changed how one source table
-encoded its status codes, the status-flip job started silently skipping a
-specific account segment, and nothing alerted, because nothing was watching
-the *relationship* between the two columns. `days_past_due` looked fine.
-`npf_status` looked fine. Individually, both passed every check anyone had
-ever written for them.
+Nobody misunderstood the rule. The failure came from how the pipeline was split:
+one nightly batch job updated `days_past_due`, while a *separate* job—written by
+another team eighteen months earlier—flipped `npf_status` to `NON_PERFORMING`
+once an account crossed the 90-day threshold. The two jobs had run in lockstep
+for years. Then a schema migration changed how an upstream table encoded its
+status codes. The status-flip job began silently skipping a specific account
+segment, and nothing alerted because nothing checked the *relationship* between
+the two columns. `days_past_due` looked valid. `npf_status` looked valid. Every
+column-level check passed.
 
-Aishah found it the way these things get found: a portfolio review noticed
-the non-performing ratio looked unusually good for a quarter where, by every
-other signal, it shouldn't have. Forty-one accounts, several months,
-already-submitted regulatory filings that were now wrong in a direction that
-makes a bank look *healthier* than it is — the kind of wrong that draws
-exactly the attention you don't want.
+Aishah's team caught the bug during a quarterly portfolio review when the
+non-performing ratio looked unusually healthy despite deteriorating credit
+signals. By then, forty-one accounts across several months of regulatory filings
+had been misclassified—understating NPF and making the bank look healthier than
+it was, the exact kind of reporting error regulators scrutinize most.
 
-Nothing about this was a data quality problem in the conventional sense.
-Every value was a plausible value. The dataset would have sailed through a
-schema check, a null check, a range check. The only thing wrong was that two
-true-on-their-own facts had stopped being true *together*.
+Nothing failed conventional data quality checks. Every value was plausible,
+non-null, and in range. The dataset passed schema, null, and range checks cleanly;
+the only flaw was that two individually valid facts had stopped agreeing with
+each other.
 
 ## The contract
 
-This is exactly what `business_rules` exists for — and not just the one
-relationship. A bank's credit risk reporting has a small cluster of these:
-once an account is non-performing, its impairment staging and its profit
-recognition are both supposed to follow, immediately, every time.
+Cross-column invariants like this are what `business_rules` are built for. In
+credit risk reporting, these rules rarely stand alone: once an account becomes
+non-performing, its impairment staging and profit recognition must follow
+immediately.
 
 ```yaml
 apiVersion: datacontract/v1
@@ -93,6 +86,7 @@ schema:
 business_rules:
   - name: npf_classification_consistent_with_dpd
     expression: "(days_past_due < 90) or (npf_status == 'NON_PERFORMING')"
+    key: [financing_id]
     description: >
       BNM Stage 3 / non-performing financing criterion: any account 90+ days
       past due must be classified non-performing. A mismatch here means the
@@ -100,6 +94,7 @@ business_rules:
 
   - name: ecl_stage_matches_npf_status
     expression: "(npf_status != 'NON_PERFORMING') or (ecl_stage == 3)"
+    key: [financing_id]
     description: >
       MFRS9: a non-performing account must be credit-impaired (ECL Stage 3)
       for provisioning — otherwise expected credit loss is computed on the
@@ -107,23 +102,23 @@ business_rules:
 
   - name: no_profit_recognized_on_npf_accounts
     expression: "(npf_status != 'NON_PERFORMING') or (profit_recognized_mtd == 0)"
+    key: [financing_id]
     description: >
       Shariah and BNM guidelines require profit recognition to stop once an
       account is classified non-performing — continuing to recognize profit
       on an NPF account overstates income.
 ```
 
-Three rules, each expressing a relationship that already existed as
-institutional knowledge — written down once, in the one place the pipeline
-actually reads, instead of living only in the heads of whoever happened to
-build both halves of it.
+Three rules encode institutional knowledge once, in the contract the pipeline
+validates on every run—rather than relying on tribal knowledge across separate
+teams.
 
 ## What changes
 
-With `on_breach: fail`, the run that introduced the schema migration bug
-would have stopped on the first nightly batch where the two jobs disagreed —
-not eighteen months and forty-one accounts later. The failure message would
-have named the exact accounts and the exact relationship that broke:
+With `on_breach: fail`, the nightly run after the schema migration would have
+halted immediately—not months and forty-one accounts later. Because each rule
+declares `key: [financing_id]`, the failure report identifies both the broken
+invariant and the exact offending accounts in `violating_keys`:
 
 ```
 ✗ npf_classification_consistent_with_dpd  FAIL
@@ -131,11 +126,13 @@ have named the exact accounts and the exact relationship that broke:
   any account 90+ days past due must be classified non-performing.
 ```
 
-That's the whole difference. Not a smarter status-flip job — the same job,
-the same bug, the same migration. Just something standing between the two
-columns that actually knew they were supposed to agree, and said so the
-moment they stopped.
+Same status-flip job, same migration, same bug—the only difference is an
+executable check standing between the two columns, alerting the moment they
+diverge.
 
-See the [Business Rules](./contract-reference.mdx) section for the full
-syntax, or [`akad diff`](./cli-reference.mdx#akad-diff--flag-breaking-changes-before-you-merge)
-for how a change to one of these rules gets flagged before it's published.
+See the [Contract Reference](./contract-reference.mdx) for the full
+`business_rules` syntax, [`akad diff`](./cli-reference.mdx#akad-diff--flag-breaking-changes-before-you-merge)
+for flagging breaking contract changes before merge, and
+[Rules across rows, tables and months](./rule-types.mdx) for SQL-backed
+`row_rules`, regulatory `source` traceability, and cross-table or multi-month
+checks.

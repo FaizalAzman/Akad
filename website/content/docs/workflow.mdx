@@ -14,12 +14,16 @@ Store contracts in Git alongside your pipeline code (or in a versioned S3 bucket
 
 ## Step 2 — Catch breaking changes before merge
 
+Compare the proposed contract against the current version in CI to catch any change that weakens a downstream guarantee before it merges.
+
 ```bash
 akad diff --old contracts/sales_v1.yaml --new contracts/sales_v2.yaml
 # Exit code 0 if non-breaking, 1 if any breaking change is detected.
 ```
 
 ## Step 3 — Validate in your pipeline
+
+Run `DataContractValidator` right after your pipeline produces a dataset, using `on_breach="fail"` and `on_error="fail"` so invalid or unreadable data stops the run immediately.
 
 ```python
 from akad import DataContractValidator, DataContractBreachError
@@ -45,6 +49,8 @@ result = DataContractValidator(
 ```
 
 ## Step 4 — Use in Airflow
+
+Place validation in its own Airflow task between ingestion and downstream transforms so bad data never reaches your warehouse or consumers.
 
 ```python
 from airflow.sdk import dag, task
@@ -76,4 +82,4 @@ def sales_pipeline():
     transform(status)
 ```
 
-On breach or evaluation error: `validate` raises `DataContractBreachError` / `DataContractEvaluationError` → Airflow marks the task FAILED, triggers your DAG's existing alerting (`on_failure_callback`, Slack, PagerDuty), and skips `transform` — bad data never reaches downstream consumers.
+If validation breaches the contract or hits an evaluation error, `validate` raises `DataContractBreachError` or `DataContractEvaluationError`. Airflow marks the task failed, triggers your DAG's existing alerting (`on_failure_callback`, Slack, PagerDuty), and skips `transform` so bad data never reaches downstream consumers.

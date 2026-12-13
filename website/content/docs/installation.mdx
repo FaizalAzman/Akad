@@ -1,20 +1,22 @@
 ---
 title: "Installation"
-description: "Install the core package and the optional extras."
+description: "Install the core package and optional extras."
 ---
+
+Install the core package for standard contract validation, or add optional extras for DuckDB regulatory rules and Apache Iceberg support.
 
 ```bash
 pip install akad-framework                   # core — Airflow workers, pipelines
-pip install "akad-framework[rules]"          # + DuckDB for row/aggregate/reconciliation/temporal/transition rules
+pip install "akad-framework[rules]"          # + DuckDB for row, aggregate, reconciliation, temporal, and transition rules
 pip install "akad-framework[iceberg]"        # + Apache Iceberg reader (pyiceberg)
-pip install "akad-framework[all]"            # everything
+pip install "akad-framework[all]"            # all optional extras
 ```
 
-The core install (`pip install akad-framework`) requires Python 3.11+ and pulls in only what a pipeline worker needs to *run validation*: `pandas`, `pyarrow`, `pydantic`, `pyyaml`, `sqlalchemy`, and `typer`.
+Requires Python 3.11+. The core install pulls in only what a pipeline worker needs to run validation: `pandas`, `pyarrow`, `pydantic`, `pyyaml`, `sqlalchemy`, and `typer`.
 
 | Extra | Adds | Use case |
 |---|---|---|
-| *(none)* | Core validation engine + CLI | Airflow workers, Glue, CI gates, any pipeline calling `DataContractValidator` |
-| `[rules]` | DuckDB | Row, aggregate, reconciliation, temporal, and transition rules |
+| *(none)* | Core engine + CLI | Airflow workers, AWS Glue, CI gates, and pipelines calling `DataContractValidator` |
+| `[rules]` | DuckDB | Row, aggregate, reconciliation, temporal, and state-transition rules |
 | `[iceberg]` | PyIceberg | Reading Apache Iceberg tables (`format: iceberg`) |
-| `[all]` | Both of the above | Full lakehouse & regulatory rule engine |
+| `[all]` | DuckDB + PyIceberg | Full lakehouse and regulatory rule engine |

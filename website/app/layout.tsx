@@ -13,11 +13,11 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000';
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`),
   title: {
-    default: 'Akad: data contracts and regulatory rules for batch pipelines',
+    default: 'Akad — Data Contracts & Regulatory Rules for Batch Pipelines',
     template: '%s | Akad',
   },
   description:
-    'Akad is a lightweight Python library and CLI that enforces data contracts and regulatory rules on batch datasets, with clause traceability and no server to run.',
+    'A lightweight Python library and CLI for enforcing data contracts and regulatory rules on batch datasets—with clause-level traceability and zero infrastructure.',
 };
 
 export default function Layout({ children }: LayoutProps<'/'>) {

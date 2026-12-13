@@ -3,9 +3,11 @@ title: "Quick Start"
 description: "Write a contract and validate a dataset in five minutes."
 ---
 
+Define your first YAML data contract and validate a Parquet dataset in two steps.
+
 <Callout type="info" title="Already have data?">
 
-If a dataset already exists, [`akad infer`](./cli-reference.mdx#akad-infer--scaffold-a-starter-contract) can scaffold the contract below for you — `akad infer --name daily_sales --location data/sales/daily.parquet`. Review the output before relying on it; it's a starting point, not a finished contract.
+If your dataset already exists, [`akad infer`](./cli-reference.mdx#akad-infer--scaffold-a-starter-contract) can scaffold a starter contract for you: `akad infer --name daily_sales --location data/sales/daily.parquet`. Review and tighten the generated file before using it in production.
 
 </Callout>
 
@@ -44,6 +46,8 @@ quality:
     max_duplicate_percentage: 0.0
 ```
 
+This contract sets `on_breach: warn` so you can inspect failures without halting a run. Switch to `on_breach: fail` when you are ready to block bad data in production.
+
 ## 2. Validate
 
 ```bash
@@ -56,4 +60,4 @@ akad validate --contract contracts/sales.yaml
 #   - [schema.allowed_values] [currency_code] Contains values not in allowed list: ['JPY']
 ```
 
-That's the whole loop: declare what the data must look like, then check it against reality. See [Workflow](./workflow.mdx) for wiring this into Git CI and a real pipeline.
+That is the core loop: declare what your dataset must guarantee, then enforce it before downstream jobs run. Continue to [Pipeline Workflow](./workflow.mdx) to wire Akad into Git CI and your orchestrator.
