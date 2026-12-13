@@ -57,10 +57,11 @@ class DataContractValidator:
     per clause plus ``manifest.json``, into ``<failed_rows_dir>/<run_id>/`` on
     every :meth:`validate`, :meth:`validate_dataframe` and :meth:`split`.
     *failed_rows_format* is ``"parquet"`` (default) or ``"csv"``.
-    *failed_rows_include_values*: ``None`` (default) writes the rows' values
-    unless redaction is on, when only row numbers, clause names and rule ids
-    are written; ``True`` writes the values even under redaction; ``False``
-    never does. See :mod:`akad.failed_rows`.
+    *failed_rows_include_values*: ``None`` (default) follows the redaction
+    mode: every column under ``"none"``, every column except ``pii`` and
+    ``confidential`` ones under ``"classified"``, only row numbers, clause
+    names and rule ids under ``"all"``; ``True`` writes every column whatever
+    the mode; ``False`` never writes values. See :mod:`akad.failed_rows`.
     """
 
     def __init__(
@@ -210,12 +211,14 @@ class DataContractValidator:
         *on_breach_callback* is called as usual. Raises
         :class:`akad.failed_rows.FailedRowsError` if the rows of a row-level
         check could not be listed (for example a rule query that timed out).
-        The returned result is unredacted, like :meth:`validate_dataframe`'s.
+        The returned frames and result are unredacted in every redaction
+        mode, like :meth:`validate_dataframe`'s result: they go back to the
+        caller, who already holds the data.
         """
         data: eng.FrameInput = df
         if polars_input.is_polars(data):
             data = polars_input.frame_to_arrow(data, None)
-        with redaction_scope(self._redacting), frows.collect_rows() as rows:
+        with redaction_scope(self.redact_mode), frows.collect_rows() as rows:
             result = eng.validate_dataframe(
                 data,
                 self.contract,

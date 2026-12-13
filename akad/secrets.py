@@ -399,6 +399,21 @@ def _is_sensitive_clause(c: ClauseResult, contract: DataContract, sensitive: fro
     return columns is None or not _folded(columns).isdisjoint(sensitive)
 
 
+def masks_clause(c: ClauseResult, contract: DataContract | None, mode: RedactMode | None = None) -> bool:
+    """True if *mode* (default: :func:`redaction_mode`) masks what clause *c*
+    says about the data, as :func:`redact_result` does: always under ``all``,
+    never under ``none``; under ``classified`` when *c* may show a value of a
+    column *contract* classifies ``pii`` or ``confidential``, or cannot be tied
+    to columns (and always without *contract*)."""
+    mode = mode or redaction_mode()
+    if mode != "classified":
+        return mode == "all"
+    if contract is None:
+        return True
+    sensitive = _folded(sensitive_columns(contract))
+    return bool(sensitive) and _is_sensitive_clause(c, contract, sensitive)
+
+
 def _mask_sensitive_keys(c: ClauseResult, sensitive: frozenset[str]) -> ClauseResult:
     """*c* with the values of sensitive key columns in ``violating_keys`` masked."""
     if not c.violating_keys:

@@ -627,3 +627,111 @@ class TestDiff:
     def test_message(self):
         [entry] = diff_contracts(_with_classification("pii"), _with_classification("public"))
         assert entry.message == "classification changed from 'pii' to 'public': values are handled less strictly"
+
+
+# ─── Failed-row export (#59) and split() ─────────────────────────────────────
+
+def _export_text(directory: Path) -> tuple[str, list[str]]:
+    """Every failed-row file and the manifest as text, and the column names
+    of the data files."""
+    import pyarrow.parquet as pq
+
+    parts: list[str] = []
+    columns: list[str] = []
+    for path in sorted(directory.rglob("*")):
+        if path.suffix == ".parquet":
+            table = pq.read_table(path)
+            columns += table.column_names
+            parts.append(table.to_pandas().to_csv())
+        elif path.is_file():
+            if path.suffix == ".csv":
+                columns += path.read_text(encoding="utf-8").splitlines()[0].split(",")
+            parts.append(path.read_text(encoding="utf-8"))
+    return "\n".join(parts), columns
+
+
+def _manifest_of(directory: Path) -> dict:
+    [path] = directory.rglob("manifest.json")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+class TestFailedRows:
+    @pytest.mark.parametrize("fmt", ["parquet", "csv"])
+    @pytest.mark.parametrize("mode", MODES)
+    def test_export_in_each_mode(self, tmp_path, mode, fmt):
+        DataContractValidator(
+            contract=_contract(), redact_values=mode, failed_rows_dir=tmp_path, failed_rows_format=fmt,
+        ).validate_dataframe(_frame())
+        text, columns = _export_text(tmp_path)
+        manifest = _manifest_of(tmp_path)
+        assert manifest["redaction_mode"] == mode
+        assert manifest["redaction"] is (mode != "none")
+        if mode == "none":
+            assert SECRET_EMAIL in text and PLAIN_STATUS in text
+            assert manifest["columns_left_out"] == []
+        elif mode == "all":
+            _assert_clean(text, (*CLASSIFIED_SECRETS, PLAIN_STATUS, PLAIN_AMOUNT))
+            assert manifest["values_included"] is False
+        else:
+            _assert_clean(text)
+            assert "email" not in columns and "salary" not in columns
+            assert {"status", "amount", "order_id"} <= set(columns)
+            assert PLAIN_STATUS in text
+            assert manifest["values_included"] is True
+            assert manifest["columns_left_out"] == ["email", "salary"]
+
+    def test_include_values_writes_classified_columns_too(self, tmp_path):
+        DataContractValidator(
+            contract=_contract(), redact_values="classified", failed_rows_dir=tmp_path,
+            failed_rows_include_values=True,
+        ).validate_dataframe(_frame())
+        text, columns = _export_text(tmp_path)
+        assert SECRET_EMAIL in text and "email" in columns
+        assert _manifest_of(tmp_path)["columns_left_out"] == []
+
+    def test_arrow_input(self, tmp_path):
+        import pyarrow as pa
+
+        DataContractValidator(
+            contract=_contract(), redact_values="classified", failed_rows_dir=tmp_path,
+        ).validate_dataframe(pa.Table.from_pandas(_frame()))
+        text, columns = _export_text(tmp_path)
+        _assert_clean(text)
+        assert "email" not in columns and PLAIN_STATUS in text
+
+    @pytest.mark.parametrize(("target", "mode", "masked"), [
+        ("email", "classified", True), ("status", "classified", False),
+        ("status", "all", True), ("email", "none", False),
+    ])
+    def test_manifest_reason(self, tmp_path, target, mode, masked):
+        from akad.failed_rows import FailedRowsOutput, RowCollector, write_failed_rows
+        from akad.models.result import OverallStatus, ValidationResult
+
+        result = ValidationResult(
+            contract_name="people", contract_version="1.0.0", dataset_location="x", validated_at=_raw().validated_at,
+            overall_status=OverallStatus.BREACH, run_id="r1", row_count=1,
+            clause_results=[ClauseResult("schema.allowed_values", target, ClauseStatus.FAIL, {}, {}, "")],
+        )
+        collector = RowCollector()
+        collector.start(1, None)
+        collector.errors[("schema.allowed_values", target)] = f"cannot compare {SECRET_EMAIL!r}"
+        with redaction_scope(mode):
+            path = write_failed_rows(_frame().head(1), result, collector, FailedRowsOutput(tmp_path), _contract())
+        assert (SECRET_EMAIL in path.read_text(encoding="utf-8")) is not masked
+
+    def test_cli(self, tmp_path):
+        out = tmp_path / "failed"
+        res = runner.invoke(app, [
+            "validate", "-c", str(_write_case(tmp_path)), "--redact-mode", "classified", "--failed-rows", str(out),
+        ])
+        assert res.exit_code == 1, res.output
+        assert "pii and confidential columns left out" in res.output
+        text, _ = _export_text(out)
+        _assert_clean(text + res.output)
+        assert PLAIN_STATUS in text
+
+    @pytest.mark.parametrize("mode", MODES)
+    def test_split_returns_the_callers_data_unredacted(self, mode):
+        _valid, invalid, result = _validator(mode).split(_frame())
+        assert SECRET_EMAIL in set(invalid["email"])
+        assert SECRET_EMAIL in json.dumps(result.to_dict())

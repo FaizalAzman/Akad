@@ -324,7 +324,7 @@ def _validate(
     reader = reader_cls()
     plan = read_plan(contract, extra_validators)
     # Failed rows with their values are written whole: read every column.
-    primary_columns = None if failed_rows is not None and failed_rows.values_included() else plan.primary
+    primary_columns = None if failed_rows is not None and failed_rows.values_included(contract) else plan.primary
 
     try:
         if isinstance(reader, ParquetReader):
@@ -411,7 +411,7 @@ def validate_dataframe(
     Raises ``OSError`` if the failed rows cannot be written.
     """
     run = _run or Run.start(contract.metadata.name, _now)
-    if failed_rows is not None and failed_rows.values_included() and polars_input.is_polars(df):
+    if failed_rows is not None and failed_rows.values_included(contract) and polars_input.is_polars(df):
         # The failed rows are written whole: take every column and row. A
         # frame that cannot be collected is left to _from_polars (ERROR).
         with suppress(Exception):
@@ -432,7 +432,7 @@ def validate_dataframe(
     result = _finish(result, run)
     if failed_rows is not None and rows is not None:
         # Row positions count the rows of the frame the checks were given.
-        frows.write_failed_rows(converted.primary, result, rows, failed_rows)
+        frows.write_failed_rows(converted.primary, result, rows, failed_rows, contract)
     return result
 
 

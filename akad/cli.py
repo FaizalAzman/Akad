@@ -318,7 +318,7 @@ def validate(
     and the --failed-rows files hold no values unless --failed-rows-include-values.
     """
     from akad.sdk import DataContractError, DataContractValidator
-    from akad.secrets import redact_result, redaction_mode
+    from akad.secrets import redact_result, redaction_mode, sensitive_columns
 
     mode = _redact_mode(redact, redact_mode) or redaction_mode()
     report_fmt = _report_format(report, report_format, results_dir)
@@ -356,7 +356,8 @@ def validate(
     if output == TextOrJson.text:
         for path in written:
             typer.echo(f"Wrote {path}")
-        _echo_failed_rows(failed_rows, result, redacting and not failed_rows_include_values)
+        left_out = not failed_rows_include_values and (mode != "classified" or sensitive_columns(validator.contract))
+        _echo_failed_rows(failed_rows, result, mode if left_out else None)
     if result.is_breach and on_breach != Gate.warn:
         raise typer.Exit(code=1)
     could_not_evaluate = result.overall_status == OverallStatus.ERROR or bool(result.errored_clauses)
@@ -381,16 +382,20 @@ def _failed_rows_error(exc: Exception, directory: Path | None) -> str | None:
     return f"cannot write failed rows to {directory}: {exc.strerror or exc}"
 
 
-def _echo_failed_rows(directory: Path | None, result: ValidationResult, numbers_only: bool) -> None:
+def _echo_failed_rows(directory: Path | None, result: ValidationResult, mode: RedactMode | None) -> None:
     """Name the --failed-rows manifest, if the run wrote one (not when the
-    dataset could not be read)."""
+    dataset could not be read), and what redaction (*mode*, None with
+    --failed-rows-include-values) left out of the files."""
     from akad.failed_rows import manifest_path
 
     if directory is None:
         return
     path = manifest_path(directory, result.run_id)
     if path.is_file():
-        note = " (row numbers only: redaction is on; --failed-rows-include-values adds the values)" if numbers_only else ""
+        note = {
+            "all": " (row numbers only: redaction is on; --failed-rows-include-values adds the values)",
+            "classified": " (pii and confidential columns left out; --failed-rows-include-values adds them)",
+        }.get(mode or "", "")
         typer.echo(f"Wrote {path}{note}")
 
 
