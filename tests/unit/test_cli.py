@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 import yaml
 from typer.testing import CliRunner
@@ -170,7 +171,10 @@ class TestInfer:
     def test_rejects_unsupported_format(self):
         result = runner.invoke(app, ["infer", "--name", "x", "--format", "csv"])
         assert result.exit_code == 2
-        assert "'csv' is not one of 'parquet', 'sql'" in result.output
+        # Typer may render the error in a coloured box that wraps the line.
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+        plain = " ".join(re.sub(r"[\u2500-\u257f]", " ", plain).split())
+        assert "'csv' is not one of 'parquet', 'sql'" in plain
 
 
 def _write_volume_contract(tmp_path, filename, *, min_rows):

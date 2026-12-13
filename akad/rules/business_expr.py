@@ -388,7 +388,7 @@ def _round_values(values: pd.Series, places: int) -> pd.Series:
         import pyarrow.compute as pc
 
         if pa.types.is_decimal(dtype.pyarrow_dtype):
-            rounded = pc.round(pa.array(values), places, round_mode="half_towards_infinity")  # type: ignore[attr-defined]
+            rounded = pc.round(pa.array(values), places, round_mode="half_towards_infinity")
             return pd.Series(rounded, dtype=pd.ArrowDtype(rounded.type))
     floats = values.to_numpy(dtype="float64", na_value=np.nan)
     return pd.Series(round_doubles(floats, places))
