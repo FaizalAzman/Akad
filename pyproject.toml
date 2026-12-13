@@ -82,6 +82,7 @@ lint = [
 [tool.pytest.ini_options]
 testpaths        = ["tests"]
 addopts          = "-v --cov=akad --cov-report=term-missing --cov-report=html:htmlcov"
+markers          = ["perf: timing tests (scaling checks); they run in CI and take a few seconds"]
 
 [tool.coverage.run]
 source   = ["akad"]

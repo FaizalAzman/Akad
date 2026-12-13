@@ -240,7 +240,11 @@ def _report_query(compiled: CompiledRule, max_keys: int) -> str:
     """The violating keys, distinct and sorted, the first *max_keys* of them,
     each with the total count; with flag columns, one row per key holding
     whether any of its rows had each flag, and per flag the number of keys
-    that had it."""
+    that had it.
+
+    The counts come from one aggregate joined to every key, not from window
+    aggregates: DuckDB evaluates ``COUNT(*) FILTER (...) OVER ()`` in time
+    quadratic in the number of keys (issue #94)."""
     limit = f" LIMIT {int(max_keys)}" if max_keys > 0 else ""
     flags = _flags(compiled)
     if not flags:
@@ -250,8 +254,9 @@ def _report_query(compiled: CompiledRule, max_keys: int) -> str:
         )
     keys = ", ".join(quote(c) for c in compiled.key_columns or ["violated"])
     any_row = ", ".join(f"BOOL_OR({quote(f)}) AS {quote(f)}" for f in flags)
-    counts = "".join(f", COUNT(*) FILTER (WHERE {quote(f)}) OVER () AS {quote(_flag_count(f))}" for f in flags)
+    counts = "".join(f", COUNT(*) FILTER (WHERE {quote(f)}) AS {quote(_flag_count(f))}" for f in flags)
     return (
-        f'SELECT *, COUNT(*) OVER () AS "__n"{counts} '
-        f"FROM (SELECT {keys}, {any_row} FROM ({compiled.sql}) GROUP BY {keys}) ORDER BY ALL{limit}"
+        f'WITH "__akad_keys" AS MATERIALIZED (SELECT {keys}, {any_row} FROM ({compiled.sql}) GROUP BY {keys}) '
+        f'SELECT * FROM "__akad_keys" CROSS JOIN (SELECT COUNT(*) AS "__n"{counts} FROM "__akad_keys") '
+        f"ORDER BY ALL{limit}"
     )
