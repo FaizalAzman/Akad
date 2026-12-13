@@ -46,11 +46,11 @@ These rules run on an in-memory DuckDB session with no file, network or extensio
 
 ### Dataset Formats & Scale
 
-- **Parquet** (files, directories and hive-partitioned directories, local + S3/remote, via `pyarrow.dataset`) with automatic column pruning (`required_columns`) and filter pushdown. Integer and boolean columns arrive as nullable pandas dtypes (`Int64`, `boolean`), so a null never turns integers into floats
-- **SQL** (any SQLAlchemy database; integer and boolean columns as nullable dtypes too) with `${ENV_VAR}` interpolation in `connection_string` (only variables the operator allows with `AKAD_ALLOWED_ENV_VARS`), `schema.table` support, and automatic engine disposal
+- **Parquet** (files, directories and hive-partitioned directories, local + S3/remote, via `pyarrow.dataset`). Akad reads only the columns the contract uses (`required_columns`, SQL rules included), only the further `datasets` some rule uses, and with `--periods` only the rows of those periods (the filter is applied while scanning, so other row groups and partitions are skipped). The SQL rules run on DuckDB over the Arrow data, registered from Python without a copy. Integer and boolean columns arrive as nullable pandas dtypes (`Int64`, `boolean`), so a null never turns integers into floats
+- **SQL** (any SQLAlchemy database; integer and boolean columns as nullable dtypes too) with `${ENV_VAR}` interpolation in `connection_string` (only variables the operator allows with `AKAD_ALLOWED_ENV_VARS`), `schema.table` support, an optional `where` row filter (written in the rule expression language, sent as a parameterised query), and automatic engine disposal
 - **Apache Iceberg** (`pip install "akad-framework[iceberg]"`) with snapshot-timestamp freshness
 - **Pluggable readers** via `akad.register_reader(fmt, cls)`
-- **In-memory** `DataContractValidator.validate_dataframe()` supporting pandas DataFrames and PyArrow `Table`/`RecordBatch` (an Arrow table is pruned to the columns the contract reads before it is converted to pandas, as on the Parquet read)
+- **In-memory** `DataContractValidator.validate_dataframe()` supporting pandas DataFrames and PyArrow `Table`/`RecordBatch` (from an Arrow table only the columns of the row-level checks are converted to pandas; the SQL rules read the Arrow data itself)
 
 ### Breach & Error Modes
 

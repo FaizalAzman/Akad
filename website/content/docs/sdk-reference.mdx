@@ -168,7 +168,7 @@ result = validate_dataframe(df, contract, rule_limits=RuleLimits(memory_limit="2
 
 `DataContractValidator` reads the same environment variables. See [The DuckDB session](./rule-types.mdx#the-duckdb-session).
 
-`validate_dataframe()` also takes a `pyarrow.Table` or `RecordBatch`. Its integer and boolean columns become pandas nullable dtypes (`Int64`, `boolean`), as in the Parquet reader, so a column with nulls keeps its integer values exactly. Only the columns the contract reads are converted to pandas, as the Parquet reader prunes them on read; a contract with SQL rules, `enforce_no_extra_columns` or extra validators, or a table with a repeated column name, converts the whole table. Results are the same either way.
+`validate_dataframe()` also takes a `pyarrow.Table` or `RecordBatch`. Its integer and boolean columns become pandas nullable dtypes (`Int64`, `boolean`), as in the Parquet reader, so a column with nulls keeps its integer values exactly. Only the columns the row-level checks read are converted to pandas; the SQL rules run on the Arrow table itself (DuckDB scans it in place), and further `datasets` given as Arrow tables stay Arrow too. A contract with `enforce_no_extra_columns` or extra validators, or a table with a repeated column name, converts the whole table. Results are the same either way: a `NaN` in a floating-point column is `NULL` in the SQL rules, as for a DataFrame.
 
 ## Custom validator plugin
 

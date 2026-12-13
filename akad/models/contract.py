@@ -21,7 +21,7 @@ from pydantic import (
 )
 
 from akad.rules.business_expr import check_business_expression
-from akad.rules.expr import check_expression
+from akad.rules.expr import ExpressionError, check_expression
 
 
 class UnknownContractKeyWarning(UserWarning):
@@ -680,7 +680,7 @@ class MetadataSpec(_ContractModel):
 
 
 class DatasetSpec(_OmitUnsetExtras):
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("catalog_name", "catalog_properties")
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("catalog_name", "catalog_properties", "where")
 
     format:             str
     location:           str | None = None
@@ -689,6 +689,26 @@ class DatasetSpec(_OmitUnsetExtras):
     partition_column:   str | None = None
     catalog_name:       str | None = None
     catalog_properties: dict[str, Any] | None = None
+    # format: sql only: the rows to read, in the rule expression language
+    # (compiled with bound parameters, see akad.readers.sql_filter)
+    where:              str | None = None
+
+    @model_validator(mode="after")
+    def _check_where(self) -> DatasetSpec:
+        if self.where is None:
+            return self
+        if self.format.strip().lower() != "sql":
+            raise ValueError(
+                f"where is supported for format: sql only, not {self.format!r}; "
+                "remove it (the periods of a run select the rows of a Parquet dataset)"
+            )
+        from akad.readers.sql_filter import check_where
+
+        try:
+            check_where(self.where)
+        except ExpressionError as exc:
+            raise ValueError(f"where: {exc}") from exc
+        return self
 
     @field_validator("format")
     @classmethod

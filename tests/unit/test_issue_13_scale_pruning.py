@@ -43,13 +43,14 @@ class TestColumnPruningAndPushdown:
             volume={"min_rows": 3},
         )
         seen_cols: list[list[str] | None] = []
-        orig_read = ParquetReader.read
+        orig_read = ParquetReader.read_arrow
 
-        def spy_read(self, spec, *, columns=None, filters=None):
+        # The engine reads Parquet as Arrow (issue #73).
+        def spy_read(self, spec, *, columns=None, filters=None, dataset=None):
             seen_cols.append(columns)
-            return orig_read(self, spec, columns=columns, filters=filters)
+            return orig_read(self, spec, columns=columns, filters=filters, dataset=dataset)
 
-        with patch.object(ParquetReader, "read", spy_read):
+        with patch.object(ParquetReader, "read_arrow", spy_read):
             res = validate(c)
 
         assert res.overall_status == OverallStatus.COMPLIANT
