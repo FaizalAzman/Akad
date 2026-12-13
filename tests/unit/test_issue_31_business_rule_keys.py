@@ -39,7 +39,7 @@ class TestReportedKeys:
     def test_lists_distinct_sorted_keys(self):
         clause = _clause(_frame(), _rule(key=["sale_id"]))
         assert clause.status == ClauseStatus.FAIL
-        assert clause.observed == "4 violating row(s)"  # rows, as before
+        assert clause.observed == {"violating_rows": 4}  # rows, as before
         assert clause.violating_keys == [{"sale_id": "S-2"}, {"sale_id": "S-3"}, {"sale_id": "S-5"}]
 
     def test_compound_key(self):

@@ -3,14 +3,15 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import replace
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from akad.models.result import ClauseResult, ClauseStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, current_policy
+from akad.result_schema import BUILTIN_CLAUSE_TYPES
 
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -136,6 +137,40 @@ def redact_error_message(message: str) -> str:
     return _redact_error_message(message) if should_redact() else message
 
 
+SAFE_OBSERVED_KEYS = frozenset({
+    "present", "dtype", "nulls", "count", "total", "percentage", "rows",
+    "previous_rows", "current_rows", "earlier_rows", "violating_keys", "violating_rows", "reason",
+})
+"""Keys of a built-in clause's ``observed`` object whose values are counts,
+shares, dtypes or Akad's own words, never values read from the data. Under
+redaction they stay in PASS and SKIPPED clauses of the built-in clause types
+(:data:`akad.result_schema.BUILTIN_CLAUSE_TYPES`); every other non-empty value
+there is masked (see the "Result format" docs page)."""
+
+
+def _is_empty(value: Any) -> bool:
+    return value is None or (isinstance(value, list | tuple | dict | set | str) and not value)
+
+
+def _mask_observed(clause_type: str, observed: Any) -> Any:
+    """*observed* of a PASS or SKIPPED clause with every value that may come
+    from the data replaced by :data:`REDACTED`: in the object of a built-in
+    clause type, the values of keys outside :data:`SAFE_OBSERVED_KEYS`; any
+    other non-empty value whole (a custom validator's keys mean what it likes)."""
+    if clause_type in BUILTIN_CLAUSE_TYPES and isinstance(observed, Mapping):
+        return {
+            k: v if k in SAFE_OBSERVED_KEYS or _is_empty(v) else REDACTED for k, v in observed.items()
+        }
+    return observed if _is_empty(observed) else REDACTED
+
+
+def describe_expected(expected: Any) -> str:
+    """*expected* as text for a message: ``min=0.0``, ``violating_keys=0, assertion=amount > 0``."""
+    if isinstance(expected, Mapping) and expected:
+        return ", ".join(f"{k}={v}" for k, v in expected.items())
+    return str(expected)
+
+
 def _redact_clause(c: ClauseResult) -> ClauseResult:
     keys = (
         [dict.fromkeys(row, REDACTED) for row in c.violating_keys]
@@ -145,22 +180,37 @@ def _redact_clause(c: ClauseResult) -> ClauseResult:
     if c.status == ClauseStatus.FAIL:
         # Failure messages repeat the observed value ("min value -250.0 is
         # below 0.01"), so they are rebuilt from the parts the contract gives.
-        message = f"{c.clause_type}{_target(c)} failed: expected {c.expected} (observed values redacted)"
+        message = (
+            f"{c.clause_type}{_target(c)} failed: expected {describe_expected(c.expected)} "
+            "(observed values redacted)"
+        )
         return replace(c, observed=REDACTED, message=message, violating_keys=keys)
     if c.status == ClauseStatus.ERROR:
         # Error text is often an exception message, which can quote cell values.
         message = f"{c.clause_type}{_target(c)} could not be evaluated (details redacted)"
         return replace(c, observed=REDACTED, message=message, violating_keys=keys)
-    return replace(c, violating_keys=keys)
+    observed = _mask_observed(c.clause_type, c.observed)
+    message = c.message
+    if observed != c.observed and c.message:
+        # The message names what was masked (a period, a value): rebuild it.
+        reason = c.observed.get("reason") if isinstance(c.observed, Mapping) else None
+        detail = f": {reason}" if isinstance(reason, str) and reason else ""
+        verb = "skipped" if c.status == ClauseStatus.SKIPPED else "passed"
+        message = f"{c.clause_type}{_target(c)} {verb}{detail} (details redacted)"
+    return replace(c, observed=observed, message=message, violating_keys=keys)
 
 
 def redact_result(result: ValidationResult) -> ValidationResult:
     """Return a copy of *result* that carries no values read from the data.
 
-    Violating keys, the observed values and messages of failed clauses, and
-    the exception text of errored clauses and of a run-level error are masked.
-    What the contract itself says stays: clause type and target, the expected
-    value, rule id and source clauses. *result* is not changed, so the full
+    Masked: violating keys; the whole ``observed`` value and the message of
+    failed and errored clauses (a failed clause's message is rebuilt from the
+    contract, an errored clause's exception text is dropped); in passed and
+    skipped clauses, every ``observed`` value that may come from the data (a
+    column minimum, a timestamp, a period; see :data:`SAFE_OBSERVED_KEYS`),
+    and a message that would repeat it; the exception text of a run-level
+    error. What the contract itself says stays: clause type and target,
+    ``expected``, rule id and source clauses. *result* is not changed, so the full
     detail stays available inside the process.
     """
     error_message = (

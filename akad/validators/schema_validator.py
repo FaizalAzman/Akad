@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import heapq
-from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -76,8 +75,8 @@ def duplicate_column_results(df: pd.DataFrame) -> list[ClauseResult]:
             clause_type="schema.duplicate_columns",
             clause_target=str(name),
             status=ClauseStatus.FAIL,
-            expected="each column name once",
-            observed=f"{count} columns named \"{name}\"",
+            expected={"count": 1},
+            observed={"count": count},
             message=(
                 f'Column name "{name}" appears {count} times in the dataset; the checks used the first '
                 "of them. Rename or drop the others."
@@ -179,14 +178,20 @@ def _isin_is_exact(s: pd.Series, allowed: list[Any]) -> bool:
 
 def unexpected_values(s: pd.Series, allowed: list[Any], limit: int = 10) -> list[Any]:
     """Up to *limit* distinct non-null values of *s* that are not in *allowed*,
-    in ``str`` order (the ``schema.allowed_values`` check).
+    in ``str`` order (the ``schema.allowed_values`` check)."""
+    return count_unexpected_values(s, allowed, limit)[0]
+
+
+def count_unexpected_values(s: pd.Series, allowed: list[Any], limit: int = 10) -> tuple[list[Any], int]:
+    """:func:`unexpected_values`, and the number of distinct values of *s*
+    outside *allowed* (all of them, not only the first *limit*).
 
     The column is hashed once (``unique``). The distinct values are then
     tested with a vectorised ``isin`` where that compares exactly as Python's
     ``in`` does, and with a set lookup otherwise."""
     uniques = s.unique()
     uniques = uniques[~pd.isna(uniques)]
-    invalid: Iterable[Any]
+    invalid: Any   # an array or a list
     if _isin_is_exact(s, allowed):
         inside = pd.Series(uniques, copy=False).isin(allowed).to_numpy(dtype=bool)
         invalid = uniques[~inside]
@@ -194,7 +199,7 @@ def unexpected_values(s: pd.Series, allowed: list[Any], limit: int = 10) -> list
         allowed_set = set(allowed)
         invalid = [v for v in uniques if v not in allowed_set]
     # nsmallest(k) equals sorted(...)[:k], without sorting every bad value.
-    return heapq.nsmallest(limit, invalid, key=str)
+    return heapq.nsmallest(limit, invalid, key=str), len(invalid)
 
 
 def column_type_matches(s: pd.Series, col_type: ColumnType) -> bool:
@@ -225,28 +230,28 @@ class SchemaValidator(Validator):
                     clause_type="schema.column_exists",
                     clause_target=col.name,
                     status=ClauseStatus.FAIL,
-                    expected="column present",
-                    observed="column missing",
+                    expected={"present": True},
+                    observed={"present": False},
                     message=f'Column "{col.name}" not found in dataset',
                 ))
                 continue
 
             series = df[col.name]
 
+            expected_type: dict[str, Any] = {"type": col.type.value}
             if col.type == ColumnType.TIMESTAMP:
                 type_ok = _is_timestamp_like(series, timezone_aware=col.timezone_aware)
                 tz_hint = ""
-                if col.timezone_aware is True:
-                    tz_hint = " (timezone-aware)"
-                elif col.timezone_aware is False:
-                    tz_hint = " (timezone-naive)"
+                if col.timezone_aware is not None:
+                    expected_type["timezone_aware"] = col.timezone_aware
+                    tz_hint = " (timezone-aware)" if col.timezone_aware else " (timezone-naive)"
                 expected_label = f"{col.type.value}{tz_hint}"
             else:
                 type_ok = _TYPE_CHECKS[col.type](series)
                 expected_label = col.type.value
             results.append(ClauseResult.check(
                 "schema.column_type", col.name, type_ok,
-                expected=expected_label, observed=str(series.dtype),
+                expected=expected_type, observed={"dtype": str(series.dtype)},
                 fail_message=f'Column "{col.name}" type mismatch: expected {expected_label}, got {series.dtype}',
             ))
 
@@ -254,15 +259,16 @@ class SchemaValidator(Validator):
                 null_count = int(series.isnull().sum())
                 results.append(ClauseResult.check(
                     "schema.column_nullable", col.name, null_count == 0,
-                    expected="non-nullable (0 nulls)", observed=f"{null_count} nulls found",
+                    expected={"nulls": 0}, observed={"nulls": null_count},
                     fail_message=f'Column "{col.name}" has {null_count} null value(s) but is declared non-nullable',
                 ))
 
             if col.allowed_values is not None:
-                invalid = unexpected_values(series, col.allowed_values)
+                invalid, distinct = count_unexpected_values(series, col.allowed_values)
                 results.append(ClauseResult.check(
                     "schema.allowed_values", col.name, not invalid,
-                    expected=f"values in {col.allowed_values}", observed=f"unexpected values: {invalid}",
+                    expected={"allowed": list(col.allowed_values)},
+                    observed={"unexpected": invalid, "count": distinct},
                     fail_message=f'Column "{col.name}" contains values not in allowed list: {invalid}',
                 ))
 
@@ -271,7 +277,7 @@ class SchemaValidator(Validator):
             extra = sorted(actual_cols - expected_cols)
             results.append(ClauseResult.check(
                 "schema.no_extra_columns", None, not extra,
-                expected="no extra columns", observed=f"extra columns: {extra}",
+                expected={"extra_columns": []}, observed={"extra_columns": extra},
                 fail_message=f"Unexpected columns found: {extra}",
             ))
 

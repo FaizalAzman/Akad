@@ -26,7 +26,7 @@ class TestSimpleExpression:
         ])
         results = BusinessRuleValidator().validate(df, contract, None)
         assert results[0].status == ClauseStatus.FAIL
-        assert "1 violating row" in results[0].observed
+        assert results[0].observed == {"violating_rows": 1}
 
 
 class TestCrossColumnExpression:
@@ -45,7 +45,7 @@ class TestCrossColumnExpression:
         ])
         results = BusinessRuleValidator().validate(df, contract, None)
         assert results[0].status == ClauseStatus.FAIL
-        assert "1 violating row" in results[0].observed
+        assert results[0].observed == {"violating_rows": 1}
 
 
 class TestConditionalExpression:
@@ -62,7 +62,7 @@ class TestConditionalExpression:
         ])
         results = BusinessRuleValidator().validate(df, contract, None)
         assert results[0].status == ClauseStatus.FAIL
-        assert "1 violating row" in results[0].observed
+        assert results[0].observed == {"violating_rows": 1}
 
     def test_description_included_in_failure_message(self):
         df = pd.DataFrame({"amount": [-1.0]})
@@ -166,7 +166,7 @@ class TestNullableNAHandling:
         ])
         results = BusinessRuleValidator().validate(df, contract, None)
         assert results[0].status == ClauseStatus.FAIL
-        assert "1 violating row" in results[0].observed
+        assert results[0].observed == {"violating_rows": 1}
 
     def test_nullable_boolean_na_is_a_violation(self):
         df = pd.DataFrame({"flag": pd.Series([True, None], dtype="boolean")})
@@ -175,7 +175,7 @@ class TestNullableNAHandling:
         ])
         results = BusinessRuleValidator().validate(df, contract, None)
         assert results[0].status == ClauseStatus.FAIL
-        assert "1 violating row" in results[0].observed
+        assert results[0].observed == {"violating_rows": 1}
 
     def test_explicit_isnull_guard_passes_with_nullable_int64(self):
         df = pd.DataFrame({"amount": pd.Series([10, None], dtype="Int64")})

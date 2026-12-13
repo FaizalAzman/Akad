@@ -767,7 +767,7 @@ class TestSharedBehaviour:
         rows = self.thirty_months()
         c = agg(self.rule, rows)
         assert c.violating_keys == [{"period": m} for m, _, _ in rows[:20]]
-        assert "30 violating key(s)" in c.observed
+        assert c.observed == {"violating_keys": 30}
 
     def test_max_keys_zero_reports_all(self):
         # max_keys=0 lists every violating key.
@@ -779,7 +779,7 @@ class TestSharedBehaviour:
         rows = self.thirty_months()
         c = agg(self.rule, rows, max_keys=5)
         assert c.violating_keys == [{"period": m} for m, _, _ in rows[:5]]
-        assert "30 violating key(s)" in c.observed
+        assert c.observed == {"violating_keys": 30}
 
     @staticmethod
     def determinism_case() -> tuple[pd.DataFrame, dict[str, pd.DataFrame], dict]:

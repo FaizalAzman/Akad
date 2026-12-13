@@ -312,7 +312,7 @@ class TestRuleTimeout:
             assert result.status is ClauseStatus.ERROR
             assert result.clause_target == "slow_rule"
             assert result.rule_id == "slow_rule"
-            assert result.observed == "timed out after 0.3 s"
+            assert result.observed == {"error": "timed out after 0.3 s"}
             assert 'Rule "slow_rule" was stopped after 0.3 s' in result.message
             assert ENV_RULE_TIMEOUT in result.message
 
@@ -329,7 +329,7 @@ class TestRuleTimeout:
             result = run_rule(ctx, "row_rule", RuleMeta(name="fast"),
                               lambda _rule, _ctx: CompiledRule('SELECT "facility_id" FROM snapshot', ["facility_id"], "x"))
             assert result.status is ClauseStatus.FAIL
-            assert result.observed == "2 violating key(s)"
+            assert result.observed == {"violating_keys": 2}
         finally:
             ctx.close()
 

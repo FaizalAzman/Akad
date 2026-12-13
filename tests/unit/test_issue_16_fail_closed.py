@@ -45,7 +45,7 @@ class TestSkippedAndZeroRowHandling:
         res = QualityValidator().validate(pd.DataFrame({"amount": pd.Series([], dtype="float64")}), c, None)
         assert len(res) == 1
         assert res[0].status == ClauseStatus.SKIPPED
-        assert "0 rows" in res[0].observed
+        assert res[0].observed == {"reason": "0 rows"}
 
     def test_fail_on_skipped_turns_skipped_into_breach(self):
         c = make_contract(quality=[{"column": "amount", "max_null_percentage": 0.0}])

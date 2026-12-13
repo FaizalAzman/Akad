@@ -17,7 +17,7 @@ class TestVolumeMinRows:
         contract = make_contract(volume={"min_rows": 10})
         results = VolumeValidator().validate(df, contract, None)
         assert results[0].status == ClauseStatus.FAIL
-        assert "3 rows" in results[0].observed
+        assert results[0].observed == {"rows": 3}
 
     def test_pass_at_exact_minimum(self):
         df = make_transactions_df(5)

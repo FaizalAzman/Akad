@@ -208,7 +208,7 @@ class TestGrain:
         result = engine.validate_dataframe(df, c)
         assert clause(result, "cont").violating_keys == [{"fid": "A", "period": missing}]
         assert clause(result, "run").violating_keys == [{"fid": "A", "period": over_run}]
-        assert grain in clause(result, "run").expected
+        assert grain in clause(result, "run").expected["assertion"]
 
     def test_transition_at_week_grain(self):
         df = pd.DataFrame({"fid": ["A", "A"], "period": ["2024-06-05", "2024-06-12"], "impaired": [True, False]})
