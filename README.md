@@ -58,7 +58,7 @@ These rules run on an in-memory DuckDB session with no file, network or extensio
 |---|---|
 | `on_breach: warn` | Returns `ValidationResult` with `is_breach=True`, pipeline continues |
 | `on_breach: fail` | Raises `DataContractBreachError`, pipeline halts |
-| `on_error: fail` | Raises `DataContractEvaluationError` on unreadable datasets or errored rules (independent of `on_breach`) |
+| `on_error: fail` | Raises `DataContractEvaluationError` on unreadable datasets or errored rules, also when another rule failed (independent of `on_breach`). If `on_breach: fail` and the result is a breach, `DataContractBreachError` is raised instead and names the errored rules too. Unset, `on_error` follows `on_breach` |
 
 Pass `on_breach_callback` to `DataContractValidator` to integrate with your orchestrator's alerting (Airflow callbacks, Slack, PagerDuty, SNS).
 

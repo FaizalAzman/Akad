@@ -50,6 +50,8 @@ def validate(
     """Validate a dataset against its contract.
 
     Exit codes: 0 compliant, 1 breach, 2 contract or dataset could not be evaluated.
+    A result with both failed and errored clauses is a breach: exit 1, with the
+    errored clauses listed. on_breach and on_error do not change the exit code.
     """
     from akad.sdk import DataContractError, DataContractValidator
     from akad.secrets import redact_result, should_redact
@@ -68,7 +70,7 @@ def validate(
         _echo_unknown_key_warnings(str(w.message) for w in caught)
         result = validator.validate()
     except DataContractError as exc:
-        result = exc.result  # on_breach: fail — exit code below still reflects the status
+        result = exc.result  # on_breach / on_error: fail — the exit code below still reflects the status
     except Exception as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=2) from exc

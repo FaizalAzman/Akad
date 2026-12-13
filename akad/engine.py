@@ -150,6 +150,9 @@ def validate(
     *rule_limits* caps the memory, threads and time of the SQL rules; fields
     left ``None`` are read from ``AKAD_DUCKDB_MEMORY_LIMIT``,
     ``AKAD_DUCKDB_THREADS`` and ``AKAD_RULE_TIMEOUT_SECONDS``.
+
+    Applies neither ``on_breach`` nor ``on_error`` and never raises for a
+    breach or an error: use :class:`akad.DataContractValidator` for gating.
     """
     now = datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")
@@ -219,6 +222,9 @@ def validate_dataframe(
     the table directly, no storage access needed. *datasets* supplies the frames of
     the contract's further ``datasets`` by alias; *df* is the primary one ("snapshot").
     *rule_limits* caps the SQL rules' DuckDB session, as in :func:`validate`.
+
+    Applies neither ``on_breach`` nor ``on_error`` and never raises for a
+    breach or an error: use :class:`akad.DataContractValidator` for gating.
     """
     now = _now or datetime.now(UTC)
     location = str(contract.dataset.location or contract.dataset.table_name or "")

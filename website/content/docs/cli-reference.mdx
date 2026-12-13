@@ -16,7 +16,7 @@ akad trace     --contract PATH  [--format csv|md]  [--output PATH]
 | `akad infer` | Profile an existing dataset and scaffold a starter contract YAML | — |
 | `akad diff` | Compare two contract YAML files and classify breaking vs. non-breaking changes | Yes — fail the build on a breaking change |
 | `akad check` | Parse and validate contract YAML syntax without reading data. Warns on unknown keys; `--strict` fails on them | Yes — run with `--strict` to catch typos before they hit a pipeline |
-| `akad validate` | Validate a dataset against a contract. Exits `0` on compliant, `1` on breach, and `2` on evaluation error (unreadable dataset, failing rule, or invalid contract) | Yes — fail the build on a breach or error |
+| `akad validate` | Validate a dataset against a contract. Exits `0` on compliant, `1` on breach, and `2` on evaluation error (unreadable dataset, failing rule, or invalid contract). A run with both failed and errored clauses is a breach and exits `1`; the output lists the errored clauses too. `on_breach` and `on_error` do not change the exit code | Yes — fail the build on a breach or error |
 | `akad trace` | Export a contract's clause-to-rule traceability matrix as CSV or Markdown. Needs no data | Yes — export alongside the contract |
 
 ## `akad validate`: options for multi-row rules

@@ -562,7 +562,7 @@ Each rule produces a standard clause result enriched with three optional fields:
 
 `violating_keys` is **sorted** and capped at `--max-keys` (default `20`; `0` returns all). The count in `observed` (for example, `"37 violating key(s)"`) always reflects the full count. These fields are omitted when unset, keeping output from older contracts unchanged.
 
-If a rule cannot execute—due to a missing column, unreadable dataset, missing period configuration, missing DuckDB, or running past `AKAD_RULE_TIMEOUT_SECONDS`—it reports `ERROR` with the cause in `message`. An `ERROR` never counts as a pass and causes the overall run to exit with status `ERROR` (exit code `2`) if no other clause failed.
+If a rule cannot execute—due to a missing column, unreadable dataset, missing period configuration, missing DuckDB, or running past `AKAD_RULE_TIMEOUT_SECONDS`—it reports `ERROR` with the cause in `message`. An `ERROR` never counts as a pass and causes the overall run to exit with status `ERROR` (exit code `2`) if no other clause failed. If another clause failed, the status is `BREACH` (exit code `1`) and the errored clause is still listed; `on_error: fail` then still raises `DataContractEvaluationError` in the SDK (unless `on_breach: fail` raises `DataContractBreachError` first).
 
 What the keys are:
 

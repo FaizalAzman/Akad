@@ -156,20 +156,16 @@ class DataContractValidator:
         effective_on_error = self._on_error or self.contract.on_error or effective_on_breach
         name = self.contract.metadata.name
 
+        # on_breach is checked first: under on_breach: fail a breach raises
+        # DataContractBreachError, whose message also names errored clauses.
+        # on_error is checked on its own, so an errored clause raises under
+        # on_error: fail even when another clause failed and made the overall
+        # status BREACH.
         if result.is_breach and effective_on_breach == "fail":
             raise DataContractBreachError(_breach_message(name, result), result=outbound)
-        if result.overall_status == OverallStatus.ERROR and effective_on_error == "fail":
-            # The run-level error can quote data, so it comes from the redacted
-            # copy when redaction is on. Clause names never carry data.
-            if outbound.error_message:
-                reason = outbound.error_message
-            else:
-                errored = result.errored_clauses
-                reason = f"{len(errored)} clause(s) errored: {_clause_names(errored)}"
-            raise DataContractEvaluationError(
-                f'Contract "{name}" could not be evaluated: {reason}',
-                result=outbound,
-            )
+        errored = result.errored_clauses
+        if (errored or result.overall_status == OverallStatus.ERROR) and effective_on_error == "fail":
+            raise DataContractEvaluationError(_evaluation_message(name, result, outbound), result=outbound)
 
         return result
 
@@ -202,9 +198,26 @@ def _breach_message(name: str, result: ValidationResult) -> str:
     return message + "."
 
 
+def _evaluation_message(name: str, result: ValidationResult, outbound: ValidationResult) -> str:
+    """Message of :class:`DataContractEvaluationError`.
+
+    The run-level error can quote data, so it comes from *outbound* (the
+    redacted copy when redaction is on). Clause names never carry data.
+    """
+    errored = result.errored_clauses
+    reason = outbound.error_message or f"{len(errored)} clause(s) errored: {_clause_names(errored)}"
+    message = f'Contract "{name}" could not be evaluated: {reason}'
+    failed = result.failed_clauses
+    if failed:
+        # Reached only under on_breach: warn; say the result is also a breach.
+        message += f"; {len(failed)} clause(s) also failed: {_clause_names(failed)}"
+    return message
+
+
 class DataContractError(Exception):
-    """Base for errors raised by :meth:`DataContractValidator.validate` under
-    ``on_breach='fail'``.
+    """Base for errors raised by :meth:`DataContractValidator.validate` and
+    :meth:`DataContractValidator.validate_dataframe` under ``on_breach='fail'``
+    or ``on_error='fail'``.
 
     :attr:`result` holds the :class:`ValidationResult`. With redaction on
     (``redact_values=True`` or ``AKAD_REDACT_VALUES=1``) it is the redacted
@@ -218,8 +231,19 @@ class DataContractError(Exception):
 
 
 class DataContractBreachError(DataContractError):
-    """The dataset was evaluated and violated the contract."""
+    """The dataset was evaluated and violated the contract (``on_breach='fail'``).
+
+    Takes precedence over :class:`DataContractEvaluationError`: when the result
+    is a breach and also has errored clauses, this is raised and its message
+    names the errored clauses too.
+    """
 
 
 class DataContractEvaluationError(DataContractError):
-    """The contract could not be evaluated — e.g. the dataset was unreadable."""
+    """The contract, or part of it, could not be evaluated (``on_error='fail'``):
+    the dataset was unreadable or at least one clause errored.
+
+    Raised whenever a clause errored, also when another clause failed and the
+    overall status is ``BREACH`` (under ``on_breach='warn'``); the message then
+    names the failed clauses as well.
+    """
