@@ -15,15 +15,22 @@ jobs:
         python-version: ["3.11", "3.12"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
         run: uv sync
+
+      - name: Check the interpreter is the matrix version
+        shell: bash
+        run: |
+          ACTUAL=$(uv run python -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+          echo "Python $ACTUAL"
+          test "$ACTUAL" = "${{ matrix.python-version }}"
 
       - name: Run tests with coverage gate
         run: uv run pytest --cov-fail-under=85
@@ -31,10 +38,10 @@ jobs:
   lint-and-security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v3
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
 
