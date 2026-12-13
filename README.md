@@ -37,7 +37,7 @@ No separate server, database, or dashboard to deploy or maintain.
 | **Freshness** | `max_age_hours` via file/S3 mtime or `max(check_column)` with future-skew protection and source `timezone` localization |
 | **Volume** | `min_rows` / `max_rows` (`scope: full` or `filtered`) plus relative `max_drop_percentage` / `max_spike_percentage` trends |
 | **Quality** | `max_null_percentage`, null-excluding `max_duplicate_percentage`, and `min_value` / `max_value` bounds |
-| **Business rules** | Row-level cross-column expressions evaluated via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), fail-closed on `NA` |
+| **Business rules** | Row-level cross-column expressions evaluated via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), fail-closed on `NA`; optional `key` lists the violating rows |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, `transition_rules` compiled to SQL on DuckDB |
 
 See [Rules across rows, tables and months](https://faizalazman.github.io/Akad/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
@@ -154,4 +154,4 @@ uv run mypy
 
 [MIT](LICENSE) © Faizal Azman
 
-*akad-framework v3.1.0*
+*akad-framework v3.2.0*

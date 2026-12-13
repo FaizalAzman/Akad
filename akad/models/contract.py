@@ -238,10 +238,25 @@ class BusinessRule(RuleMeta):
     """
 
     _omit_when_default: ClassVar[tuple[str, ...]] = (
-        "source", "severity", "override_column", "effective_from", "effective_to", "tolerance",
+        "source", "severity", "override_column", "effective_from", "effective_to", "tolerance", "key",
     )
 
     expression:  str
+    # Columns that identify a row. When set, the clause result lists the
+    # violating rows by these columns (``violating_keys``); unset, it gives a
+    # count only, as before. Evaluated on pandas, so any column name works.
+    key:         list[str] | None = None
+
+    @model_validator(mode="after")
+    def _check_key(self) -> BusinessRule:
+        if self.key is not None:
+            if not self.key:
+                raise ValueError(f"rule {self.name!r}: key needs at least one column")
+            if any(not column.strip() for column in self.key):
+                raise ValueError(f"rule {self.name!r}: key has an empty column name")
+            if len(set(self.key)) != len(self.key):
+                raise ValueError(f"rule {self.name!r}: key repeats a column")
+        return self
 
 
 # ─── Multi-row, multi-table and multi-period rules ───────────────────────────

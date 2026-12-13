@@ -218,8 +218,14 @@ def _diff_business_rules(old: DataContract, new: DataContract) -> list[DiffEntry
             changed.append(DiffEntry(
                 DiffSeverity.BREAKING, path, f"enforcement changed: {', '.join(enforcement)}",
             ))
-        elif o.source != n.source:
+            continue
+        if o.source != n.source:
             changed.append(DiffEntry(DiffSeverity.NON_BREAKING, path, "source changed"))
+        if o.key != n.key:
+            # The key only names the reported rows: which rows pass is unchanged.
+            changed.append(DiffEntry(
+                DiffSeverity.NON_BREAKING, path, f"key changed from {o.key} to {n.key}",
+            ))
     return [*removed, *added, *changed]
 
 

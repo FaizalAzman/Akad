@@ -2,6 +2,21 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [3.2.0] - 2026-12-13
+
+### Added
+- **`business_rules` can report the violating rows (#31).** A business rule used to report only a count ("violated by 1 row(s)"). It can now declare `key`, the column(s) that identify a row, and the failed clause then lists the violating rows as `violating_keys`, as `row_rules` already do:
+  ```yaml
+  business_rules:
+    - name: positive_amount
+      expression: "amount > 0"
+      key: [sale_id]
+  ```
+  - The keys are distinct and sorted, and capped at 20 per rule (`max_keys=` on `DataContractValidator`, 0 for all). Redaction masks them.
+  - A missing key column gives an `ERROR` clause.
+  - Key columns survive Parquet column pruning. `akad diff` reports a changed key as non-breaking.
+  - Contracts without `key` behave and serialise exactly as before.
+
 ## [3.1.0] - 2026-12-13
 
 ### Changed

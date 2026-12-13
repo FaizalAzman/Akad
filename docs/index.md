@@ -29,7 +29,7 @@ When a producer pipeline changes a dataset (renames a column, drops rows, adds b
 | **Freshness** | Dataset was updated within `max_age_hours` (file/S3 mtime or `max(check_column)` with future-skew protection and source timezone support) |
 | **Volume** | Row count within `min_rows` / `max_rows` (full or period-filtered scope) plus relative drop/spike trend checks |
 | **Quality — null / duplicate / range** | Null rate, null-excluding duplicate rate, and `min_value` / `max_value` bounds |
-| **Business rules** | Cross-column/conditional expressions evaluated via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), fail-closed on `NA` |
+| **Business rules** | Cross-column/conditional expressions evaluated via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), fail-closed on `NA`; optional `key` lists the violating rows |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, and `transition_rules` compiled to SQL on in-process DuckDB |
 
 ### Dataset Formats & Pluggable Readers

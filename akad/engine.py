@@ -117,6 +117,7 @@ def required_columns(contract: DataContract, extra_validators: list | None = Non
     for br in contract.business_rules:
         if br.override_column:
             cols.add(br.override_column)
+        cols.update(br.key or [])
         expr_cols = _business_rule_columns(br.expression)
         if expr_cols is None:
             return None
@@ -232,7 +233,10 @@ def validate_dataframe(
                 and contract.volume.scope == "full"
                 else df
             )
-            results = v.validate(target_df, contract, reader_last_modified)
+            if isinstance(v, BusinessRuleValidator):
+                results = v.validate(target_df, contract, reader_last_modified, max_keys=max_keys)
+            else:
+                results = v.validate(target_df, contract, reader_last_modified)
             all_clause_results.extend(results)
         except Exception as exc:
             all_clause_results.append(ClauseResult(

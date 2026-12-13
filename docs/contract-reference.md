@@ -56,7 +56,17 @@ business_rules:
     description: "Completed orders must have a ship date"   # optional
   - name: end_after_start
     expression: "end_date >= start_date"
+    key: [order_id]                    # optional: list the violating rows by order_id
 ```
+
+A business rule reports how many rows break it. Add `key` (one or more columns that identify a row) and the failed clause also lists the violating rows, as `violating_keys`:
+
+```json
+{"clause_type": "business_rule", "clause_target": "end_after_start", "status": "FAIL",
+ "observed": "2 violating row(s)", "violating_keys": [{"order_id": "O-1042"}, {"order_id": "O-1077"}]}
+```
+
+The keys are distinct, sorted and capped at 20 per rule (`max_keys=` on `DataContractValidator`, 0 for all). Redaction masks them like any violating key. If a key column is missing, the rule reports `ERROR`. A rule without `key` reports a count only, as before.
 
 ## Rules across rows, tables and months
 
