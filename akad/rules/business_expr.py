@@ -35,6 +35,20 @@ first non-NULL argument. A row whose expression is NULL violates the rule.
 
 Every value carries an explicit validity mask, so the result does not depend
 on how a dtype happens to compare a missing value.
+
+A rule's ``tolerance`` is applied as the SQL compiler applies it to
+``row_rules`` (:meth:`akad.rules.expr._Compiler._with_tolerance`), to each
+``== != < <= > >=`` comparison whose two sides are both numbers:
+
+- ``round: n`` rounds both sides to *n* decimal places first, half away from
+  zero, as DuckDB's ``ROUND(x, n)`` does (whole numbers are left as they are);
+- ``abs: e`` (when above 0) turns ``a == b`` into ``abs(a - b) <= e``,
+  ``a != b`` into ``abs(a - b) > e``, ``a <= b`` into ``a <= b + e`` and
+  ``a >= b`` into ``a >= b - e``; ``<`` and ``>`` keep no slack.
+
+A comparison with text, a truth value or a date on either side, and ``in`` /
+``not in``, are evaluated as written. NULL handling does not change: a NULL
+side still makes the comparison NULL.
 """
 from __future__ import annotations
 
@@ -43,12 +57,13 @@ import math
 import operator
 from collections.abc import Callable
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from akad.rules.expr import ExpressionError, parse_expression
+from akad.rules.expr import ExpressionError, Tolerance, parse_expression
 
 _ARITHMETIC: dict[type[ast.operator], Callable[[Any, Any], Any]] = {
     ast.Add:      operator.add,
@@ -274,6 +289,103 @@ def _describe(value: Any) -> str:
     return type(value).__name__
 
 
+# ─── tolerance ───────────────────────────────────────────────────────────────
+
+_NUMBER_KINDS = frozenset({"integer", "floating", "mixed-integer-float", "decimal"})
+
+
+def _is_number(value: Any) -> bool:
+    """True if *value* is a number or a column of numbers (not truth values).
+
+    A rule's tolerance applies to a comparison only when both sides are
+    numbers, as the SQL compiler leaves text, truth values and dates alone.
+    """
+    if isinstance(value, _Column):
+        dtype = value.values.dtype
+        if pd.api.types.is_bool_dtype(dtype):
+            return False
+        if pd.api.types.is_object_dtype(dtype):
+            return pd.api.types.infer_dtype(value.values, skipna=True) in _NUMBER_KINDS
+        return bool(pd.api.types.is_numeric_dtype(dtype))
+    return isinstance(value, int | float | np.integer | np.floating) and not isinstance(value, bool | np.bool_)
+
+
+_SPLITTER = 134217729.0   # 2**27 + 1, splits a double into two halves
+
+
+def _product_error(a: np.ndarray, b: float, product: np.ndarray) -> np.ndarray:
+    """The exact rounding error of ``a * b`` (Dekker's two-product)."""
+    a_scaled = _SPLITTER * a
+    a_high = a_scaled - (a_scaled - a)
+    a_low = a - a_high
+    b_scaled = _SPLITTER * b
+    b_high = b_scaled - (b_scaled - b)
+    b_low = b - b_high
+    return ((a_high * b_high - product) + a_high * b_low + a_low * b_high) + a_low * b_low
+
+
+def _half_away(values: np.ndarray) -> np.ndarray:
+    """Round to a whole number, a half away from zero (C's ``round``)."""
+    whole = np.trunc(values)
+    return whole + np.where(np.abs(values - whole) >= 0.5, np.sign(values), 0.0)
+
+
+def round_doubles(values: np.ndarray, places: int) -> np.ndarray:
+    """Round floats to *places* decimal places as DuckDB's ``ROUND(DOUBLE, n)``.
+
+    Half away from zero, decided by the exact stored value: 2.675 is stored
+    just below 2.675, so it rounds to 2.67, while 0.125 rounds to 0.13. A
+    value too large to round is returned as it is.
+    """
+    with np.errstate(all="ignore"):
+        modifier = 10.0 ** places
+        scaled = values * modifier
+        nearest = _half_away(scaled)
+        if places > 0:
+            # the product can land on a midpoint the stored value is not on
+            # (2.675 * 100 gives 267.5); the exact product decides
+            midpoint = np.abs(scaled - np.trunc(scaled)) == 0.5
+            if midpoint.any():
+                on_midpoint = scaled[midpoint]
+                error = _product_error(values[midpoint], modifier, on_midpoint)
+                nearest[midpoint] = np.where(
+                    error < 0, np.floor(on_midpoint),
+                    np.where(error > 0, np.ceil(on_midpoint), nearest[midpoint]),
+                )
+        rounded = nearest / modifier
+        return np.where(np.isfinite(rounded), rounded, values)
+
+
+def _round_scalar(value: Any, places: int) -> Any:
+    """Round a value computed from literals only. DuckDB reads a literal such
+    as ``1.005`` as an exact decimal, so it is rounded as written (to 1.01)."""
+    if isinstance(value, int | np.integer):
+        return value
+    try:
+        exact = Decimal(repr(float(value))).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+    except InvalidOperation:   # not finite, or too large to round
+        return value
+    return float(exact)
+
+
+def _round_values(values: pd.Series, places: int) -> pd.Series:
+    """Round a column of numbers; whole-number dtypes are left as they are."""
+    dtype = values.dtype
+    if pd.api.types.is_integer_dtype(dtype):
+        return values
+    if pd.api.types.is_object_dtype(dtype) and pd.api.types.infer_dtype(values, skipna=True) == "integer":
+        return values
+    if isinstance(dtype, pd.ArrowDtype):
+        import pyarrow as pa
+        import pyarrow.compute as pc
+
+        if pa.types.is_decimal(dtype.pyarrow_dtype):
+            rounded = pc.round(pa.array(values), places, round_mode="half_towards_infinity")  # type: ignore[attr-defined]
+            return pd.Series(rounded, dtype=pd.ArrowDtype(rounded.type))
+    floats = values.to_numpy(dtype="float64", na_value=np.nan)
+    return pd.Series(round_doubles(floats, places))
+
+
 class BusinessExpressionEvaluator:
     """Evaluate ``business_rules`` expressions against one DataFrame.
 
@@ -290,12 +402,21 @@ class BusinessExpressionEvaluator:
         self._df = df if default else df.reset_index(drop=True)
         self._n = len(df)
         self._columns: dict[str, _Column] = {}
+        self._tolerance: Tolerance | None = None
 
-    def satisfied(self, expression: str) -> np.ndarray:
+    def satisfied(self, expression: str, tolerance: Tolerance | None = None) -> np.ndarray:
         """A boolean array, True for the rows where *expression* is true.
-        False and NULL rows are False (a NULL assertion is a violation)."""
+        False and NULL rows are False (a NULL assertion is a violation).
+
+        *tolerance* rounds and widens the numeric comparisons of the
+        expression as the SQL compiler does for ``row_rules`` (see the module
+        docstring)."""
         tree = check_business_expression(expression)
-        return self._as_truth(self._eval(tree)).true
+        self._tolerance = tolerance
+        try:
+            return self._as_truth(self._eval(tree)).true
+        finally:
+            self._tolerance = None
 
     # -- values --------------------------------------------------------------
 
@@ -478,9 +599,36 @@ class BusinessExpressionEvaluator:
                 parts.append(part)   # 'in' is always the last comparison of a chain
                 break
             right = self._eval(comparator)
-            parts.append(self._comparison(_COMPARE[type(op)], left, right))
+            parts.append(self._tolerant_comparison(type(op), left, right))
             left = right
         return parts[0] if len(parts) == 1 else self._logic(True, parts)
+
+    def _tolerant_comparison(self, op: type[ast.cmpop], left: Any, right: Any) -> _Truth:
+        """One comparison with the rule's tolerance, built from the same
+        steps as the SQL that ``_Compiler._with_tolerance`` writes, so NULL
+        and NaN are handled as in a hand-written ``abs(a - b) <= e``."""
+        left, right = self._as_value(left), self._as_value(right)
+        tol = self._tolerance
+        if tol is None or not (_is_number(left) and _is_number(right)):
+            return self._comparison(_COMPARE[op], left, right)
+        if tol.round is not None:
+            left, right = self._rounded(left, tol.round), self._rounded(right, tol.round)
+        slack = float(tol.abs)
+        if slack > 0:
+            if op is ast.Eq:
+                return self._comparison(operator.le, self._abs(self._arithmetic(operator.sub, left, right)), slack)
+            if op is ast.NotEq:
+                return self._comparison(operator.gt, self._abs(self._arithmetic(operator.sub, left, right)), slack)
+            if op is ast.LtE:
+                return self._comparison(operator.le, left, self._arithmetic(operator.add, right, slack))
+            if op is ast.GtE:
+                return self._comparison(operator.ge, left, self._arithmetic(operator.sub, right, slack))
+        return self._comparison(_COMPARE[op], left, right)
+
+    def _rounded(self, value: Any, places: int) -> Any:
+        if isinstance(value, _Column):
+            return self._new_column(_round_values(value.values, places), value.valid, value.dense)
+        return _round_scalar(value, places)
 
     def _comparison(self, fn: Callable[[Any, Any], Any], left: Any, right: Any) -> _Truth:
         left, right = self._as_value(left), self._as_value(right)
@@ -510,13 +658,15 @@ class BusinessExpressionEvaluator:
             return self._null_test(_NULL_TESTS[name], self._eval(node.args[0]))
         args = [self._as_value(self._eval(a)) for a in node.args]
         if name == "abs":
-            value = args[0]
-            if isinstance(value, _Column):
-                return self._new_column(value.values.abs(), value.valid, value.dense)
-            return None if value is None else abs(value)
+            return self._abs(args[0])
         if name == "coalesce":
             return self._coalesce(args)
         raise ExpressionError(f"unsupported function {name}()")
+
+    def _abs(self, value: Any) -> Any:
+        if isinstance(value, _Column):
+            return self._new_column(value.values.abs(), value.valid, value.dense)
+        return None if value is None else abs(value)
 
     def _null_test(self, is_null: bool, value: Any) -> _Truth:
         value = self._as_value(value)
