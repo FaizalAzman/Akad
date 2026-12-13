@@ -307,13 +307,8 @@ def trace(
 
 def _print_result(result: ValidationResult, output: str) -> None:
     if output == "json":
-        typer.echo(json.dumps({
-            "status":          result.overall_status.value,
-            "row_count":       result.row_count,
-            "error_message":   result.error_message,
-            "failed_clauses":  [c.to_dict() for c in result.failed_clauses],
-            "errored_clauses": [c.to_dict() for c in result.errored_clauses],
-        }, indent=2))
+        # Exactly the library's result format (schemas/result-v1.json).
+        typer.echo(json.dumps(result.to_dict(), indent=2))
     else:
         icon = "✓" if result.overall_status.value == "COMPLIANT" else "✗"
         typer.echo(f"{icon} {result.contract_name} v{result.contract_version}: {result.overall_status.value}")

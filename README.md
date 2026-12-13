@@ -135,6 +135,8 @@ akad validate --contract contracts/sales.yaml --output json
 akad trace --contract contracts/example_financing_book.yaml --format md
 ```
 
+`--output json` prints the versioned result format (`schema_version`, `run_id`, every clause), the same dict as `result.to_dict()`; its JSON Schema is [`schemas/result-v1.json`](schemas/result-v1.json).
+
 ```python
 from akad import DataContractValidator
 

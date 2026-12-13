@@ -2,11 +2,14 @@
 transition rules existed load unchanged and give identical results.
 
 The golden files in tests/fixtures/golden were captured from the original code
-before any of these rules were added.
+before any of these rules were added. The result golden file gained the
+result-format fields of #52 (schema_version, run_id, duration_ms,
+clause_counts); its clauses are unchanged.
 """
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -85,6 +88,13 @@ def _golden_result() -> dict:
     return expected
 
 
+def _stable(data: dict) -> dict:
+    """*data* with the two fields that differ per run checked and blanked."""
+    assert re.fullmatch(r"[0-9a-f]{32}", data["run_id"])
+    assert data["duration_ms"] >= 0
+    return {**data, "run_id": None, "duration_ms": None}
+
+
 class TestValidationResultIsUnchanged:
     def test_result_equals_golden(self):
         contract = _legacy_contract_with_rules()
@@ -92,7 +102,7 @@ class TestValidationResultIsUnchanged:
             _legacy_frame(), contract, _now=datetime(2026, 1, 1, tzinfo=UTC),
         )
         expected = _golden_result()
-        assert result.to_dict() == expected
+        assert _stable(result.to_dict()) == expected
 
 
 class TestNothingNewInALegacyDump:
@@ -213,7 +223,7 @@ class TestDuckDbIsOnlyNeededForNewRules:
             _legacy_frame(), contract, _now=datetime(2026, 1, 1, tzinfo=UTC),
         )
         expected = _golden_result()
-        assert result.to_dict() == expected
+        assert _stable(result.to_dict()) == expected
 
     def test_new_rule_without_duckdb_is_an_error_not_a_pass(self):
         contract = make_contract()

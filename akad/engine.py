@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, TypeAlias
@@ -8,7 +11,6 @@ from typing import Any, TypeAlias
 import pandas as pd
 import pyarrow as pa
 
-from akad import metrics
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
@@ -17,6 +19,7 @@ from akad.readers.registry import get_reader
 from akad.rules import grain as grains
 from akad.rules.business_expr import referenced_columns
 from akad.rules.context import RuleContext, RuleLimits, parse_periods
+from akad.run import Run, log_fields
 from akad.secrets import redact_error_message
 from akad.validators.aggregate_validator import AggregateValidator
 from akad.validators.base import ContextValidator
@@ -65,16 +68,48 @@ def _to_dataframe(data: TabularInput) -> pd.DataFrame:
     raise TypeError(f"Expected pandas DataFrame, pyarrow Table, or RecordBatch, got {type(data).__name__}")
 
 
+# The run in progress, so that log records deep in the engine carry its id.
+_CURRENT_RUN: ContextVar[Run | None] = ContextVar("akad_current_run", default=None)
+
+
+@contextmanager
+def _running(run: Run) -> Iterator[Run]:
+    token = _CURRENT_RUN.set(run)
+    try:
+        yield run
+    finally:
+        _CURRENT_RUN.reset(token)
+
+
+def _log_extra(contract: DataContract, **fields: Any) -> dict[str, Any]:
+    """``extra=`` of an engine log record: the current run's id and the contract."""
+    return log_fields(_run_id(), contract.metadata.name, contract_version=contract.metadata.version, **fields)
+
+
+def _run_id() -> str | None:
+    run = _CURRENT_RUN.get()
+    return run.run_id if run else None
+
+
+def _finish(result: ValidationResult, run: Run) -> ValidationResult:
+    """Stamp the run's id and duration on *result*."""
+    result.run_id = run.run_id
+    result.duration_ms = run.elapsed_ms()
+    return result
+
+
 def _error_result(contract: DataContract, location: str, now: datetime, message: str) -> ValidationResult:
-    metrics.increment("validation.error")
     # The text after Akad's prefix is usually an exception message, which can
     # quote paths, SQL or cell values: with redaction on, only the prefix is
     # logged ("Failed to read dataset: [REDACTED]").
+    safe_message = redact_error_message(message)
     log.error(
-        "Validation error contract=%s version=%s message=%s",
+        "Validation error run_id=%s contract=%s version=%s message=%s",
+        _run_id(),
         contract.metadata.name,
         contract.metadata.version,
-        redact_error_message(message),
+        safe_message,
+        extra=_log_extra(contract, status=OverallStatus.ERROR.value, error_message=safe_message),
     )
     return ValidationResult(
         contract_name=contract.metadata.name,
@@ -149,11 +184,17 @@ def validate(
     *policy* is the operator's :class:`~akad.policy.SecurityPolicy` for the
     readers; by default it is read from ``AKAD_*`` environment variables.
 
+    The result carries a new ``run_id``, ``validated_at`` (the start of the
+    run) and ``duration_ms``; Akad's log records of the run carry the same
+    ``run_id`` in ``extra`` (``record.akad_run_id``).
+
     Applies neither ``on_breach`` nor ``on_error`` and never raises for a
     breach or an error: use :class:`akad.DataContractValidator` for gating.
     """
-    with use_policy(policy if policy is not None else SecurityPolicy.from_env()):
-        return _validate(contract, extra_validators, periods, max_keys, fail_on_skipped, rule_limits)
+    run = Run.start(contract.metadata.name)
+    with use_policy(policy if policy is not None else SecurityPolicy.from_env()), _running(run):
+        result = _validate(contract, extra_validators, periods, max_keys, fail_on_skipped, rule_limits)
+    return _finish(result, run)
 
 
 def _validate(
@@ -164,7 +205,8 @@ def _validate(
     fail_on_skipped: bool,
     rule_limits: RuleLimits | None,
 ) -> ValidationResult:
-    now = datetime.now(UTC)
+    run = _CURRENT_RUN.get() or Run.start(contract.metadata.name)
+    now = run.started_at
     location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
 
     reader_cls = get_reader(contract.dataset.format)
@@ -208,7 +250,7 @@ def _validate(
     return validate_dataframe(
         df, contract, extra_validators, last_modified, _now=now,
         datasets=datasets, periods=periods, max_keys=max_keys,
-        _load_errors=load_errors, fail_on_skipped=fail_on_skipped, rule_limits=rule_limits,
+        _load_errors=load_errors, fail_on_skipped=fail_on_skipped, rule_limits=rule_limits, _run=run,
     )
 
 
@@ -225,6 +267,7 @@ def validate_dataframe(
     _load_errors: dict[str, str] | None = None,
     fail_on_skipped: bool = False,
     rule_limits: RuleLimits | None = None,
+    _run: Run | None = None,
 ) -> ValidationResult:
     """Run all validators against a pre-loaded DataFrame or PyArrow Table/RecordBatch.
 
@@ -233,9 +276,38 @@ def validate_dataframe(
     the contract's further ``datasets`` by alias; *df* is the primary one ("snapshot").
     *rule_limits* caps the SQL rules' DuckDB session, as in :func:`validate`.
 
+    The result carries a new ``run_id``, ``validated_at`` (the start of the
+    run) and ``duration_ms``; Akad's log records of the run carry the same
+    ``run_id`` in ``extra`` (``record.akad_run_id``).
+
     Applies neither ``on_breach`` nor ``on_error`` and never raises for a
     breach or an error: use :class:`akad.DataContractValidator` for gating.
     """
+    run = _run or Run.start(contract.metadata.name, _now)
+    with _running(run):
+        result = _validate_frame(
+            df, contract, extra_validators, reader_last_modified, _now or run.started_at,
+            datasets=datasets, periods=periods, max_keys=max_keys, _load_errors=_load_errors,
+            fail_on_skipped=fail_on_skipped, rule_limits=rule_limits,
+        )
+    return _finish(result, run)
+
+
+def _validate_frame(
+    df: TabularInput,
+    contract: DataContract,
+    extra_validators: list | None = None,
+    reader_last_modified: float | None = None,
+    _now: datetime | None = None,
+    *,
+    datasets: dict[str, TabularInput] | None = None,
+    periods: Periods = None,
+    max_keys: int = 20,
+    _load_errors: dict[str, str] | None = None,
+    fail_on_skipped: bool = False,
+    rule_limits: RuleLimits | None = None,
+) -> ValidationResult:
+    """The body of :func:`validate_dataframe`, run inside its :class:`Run`."""
     now = _now or datetime.now(UTC)
     location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
     df = _to_dataframe(df)
@@ -308,15 +380,21 @@ def validate_dataframe(
     else:
         overall = OverallStatus.COMPLIANT
 
-    metrics.increment(f"validation.{overall.value.lower()}")
+    failed = sum(1 for r in all_clause_results if r.status == ClauseStatus.FAIL)
+    errored = sum(1 for r in all_clause_results if r.status == ClauseStatus.ERROR)
     log.info(
-        "Validated contract=%s version=%s status=%s rows=%d failed=%d errored=%d",
+        "Validated run_id=%s contract=%s version=%s status=%s rows=%d failed=%d errored=%d",
+        _run_id(),
         contract.metadata.name,
         contract.metadata.version,
         overall.value,
         len(df),
-        sum(1 for r in all_clause_results if r.status == ClauseStatus.FAIL),
-        sum(1 for r in all_clause_results if r.status == ClauseStatus.ERROR),
+        failed,
+        errored,
+        extra=_log_extra(
+            contract, status=overall.value, row_count=len(df),
+            clause_counts={s.value: sum(1 for r in all_clause_results if r.status == s) for s in ClauseStatus},
+        ),
     )
 
     return ValidationResult(

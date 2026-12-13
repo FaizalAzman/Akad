@@ -1,17 +1,17 @@
 from __future__ import annotations
 
 import logging
-import time
-import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
 from akad import engine as eng
 from akad.contract_loader import load_contract
+from akad.errors import AkadError
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import SecurityPolicy
+from akad.run import log_fields
 from akad.secrets import redact_result, redaction_scope, should_redact
 
 log = logging.getLogger(__name__)
@@ -86,7 +86,6 @@ class DataContractValidator:
         Returns the unredacted result even when redaction is on; see the
         class docstring.
         """
-        t0 = time.perf_counter()
         with redaction_scope(self._redacting):
             if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
                 result = eng.validate(self.contract, self.extra_validators, policy=self.policy)
@@ -99,7 +98,7 @@ class DataContractValidator:
                     fail_on_skipped=self.fail_on_skipped,
                     policy=self.policy,
                 )
-            return self._finalize(result, t0)
+            return self._finalize(result)
 
     def validate_dataframe(
         self,
@@ -113,7 +112,6 @@ class DataContractValidator:
         Returns the unredacted result even when redaction is on; see the
         class docstring.
         """
-        t0 = time.perf_counter()
         with redaction_scope(self._redacting):
             result = eng.validate_dataframe(
                 df,
@@ -125,17 +123,23 @@ class DataContractValidator:
                 max_keys=self.max_keys,
                 fail_on_skipped=self.fail_on_skipped,
             )
-            return self._finalize(result, t0)
+            return self._finalize(result)
 
-    def _finalize(self, result: ValidationResult, t0: float) -> ValidationResult:
-        result.run_id = uuid.uuid4().hex
-        result.duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+    def _finalize(self, result: ValidationResult) -> ValidationResult:
+        # run_id and duration_ms come from the engine, which started the run.
+        extra = log_fields(result.run_id, result.contract_name, contract_version=result.contract_version)
         log.info(
             "Validation run_id=%s contract=%s status=%s duration_ms=%.2f",
             result.run_id,
             result.contract_name,
             result.overall_status.value,
-            result.duration_ms,
+            result.duration_ms or 0.0,
+            extra={
+                **extra,
+                "akad_status": result.overall_status.value,
+                "akad_duration_ms": result.duration_ms,
+                "akad_clause_counts": result.clause_counts,
+            },
         )
 
         redacting = self._redacting
@@ -152,6 +156,7 @@ class DataContractValidator:
                         "on_breach_callback failed for contract %r: %s (details redacted)",
                         self.contract.metadata.name,
                         type(exc).__name__,
+                        extra=extra,
                     )
                 else:
                     log.warning(
@@ -159,6 +164,7 @@ class DataContractValidator:
                         self.contract.metadata.name,
                         exc,
                         exc_info=True,
+                        extra=extra,
                     )
 
         effective_on_breach = self._on_breach or self.contract.on_breach
@@ -223,7 +229,7 @@ def _evaluation_message(name: str, result: ValidationResult, outbound: Validatio
     return message
 
 
-class DataContractError(Exception):
+class DataContractError(AkadError):
     """Base for errors raised by :meth:`DataContractValidator.validate` and
     :meth:`DataContractValidator.validate_dataframe` under ``on_breach='fail'``
     or ``on_error='fail'``.

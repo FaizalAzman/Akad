@@ -82,9 +82,13 @@ class TestValidate:
             app, ["validate", "--contract", str(path), "--output", "json"]
         )
         payload = json.loads(result.output)
-        assert payload["status"] == "BREACH"
+        # Since #52 the JSON is exactly ValidationResult.to_dict(): every clause,
+        # with the status in each clause instead of failed_/errored_clauses lists.
+        assert payload["schema_version"] == "1.0"
+        assert payload["overall_status"] == "BREACH"
         assert payload["row_count"] == 10
-        assert payload["failed_clauses"][0]["clause_type"] == "volume.min_rows"
+        failed = [c for c in payload["clause_results"] if c["status"] == "FAIL"]
+        assert failed[0]["clause_type"] == "volume.min_rows"
 
     def test_unreadable_dataset_warn_mode_exits_two(self, tmp_path):
         path = _write_contract_yaml(tmp_path, (tmp_path / "missing.parquet").as_posix())
@@ -107,9 +111,9 @@ class TestValidate:
         )
         payload = json.loads(result.output)
         assert result.exit_code == 2
-        assert payload["status"] == "ERROR"
+        assert payload["overall_status"] == "ERROR"
         assert "Failed to read dataset" in payload["error_message"]
-        assert payload["errored_clauses"] == []
+        assert payload["clause_results"] == []
 
     def test_unloadable_contract_exits_two(self, tmp_path):
         result = runner.invoke(

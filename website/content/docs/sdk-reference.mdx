@@ -19,7 +19,7 @@ validator = DataContractValidator(
     on_breach="fail",                       # optional override ("warn" | "fail")
     on_error="fail",                        # optional override ("warn" | "fail")
     fail_on_skipped=False,                  # treat SKIPPED clauses as BREACH when True
-    strict=False,                           # raise ValueError on unknown contract keys
+    strict=False,                           # raise ContractLoadError on unknown contract keys
     redact_values=None,                     # mask data values (None = follow AKAD_REDACT_VALUES)
     on_breach_callback=None,                # optional callable(contract, result)
     policy=None,                            # optional SecurityPolicy (default: from AKAD_* env vars)
@@ -41,6 +41,20 @@ result = validator.validate_dataframe(df)      # gated in-memory pandas DataFram
 | `DataContractBreachError` | The dataset was evaluated and violated the contract (`BREACH`) |
 | `DataContractEvaluationError` | The contract couldn't be evaluated: unreadable dataset, erroring rule or validator (`ERROR`, or a `BREACH` with errored clauses under `on_breach: warn`) |
 | `DataContractError` | Base class of both; catch it to handle either. `exc.result` holds the `ValidationResult` (the redacted copy when redaction is on) |
+
+### Exception classes
+
+Every exception Akad raises derives from `akad.AkadError`, so one `except AkadError` catches them all. Errors from your own code (custom validators, readers, callbacks) keep their own types.
+
+| Exception | Raised when |
+|---|---|
+| `ContractLoadError` | `load_contract()` or `DataContractValidator(contract_path=...)` cannot load the contract: the file is missing or unreadable, is not valid YAML, does not validate, or has unknown keys under `strict=True`. The original error (`FileNotFoundError`, `yaml.YAMLError`, `pydantic.ValidationError`) is `__cause__`. Also a `ValueError` |
+| `DataReadError` | A reader cannot load a dataset. `validate()` turns it into an `ERROR` result; you see it when you call a reader yourself |
+| `SecurityPolicyError` | A `DataReadError`: the operator's security policy refused the contract's location, variable or option. Its message starts with `Refused by the security policy` |
+| `DataContractError` and subclasses | Gating, see above |
+| `RuleEvaluationError`, `ExpressionError`, `PeriodParseError` (`akad.rules`) | A rule, expression or period value cannot be evaluated. The engine reports these as `ERROR` clauses or results; an invalid expression in a contract file surfaces through `ContractLoadError` |
+
+`load_contract()` used to raise `FileNotFoundError`, `yaml.YAMLError` or `pydantic.ValidationError` directly. Code that caught `ValueError` still works; code that caught `ValidationError` or `FileNotFoundError` should catch `ContractLoadError`.
 
 The exception text names the clauses by type and target, so an orchestrator log (Airflow, Dagster, CI) shows the cause without extra code:
 
@@ -86,7 +100,7 @@ Turn redaction on with `redact_values=True` or the environment variable `AKAD_RE
 The returned result stays complete because the caller already holds the data and may need the values to act on a breach. If you print, log or send it anywhere, redact it first:
 
 ```python
-from akad.secrets import redact_result
+from akad import redact_result
 
 result = DataContractValidator(contract_path="contracts/sales.yaml", redact_values=True).validate()
 send_to_slack(redact_result(result).to_dict())
@@ -105,12 +119,19 @@ result.row_count           # int
 result.failed_clauses      # List[ClauseResult] — status FAIL
 result.errored_clauses     # List[ClauseResult] — status ERROR (a rule that couldn't be evaluated)
 result.error_message       # str | None — set when the dataset couldn't be read
+result.run_id              # str — 32 hex characters, set by the engine when the run starts
+result.validated_at        # datetime (UTC) — start of the run
+result.duration_ms         # float
+result.clause_counts       # {"PASS": 12, "FAIL": 1, "SKIPPED": 0, "ERROR": 0}
+result.to_dict()           # the documented JSON form; ValidationResult.from_dict() reads it back
 
 for c in result.failed_clauses:
     print(c.clause_type)   # e.g. "schema.allowed_values"
     print(c.clause_target) # column name
     print(c.message)       # human-readable explanation
 ```
+
+`to_dict()` gives the stable, versioned result format (`schema_version`, JSON Schema at `schemas/result-v1.json`); `akad validate -o json` prints the same dict. See [Result format](./result-format.mdx) for the fields, how `expected` and `observed` are converted, and the log fields that carry `run_id`.
 
 ### Periods and violating keys
 
@@ -141,7 +162,7 @@ result = validate_dataframe(df, contract, datasets={"gl": gl_df}, periods="2024-
 
 # Cap the DuckDB session of the multi-row rules (fields left None use the
 # AKAD_DUCKDB_MEMORY_LIMIT, AKAD_DUCKDB_THREADS and AKAD_RULE_TIMEOUT_SECONDS variables).
-from akad.rules.context import RuleLimits
+from akad import RuleLimits
 result = validate_dataframe(df, contract, rule_limits=RuleLimits(memory_limit="2GB", threads=2, timeout_seconds=300))
 ```
 
@@ -152,8 +173,7 @@ result = validate_dataframe(df, contract, rule_limits=RuleLimits(memory_limit="2
 ## Custom validator plugin
 
 ```python
-from akad.validators.base import Validator
-from akad.models.result import ClauseResult, ClauseStatus
+from akad import ClauseResult, ClauseStatus, Validator
 
 class MyValidator(Validator):
     def validate(self, df, contract, reader_last_modified):

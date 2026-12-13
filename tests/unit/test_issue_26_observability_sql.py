@@ -1,4 +1,8 @@
-"""Regression tests for Issue #26: observability (logs, run_id, metrics) & SQLReader fixes."""
+"""Regression tests for Issue #26: observability (logs, run_id) & SQLReader fixes.
+
+The in-process metrics counters this file also checked were removed in #52
+(akad.metrics had been orphaned since the registry removal in 3.0.0).
+"""
 from __future__ import annotations
 
 import logging
@@ -6,7 +10,7 @@ from unittest.mock import patch
 
 from sqlalchemy import create_engine, text
 
-from akad import DataContractValidator, metrics
+from akad import DataContractValidator
 from akad.models.contract import DatasetSpec
 from akad.readers.sql_reader import SQLReader
 from tests.conftest import make_contract
@@ -51,9 +55,8 @@ class TestSQLReaderEngineDisposalAndSchemas:
         assert disposed["count"] == 2
 
 
-class TestObservabilityLoggingRunIdMetrics:
-    def test_sdk_attaches_run_id_duration_logs_and_metrics(self, tmp_parquet, caplog):
-        metrics.reset()
+class TestObservabilityLoggingRunId:
+    def test_sdk_attaches_run_id_duration_and_logs(self, tmp_parquet, caplog):
         c = make_contract(location=str(tmp_parquet), volume={"min_rows": 1})
         v = DataContractValidator(contract=c)
         with caplog.at_level(logging.INFO):
@@ -62,4 +65,3 @@ class TestObservabilityLoggingRunIdMetrics:
         assert res.run_id is not None and len(res.run_id) == 32
         assert res.duration_ms is not None and res.duration_ms >= 0.0
         assert "run_id=" in caplog.text
-        assert metrics.snapshot().get("validation.compliant", 0) >= 1

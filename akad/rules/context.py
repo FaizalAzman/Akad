@@ -47,12 +47,13 @@ from typing import Any
 
 import pandas as pd
 
+from akad.errors import AkadError
 from akad.models.contract import PRIMARY_ALIAS, DataContract, RuleMeta
 from akad.rules import grain as grains
 from akad.rules.expr import ExpressionError, Scope, quote
 
 
-class RuleEvaluationError(Exception):
+class RuleEvaluationError(AkadError):
     """A rule cannot be evaluated: a dataset, column or backend is missing."""
 
 
