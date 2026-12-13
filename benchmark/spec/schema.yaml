@@ -1,0 +1,130 @@
+# Canonical schema of the benchmark book (frozen at F1).
+#
+# A *batch* is what every tool receives: six tables. `snapshot`, `gl` and
+# `movement` hold 13 consecutive months (the batch periods). `facility`,
+# `repayment` and `restructuring` have no period column and are given whole.
+#
+# Types: string, int, float, bool, date, month.
+#   month = first day of the month, stored as a DATE (2024-06-01 = June 2024).
+#   money = float rounded to 2 decimal places (compare after rounding, see S7).
+# nullable: false unless stated.
+
+tables:
+  facility:
+    key: [facility_id]
+    description: One row per financing facility. Static attributes.
+    columns:
+      facility_id:            {type: string}
+      customer_id:            {type: string}
+      segment:                {type: string, values: [retail, sme, corporate]}
+      contract_type:          {type: string, values: [musharakah_mutanaqisah, tawarruq, murabahah, ijarah_aitab, bba]}
+      product:                {type: string, values: [term, revolving]}
+      origination_date:       {type: date}
+      maturity_date:          {type: date}
+      financing_amount:       {type: float, money: true}
+      selling_price:          {type: float, money: true}
+      approved_limit:         {type: float, money: true}
+      repay_interval_months:  {type: int, values: [1, 3, 6, 12]}
+      profit_rate:            {type: float, description: annual rate, e.g. 0.055}
+      counterparty_class:     {type: string, values: [private, govt_guaranteed, bank, dfi]}
+      poci_flag:              {type: bool, description: purchased or originated credit-impaired}
+
+  snapshot:
+    key: [facility_id, period]
+    description: >-
+      One row per facility per month while the facility is on the book. A
+      facility has a row in the month it is derecognised (status derecognised)
+      and none after. The facility attributes segment, contract_type, product,
+      repay_interval_months, profit_rate, counterparty_class and poci_flag are
+      repeated on every row.
+    columns:
+      facility_id:            {type: string}
+      period:                 {type: month}
+      segment:                {type: string}
+      contract_type:          {type: string}
+      product:                {type: string}
+      repay_interval_months:  {type: int}
+      profit_rate:            {type: float}
+      counterparty_class:     {type: string}
+      poci_flag:              {type: bool}
+      outstanding_balance:    {type: float, money: true}
+      dpd:                    {type: int, description: days past due at the end of the month}
+      months_in_arrears:      {type: int}
+      overlimit_days:         {type: int, description: days above the approved limit (revolving); 0 otherwise}
+      weakness_flag:          {type: bool, description: a credit weakness has been identified}
+      impaired_flag:          {type: bool, description: classified as credit-impaired}
+      stage:                  {type: int, description: MFRS 9 stage 1, 2 or 3}
+      sicr_override_flag:     {type: bool, description: the 30-day presumption is rebutted for this row}
+      default_override_flag:  {type: bool, description: the 90-day presumption is rebutted for this row}
+      rr_flag:                {type: bool, nullable: true, description: rescheduled or restructured facility}
+      ccris_rr_flag:          {type: bool, description: R&R status reported to the credit bureau (CCRIS)}
+      akpk_flag:              {type: bool, description: under a debt-management programme (AKPK)}
+      moratorium_flag:        {type: bool, description: the month falls inside a moratorium}
+      period_paid_in_full:    {type: bool, description: every instalment due in the month was paid in full by month end}
+      on_revised_terms:       {type: bool, description: the facility is on rescheduled or restructured terms}
+      floor_excluded:         {type: bool, description: excluded from the 1% floor base}
+      ecl_amount:             {type: float, money: true, description: expected credit loss allowance}
+      ecl_basis:              {type: string, values: ["12m", lifetime]}
+      individually_assessed:  {type: bool}
+      individual_allowance:   {type: float, money: true}
+      collective_pool_id:     {type: string, nullable: true}
+      credit_grade:           {type: int, description: 1 (best) to 10 (worst)}
+      profit_income:          {type: float, money: true, description: profit recognised in the month}
+      status:                 {type: string, values: [active, derecognised]}
+
+  repayment:
+    key: [facility_id, instalment_no]
+    description: >-
+      One row per instalment that has fallen due. One payment event per
+      instalment: amount_paid on paid_date (both NULL / 0 if nothing was paid).
+    columns:
+      facility_id:        {type: string}
+      instalment_no:      {type: int}
+      due_date:           {type: date}
+      amount_due:         {type: float, money: true}
+      amount_paid:        {type: float, money: true}
+      paid_date:          {type: date, nullable: true}
+      revised_terms_flag: {type: bool}
+
+  restructuring:
+    key: [event_id]
+    description: >-
+      One row per rescheduling or restructuring (R&R) event. A facility has at
+      most one event with a moratorium.
+    columns:
+      event_id:                 {type: string}
+      facility_id:              {type: string}
+      event_date:               {type: date}
+      application_date:         {type: date}
+      kind:                     {type: string, values: [reschedule, restructure]}
+      moratorium_only:          {type: bool, description: the event grants a moratorium and changes nothing else}
+      new_aqad_ref:             {type: string, nullable: true, description: reference of the new Shariah contract}
+      new_selling_price:        {type: float, nullable: true, money: true}
+      compensation_capitalised: {type: float, money: true, description: late-payment compensation added to the new price}
+      moratorium_start:         {type: date, nullable: true}
+      moratorium_end:           {type: date, nullable: true, description: last day of the moratorium}
+      akpk_flag:                {type: bool}
+      grade_before:             {type: int}
+      grade_after:              {type: int}
+      upgrade_evidence_ref:     {type: string, nullable: true}
+      retail_rate_increase_rm:  {type: float, money: true, description: monthly instalment increase in RM; 0 if none}
+
+  gl:
+    key: [period, account]
+    description: General-ledger balances per month. Every account has a row in every month.
+    columns:
+      period:  {type: month}
+      account: {type: string, values: [GROSS_FINANCING, FLOOR_BASE, ECL_S1, ECL_S2, ECL_S3, REG_RESERVE, PROFIT_INC_IMPAIRED, PROFIT_INC_OTHER]}
+      amount:  {type: float, money: true}
+
+  movement:
+    key: [period, stage, line]
+    description: >-
+      Movement of the ECL allowance per month and stage. Every (period, stage,
+      line) has a row, zeros included. Outflow lines (transfer_out,
+      derecognised, write_off) are stored as negative numbers.
+    columns:
+      period: {type: month}
+      stage:  {type: int, values: [1, 2, 3]}
+      line:   {type: string, values: [opening, transfer_in, transfer_out, new_originated, derecognised, remeasurement, write_off, closing]}
+      amount: {type: float, money: true}

@@ -1,0 +1,182 @@
+{
+ "tool": "dbt",
+ "version": "dbt-core 1.12.8 / dbt-duckdb 1.11.1",
+ "runtime_s": 2.17,
+ "rules": {
+  "RI-01": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-04": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-05": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-06": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-07": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-08": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-09": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-10": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-11": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-12": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-14": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-16": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-17": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-18": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-19": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-20": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-21": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-25": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-26": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-27": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-28": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-29": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-30": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-31": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-32": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-33": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-34": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-36": {
+   "status": "FAIL",
+   "n": 1,
+   "detail": null
+  },
+  "RI-37": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-38": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-39": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-41": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-42": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-44": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  },
+  "RI-45": {
+   "status": "PASS",
+   "n": 0,
+   "detail": null
+  }
+ }
+}

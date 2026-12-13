@@ -1,0 +1,43 @@
+{
+ "name": "F3-dbt",
+ "frozen_at": "2026-12-04T15:02:11+00:00",
+ "paths": [
+  "tools/dbt"
+ ],
+ "sha256": "e98e8b179e0cb09c06bda3b5777c7e7fcf944478c04f7ceedb7d78f5d7de6ded",
+ "files": {
+  "tools/dbt/adapter.py": "d54c8b42addd16c7f7d047f86404a20cf3b9968becae40f1677751f64180ddcc",
+  "tools/dbt/levels.yaml": "2b771a0d7fec37fdade64fe03ea4f24654b9bbae7a2bc4fa0c1b02550fafc23c",
+  "tools/dbt/NOTES.md": "2b32b7bf625506748a94d2224ceec0e6309ccc0c47c05b270d4944dcfd9b6d97",
+  "tools/dbt/project/.user.yml": "4fddc5115ea38a0ae1716f385655987567b07514c7f9ef5e0cf84de1400299e5",
+  "tools/dbt/project/dbt_project.yml": "6ee41104808317f8c64c6034b57ef53149bb1d8364bf5fb1154cb72d37911ed9",
+  "tools/dbt/project/models/facility.sql": "6a27b78685510c34e695e7bfe2debc2fec038be589f96dae39dd37bf600fb071",
+  "tools/dbt/project/models/gl.sql": "f8a1d56cc2b5af7b97a6e6999c3dc7276a9dc2cadc4bb1acd33f6f88786456e5",
+  "tools/dbt/project/models/movement.sql": "f9a8a1c796af2629f93febad6e5c1ecd78959dacb2d8c9359c401bfc16730684",
+  "tools/dbt/project/models/repayment.sql": "d55ec8e3fd0fc8af0328e0dce79af3e9509323b0090571302f23f8346416061a",
+  "tools/dbt/project/models/restructuring.sql": "efd892964c08fb977fdea97c02b3e2d6e2297616df08816a20eb22ea887e90eb",
+  "tools/dbt/project/models/schema.yml": "2939532984d96f4a5054519c222bdeac78768569177ce7a547deec594ae291de",
+  "tools/dbt/project/models/snapshot.sql": "276a3b0e7e447dcadf40bd8b5247338aa40c6e3d4d6472dda75233aa3b9bdc58",
+  "tools/dbt/project/package-lock.yml": "adb1d3125be57cc4544d4d9f5ce546cdb3207ebe6a9378adfa4a292eb3c2a0d9",
+  "tools/dbt/project/packages.yml": "c244108f4ff8bdb5ca286bab91e5877a2ed82e77ef16317a0f9aadb1f99c85e8",
+  "tools/dbt/project/profiles.yml": "13de8308c4e0840a417ac91d387feda9551b608fbd385866481927d35ba8b133",
+  "tools/dbt/project/tests/RI_25.sql": "5381d8f5ec73074ad5a5312e98fb6c3f4b86afb5896f09ae7db01fedb19a2169",
+  "tools/dbt/project/tests/RI_26.sql": "f103baada83403b0dcb38bb4e834f8d2acaa3becc1022b3f43a7c98620c595fb",
+  "tools/dbt/project/tests/RI_27.sql": "61184b9b685ae0f9ae8d870bab212d7961a0a4cf95191e80b34ade351faa2497",
+  "tools/dbt/project/tests/RI_28.sql": "3572af919fe466f7abb11211eb817d4d2442df460bc44e4bec1ebd88b1b28652",
+  "tools/dbt/project/tests/RI_29.sql": "be67432cd6a06a1bd4f64342f1f913052bc8fa1b6d1dba32c87c07e97e00577d",
+  "tools/dbt/project/tests/RI_30.sql": "327aef26749acb47f62c881eb785b02b5bde6d587c9c221018e2ae125ef5a7a2",
+  "tools/dbt/project/tests/RI_31.sql": "7518e4f0fb72a0d3f9f8db209b48b7aff2eb1ec3fa05d4d1905eea9de27f615a",
+  "tools/dbt/project/tests/RI_32.sql": "490c15fa4d50fc24427d16102823ea718f8a0b65a1315db486d628118feb8968",
+  "tools/dbt/project/tests/RI_33.sql": "454027baf288d7c9b831789f181ae6f1453424da6f35bce76268428992d2bcb0",
+  "tools/dbt/project/tests/RI_34.sql": "59a69dfed80670ee3529cf66a9f85cfb842725f001d7b1839ea0782c06be53d6",
+  "tools/dbt/project/tests/RI_36.sql": "969103280386830cb0510f6de56ea227b06692bafa9882d3e5a2184c9fd82983",
+  "tools/dbt/project/tests/RI_37.sql": "50680c1d7024a948643271658851a8c03110795c0ac6e47dc45b7112b4826b1c",
+  "tools/dbt/project/tests/RI_38.sql": "42d0c0bd5f96cdc37110f921016e064d82b28b258805f1cccf1b934756294c97",
+  "tools/dbt/project/tests/RI_39.sql": "091ab7579e4f526849957b2ede794e4a37d4591254cf167c774bba2b567ad281",
+  "tools/dbt/project/tests/RI_41.sql": "adf1bf2f1a9e46f739b3d5c3ee755421e2281d39095a08c1f82f734d3c9d29fb",
+  "tools/dbt/project/tests/RI_42.sql": "3674af542078af6fa925b5e188d03a87b4d1507596fcb28d7ccdbebece7bb6e9",
+  "tools/dbt/project/tests/RI_44.sql": "ab945af29b5971aa756dd50677f3cf6c399afb9b1edceb733c35d9252ecc88fe",
+  "tools/dbt/project/tests/RI_45.sql": "6641c32bf173f820e2cf0d7f6c5ceffcab314a2635cb59ee2c8918aa95bb5ece"
+ }
+}

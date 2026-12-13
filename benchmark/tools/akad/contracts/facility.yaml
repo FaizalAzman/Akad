@@ -1,0 +1,22 @@
+apiVersion: datacontract/v1
+kind: DataContract
+
+metadata:
+  name: bench_facility
+  version: "1.0.0"
+  owner: {team: benchmark, email: bench@example.com}
+
+dataset: {format: parquet, location: batch/facility.parquet}
+
+periods:
+  keys:
+    snapshot: [facility_id]
+
+reconciliation_rules:
+  - name: RI-22
+    kind: lookup
+    left: {dataset: snapshot, where: "contract_type == 'murabahah'"}
+    lookups: [{name: s, dataset: snapshot, on: [facility_id], measures: {n: {count: "*"}}}]
+    expect: "selling_price >= financing_amount"
+    tolerance: {abs: 0.0, round: 2}
+    source: {doc: none, status: INFERRED}

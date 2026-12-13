@@ -1,0 +1,46 @@
+RI-01: {level: E0, construct: "business_rules expression (stage in (1, 2, 3))"}
+RI-02: {level: E0, construct: "reconciliation lookup (self), expect + tolerance round 2"}
+RI-03: {level: E0, construct: "business_rules expression (dpd >= 0)"}
+RI-04: {level: E0, construct: "schema column nullable: false (clause schema.column_nullable:rr_flag, see mapping.yaml)"}
+RI-05: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect"}
+RI-06: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect"}
+RI-07: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect"}
+RI-08: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect"}
+RI-09: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect"}
+RI-10: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect (boolean equality)"}
+RI-11: {level: E0, construct: "reconciliation lookup (self) with severity soft + override_column"}
+RI-12: {level: E0, construct: "reconciliation lookup (self) with severity soft + override_column"}
+RI-13: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect"}
+RI-14: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect with two branches"}
+RI-15: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect + tolerance round 2"}
+RI-16: {level: E0, construct: "business_rules expression (restructuring contract)"}
+RI-17: {level: E0, construct: "business_rules expression (restructuring contract)"}
+RI-18: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect + tolerance round 2"}
+RI-19: {level: E0, construct: "reconciliation lookup (self): expect with period_of/days_between month arithmetic"}
+RI-20: {level: E0, construct: "business_rules expression (restructuring contract)"}
+RI-21: {level: E0, construct: "reconciliation lookup (self): expect (boolean equality with in-list)"}
+RI-22: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect + tolerance round 2 (facility contract)"}
+RI-23: {level: E0, construct: "reconciliation lookup (self): left.where guard, expect + tolerance round 2"}
+RI-24: {level: E0, construct: "aggregate_rules unique"}
+RI-25: {level: E0, construct: "aggregate_rules measures (sum with where) + expect, tolerance round 2"}
+RI-26: {level: E0, construct: "aggregate_rules measures (sum with where) + expect, tolerance round 2"}
+RI-27: {level: E0, construct: "aggregate_rules measures (sum with where) + expect, tolerance round 2"}
+RI-28: {level: E0, construct: "reconciliation equal, tolerance round 2"}
+RI-29: {level: E0, construct: "reconciliation compare, tolerance round 2"}
+RI-30: {level: E0, construct: "reconciliation equal by [period, stage], tolerance round 2"}
+RI-31: {level: E0, construct: "reconciliation compare (three measure pairs), tolerance round 2"}
+RI-32: {level: E0, construct: "reconciliation equal, tolerance round 2"}
+RI-33: {level: E0, construct: "reconciliation exists with match_where"}
+RI-34: {level: E0, construct: "reconciliation not_exists with right.where and match_where"}
+RI-35: {level: E0, construct: "reconciliation exists on [facility_id]"}
+RI-36: {level: E0, construct: "reconciliation lookup (two lookups: min due date, moratorium count)"}
+RI-37: {level: E0, construct: "reconciliation lookup (two lookups) with case-split arithmetic expect"}
+RI-38: {level: E0, construct: "temporal_rules continuity"}
+RI-39: {level: E0, construct: "temporal_rules compare_previous (current/previous where), tolerance round 2"}
+RI-40: {level: E0, construct: "temporal_rules compare_previous with days_in_period"}
+RI-41: {level: E0, construct: "transition_rules allowed_transitions with when and when_exists"}
+RI-42: {level: E0, construct: "transition_rules from/to with when and requires_run"}
+RI-43: {level: E0, construct: "transition_rules from/to with requires and requires_run"}
+RI-44: {level: E0, construct: "transition_rules from/to with when, requires_run and effective_from"}
+RI-45: {level: E0, construct: "temporal_rules max_run"}
+RI-46: {level: E0, construct: "temporal_rules compare_previous"}

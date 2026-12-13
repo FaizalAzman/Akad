@@ -1,0 +1,109 @@
+version: 2
+
+models:
+  - name: snapshot
+    columns:
+      - name: rr_flag
+        data_tests:
+          - not_null:
+              name: RI_04
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: RI_01
+          arguments:
+            expression: "coalesce(stage in (1, 2, 3), false)"
+      - dbt_utils.expression_is_true:
+          name: RI_05
+          arguments:
+            expression: "impaired_flag is true"
+          config:
+            where: "dpd > 90"
+      - dbt_utils.expression_is_true:
+          name: RI_06
+          arguments:
+            expression: "impaired_flag is true"
+          config:
+            where: "months_in_arrears > 3"
+      - dbt_utils.expression_is_true:
+          name: RI_07
+          arguments:
+            expression: "impaired_flag is true"
+          config:
+            where: "product = 'revolving' and overlimit_days > 90"
+      - dbt_utils.expression_is_true:
+          name: RI_08
+          arguments:
+            expression: "impaired_flag is true"
+          config:
+            where: "weakness_flag is true"
+      - dbt_utils.expression_is_true:
+          name: RI_09
+          arguments:
+            expression: "impaired_flag is true"
+          config:
+            where: "repay_interval_months >= 3 and dpd > 0"
+      - dbt_utils.expression_is_true:
+          name: RI_10
+          arguments:
+            expression: "coalesce((impaired_flag is true) = (stage = 3), false)"
+          config:
+            where: "poci_flag = false"
+      - dbt_utils.expression_is_true:
+          name: RI_11
+          arguments:
+            expression: "coalesce(stage >= 2, false)"
+          config:
+            where: "dpd > 30 and sicr_override_flag is not true"
+      - dbt_utils.expression_is_true:
+          name: RI_12
+          arguments:
+            expression: "coalesce(stage = 3, false)"
+          config:
+            where: "dpd > 90 and default_override_flag is not true"
+      - dbt_utils.expression_is_true:
+          name: RI_14
+          arguments:
+            expression: >-
+              coalesce(ecl_basis = case when stage = 1 then '12m' else 'lifetime' end, false)
+          config:
+            where: "stage in (1, 2, 3)"
+      - dbt_utils.expression_is_true:
+          name: RI_21
+          arguments:
+            expression: >-
+              coalesce((floor_excluded is true)
+              = (counterparty_class in ('govt_guaranteed', 'bank', 'dfi')), false)
+
+  - name: restructuring
+    columns:
+      - name: new_aqad_ref
+        data_tests:
+          - not_null:
+              name: RI_16
+              config:
+                where: "kind = 'restructure'"
+      - name: new_selling_price
+        data_tests:
+          - not_null:
+              name: RI_17
+              config:
+                where: "kind = 'restructure'"
+      - name: upgrade_evidence_ref
+        data_tests:
+          - not_null:
+              name: RI_20
+              config:
+                where: "grade_after < grade_before"
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: RI_18
+          arguments:
+            expression: "coalesce(round(compensation_capitalised, 2) = 0, false)"
+          config:
+            where: "kind = 'restructure'"
+      - dbt_utils.expression_is_true:
+          name: RI_19
+          arguments:
+            expression: "coalesce(moratorium_end <= application_date + interval 6 month, false)"
+          config:
+            where: "moratorium_end is not null"

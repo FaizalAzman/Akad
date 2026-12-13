@@ -1,0 +1,452 @@
+apiVersion: datacontract/v1
+kind: DataContract
+
+metadata:
+  name: book
+  version: "1.0.0"
+  owner:
+    team: benchmark
+    email: benchmark@example.org
+
+dataset: {format: parquet, location: snapshot.parquet}
+
+datasets:
+  facility:      {format: parquet, location: facility.parquet}
+  repayment:     {format: parquet, location: repayment.parquet}
+  restructuring: {format: parquet, location: restructuring.parquet}
+  gl:            {format: parquet, location: gl.parquet}
+  movement:      {format: parquet, location: movement.parquet}
+
+periods:
+  column: period
+  grain: month
+  keys:
+    snapshot: [facility_id]
+    movement: [stage, line]
+    gl:       [account]
+
+row_rules:
+  - name: RI-01
+    expect: "stage in (1, 2, 3)"
+    source:
+      - {doc: ifrs2014ifrs9, clause: MFRS9-5.5.3, status: SECONDARY}
+      - {doc: ifrs2014ifrs9, clause: MFRS9-5.5.5, status: SECONDARY}
+
+  - name: RI-02
+    expect: "ecl_amount >= 0"
+    tolerance: {round: 2}
+
+  - name: RI-03
+    expect: "dpd >= 0"
+
+  - name: RI-04
+    expect: "notnull(rr_flag)"
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(d), status: VERIFIED}
+
+  - name: RI-05
+    where: "dpd > 90"
+    expect: "impaired_flag"
+    source:
+      - {doc: bnm2022financialreporting, clause: FR22-S10.6(a), status: VERIFIED}
+      - {doc: bnm2022financialreporting, clause: CIP15-13.1(i), status: VERIFIED}
+
+  - name: RI-06
+    where: "months_in_arrears > 3"
+    expect: "impaired_flag"
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.6(a), status: VERIFIED}
+
+  - name: RI-07
+    where: "product == 'revolving' and overlimit_days > 90"
+    expect: "impaired_flag"
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.6(b), status: VERIFIED}
+
+  - name: RI-08
+    where: "weakness_flag"
+    expect: "impaired_flag"
+    source:
+      - {doc: bnm2022financialreporting, clause: FR22-S10.6(c), status: VERIFIED}
+      - {doc: bnm2022financialreporting, clause: CIP15-13.1(ii), status: VERIFIED}
+
+  - name: RI-09
+    where: "repay_interval_months >= 3 and dpd > 0"
+    expect: "impaired_flag"
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.6(d), status: VERIFIED}
+
+  - name: RI-10
+    where: "not poci_flag"
+    expect: "coalesce(impaired_flag, False) == coalesce(stage == 3, False)"
+    source:
+      - {doc: bnm2022financialreporting, clause: FR22-S10.6, status: SECONDARY}
+      - {doc: bnm2022financialreporting, clause: MFRS9-5.5.3, status: SECONDARY}
+
+  - name: RI-11
+    where: "dpd > 30"
+    expect: "stage >= 2"
+    severity: soft
+    override_column: sicr_override_flag
+    source: {doc: ifrs2014ifrs9, clause: MFRS9-5.5.11, status: SECONDARY}
+
+  - name: RI-12
+    where: "dpd > 90"
+    expect: "stage == 3"
+    severity: soft
+    override_column: default_override_flag
+    source: {doc: ifrs2014ifrs9, clause: MFRS9-B5.5.37, status: SECONDARY}
+
+  - name: RI-13
+    where: "ccris_rr_flag and not akpk_flag"
+    expect: "impaired_flag"
+    source:
+      - {doc: bnm2015classification, clause: CIP15-13.1(iii), status: VERIFIED}
+      - {doc: bnm2015classification, clause: CIP15-13.5, status: VERIFIED}
+
+  - name: RI-14
+    where: "stage in (1, 2, 3)"
+    expect: "(stage == 1 and ecl_basis == '12m') or (stage != 1 and ecl_basis == 'lifetime')"
+    source:
+      - {doc: ifrs2014ifrs9, clause: MFRS9-5.5.3, status: SECONDARY}
+      - {doc: ifrs2014ifrs9, clause: MFRS9-5.5.5, status: SECONDARY}
+
+  - name: RI-15
+    where: "individually_assessed and round(individual_allowance, 2) == 0"
+    expect: "notnull(collective_pool_id)"
+    source: {doc: bnm2015classification, clause: CIP15-14.3, status: VERIFIED}
+
+  - name: RI-16
+    dataset: restructuring
+    key: [event_id]
+    where: "kind == 'restructure'"
+    expect: "notnull(new_aqad_ref)"
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(e), status: VERIFIED}
+
+  - name: RI-17
+    dataset: restructuring
+    key: [event_id]
+    where: "kind == 'restructure'"
+    expect: "notnull(new_selling_price)"
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(e), status: VERIFIED}
+
+  - name: RI-18
+    dataset: restructuring
+    key: [event_id]
+    where: "kind == 'restructure'"
+    expect: "compensation_capitalised == 0"
+    tolerance: {round: 2}
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(e), status: VERIFIED}
+
+  - name: RI-19
+    dataset: restructuring
+    key: [event_id]
+    where: "notnull(moratorium_end)"
+    expect: "moratorium_end <= add_months(application_date, 6)"
+    source:
+      - {doc: bnm2019creditrisk, clause: CR19-App1-3, status: VERIFIED}
+      - {doc: bnm2019creditrisk, clause: CR19-App1-4, status: VERIFIED}
+
+  - name: RI-20
+    dataset: restructuring
+    key: [event_id]
+    where: "grade_after < grade_before"
+    expect: "notnull(upgrade_evidence_ref)"
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(c), status: VERIFIED}
+
+  - name: RI-21
+    expect: >-
+      coalesce(floor_excluded, False)
+      == coalesce(counterparty_class in ('govt_guaranteed', 'bank', 'dfi'), False)
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.5, status: VERIFIED}
+
+  - name: RI-22
+    dataset: facility
+    key: [facility_id]
+    where: "contract_type == 'murabahah'"
+    expect: "selling_price >= financing_amount"
+    tolerance: {round: 2}
+
+  - name: RI-23
+    where: "stage == 3"
+    expect: "profit_income <= round(profit_rate / 12 * (outstanding_balance - ecl_amount), 2)"
+    tolerance: {round: 2}
+
+aggregate_rules:
+  - name: RI-24
+    dataset: snapshot
+    unique: [facility_id, period]
+
+  - name: RI-25
+    dataset: movement
+    group_by: [period, stage]
+    measures:
+      opening:       {sum: amount, where: "line == 'opening'"}
+      transfer_in:   {sum: amount, where: "line == 'transfer_in'"}
+      transfer_out:  {sum: amount, where: "line == 'transfer_out'"}
+      new_originated: {sum: amount, where: "line == 'new_originated'"}
+      derecognised:  {sum: amount, where: "line == 'derecognised'"}
+      remeasurement: {sum: amount, where: "line == 'remeasurement'"}
+      write_off:     {sum: amount, where: "line == 'write_off'"}
+      closing:       {sum: amount, where: "line == 'closing'"}
+    expect: >-
+      opening + transfer_in + transfer_out + new_originated + derecognised
+      + remeasurement + write_off == closing
+    tolerance: {round: 2}
+    source: {doc: bnm2022financialreporting, clause: FR22-S11, status: UNVERIFIED-NUM}
+
+  - name: RI-26
+    dataset: movement
+    group_by: [period]
+    measures:
+      transfer_in:  {sum: amount, where: "line == 'transfer_in'"}
+      transfer_out: {sum: amount, where: "line == 'transfer_out'"}
+    expect: "transfer_in + transfer_out == 0"
+    tolerance: {round: 2}
+    source: {doc: bnm2022financialreporting, clause: FR22-S11, status: UNVERIFIED-NUM}
+
+  - name: RI-27
+    dataset: gl
+    group_by: [period]
+    measures:
+      ecl12: {sum: amount, where: "account in ('ECL_S1', 'ECL_S2')"}
+      rr:    {sum: amount, where: "account == 'REG_RESERVE'"}
+      base:  {sum: amount, where: "account == 'FLOOR_BASE'"}
+      ecl3:  {sum: amount, where: "account == 'ECL_S3'"}
+    expect: "ecl12 + rr >= 0.01 * (base - ecl3)"
+    tolerance: {round: 2}
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.5, status: VERIFIED}
+
+reconciliation_rules:
+  - name: RI-28
+    kind: equal
+    left:  {dataset: snapshot, measure: {sum: outstanding_balance}}
+    right: {dataset: gl, where: "account == 'GROSS_FINANCING'", measure: {sum: amount}}
+    by: [period]
+    tolerance: {abs: 0.00, round: 2}
+    source: {doc: bnm2019creditrisk, clause: CR19-S8.4, status: VERIFIED}
+
+  - name: RI-29
+    kind: compare
+    by: [period]
+    sides:
+      s:
+        dataset: snapshot
+        measures:
+          ecl12: {sum: ecl_amount, where: "stage in (1, 2)"}
+          base:  {sum: outstanding_balance, where: "not floor_excluded"}
+          ecl3:  {sum: ecl_amount, where: "stage == 3"}
+      g:
+        dataset: gl
+        measures:
+          rr: {sum: amount, where: "account == 'REG_RESERVE'"}
+    expect: "s.ecl12 + g.rr >= 0.01 * (s.base - s.ecl3)"
+    tolerance: {round: 2}
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.5, status: VERIFIED}
+
+  - name: RI-30
+    kind: compare
+    by: [period, stage]
+    sides:
+      m:
+        dataset: movement
+        where: "line == 'closing'"
+        measures:
+          closing: {sum: amount}
+      s:
+        dataset: snapshot
+        measures:
+          ecl: {sum: ecl_amount}
+    expect: "m.closing == s.ecl"
+    tolerance: {round: 2}
+    source: {doc: bnm2022financialreporting, clause: FR22-S11, status: UNVERIFIED-NUM}
+
+  - name: RI-31
+    kind: compare
+    by: [period]
+    sides:
+      s:
+        dataset: snapshot
+        measures:
+          k1: {sum: ecl_amount, where: "stage == 1"}
+          k2: {sum: ecl_amount, where: "stage == 2"}
+          k3: {sum: ecl_amount, where: "stage == 3"}
+      g:
+        dataset: gl
+        measures:
+          k1: {sum: amount, where: "account == 'ECL_S1'"}
+          k2: {sum: amount, where: "account == 'ECL_S2'"}
+          k3: {sum: amount, where: "account == 'ECL_S3'"}
+    expect: "s.k1 == g.k1 and s.k2 == g.k2 and s.k3 == g.k3"
+    tolerance: {round: 2}
+    source:
+      - {doc: bnm2022financialreporting, clause: FR22-S11, status: UNVERIFIED-NUM}
+      - {doc: bnm2022financialreporting, clause: CR19-S8.4, status: UNVERIFIED-NUM}
+
+  - name: RI-32
+    kind: compare
+    by: [period]
+    sides:
+      s:
+        dataset: snapshot
+        measures:
+          profit: {sum: profit_income, where: "stage == 3"}
+      g:
+        dataset: gl
+        measures:
+          profit: {sum: amount, where: "account == 'PROFIT_INC_IMPAIRED'"}
+    expect: "s.profit == g.profit"
+    tolerance: {round: 2}
+    source: {doc: bnm2022financialreporting, clause: FR22-S11, status: UNVERIFIED-NUM}
+
+  - name: RI-33
+    kind: exists
+    left:  {dataset: snapshot, where: "rr_flag"}
+    right: {dataset: restructuring}
+    on: [facility_id]
+    match_where: "right.event_date <= period_end(left.period)"
+    source:
+      - {doc: bnm2019creditrisk, clause: CR19-App1-2(d), status: VERIFIED}
+      - {doc: bnm2019creditrisk, clause: CIP15-12.2, status: VERIFIED}
+
+  - name: RI-34
+    kind: not_exists
+    left:  {dataset: snapshot, where: "stage >= 2 and (isnull(ccris_rr_flag) or not ccris_rr_flag)"}
+    right: {dataset: restructuring, where: "not moratorium_only and not akpk_flag"}
+    on: [facility_id]
+    match_where: >-
+      period_of(right.event_date) == left.period
+      and not (left.segment == 'retail' and right.retail_rate_increase_rm < 50)
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-5, status: VERIFIED}
+
+  - name: RI-35
+    kind: exists
+    left:  {dataset: snapshot}
+    right: {dataset: facility}
+    on: [facility_id]
+
+  - name: RI-36
+    kind: lookup
+    left: {dataset: snapshot}
+    lookups:
+      - name: u
+        dataset: repayment
+        on: [facility_id]
+        match_where: >-
+          right.due_date <= period_end(left.period)
+          and (isnull(right.paid_date) or right.paid_date > period_end(left.period)
+               or round(right.amount_paid, 2) < round(right.amount_due, 2))
+        measures: {oldest_due: {min: due_date}}
+      - name: mor
+        dataset: restructuring
+        on: [facility_id]
+        match_where: "notnull(right.moratorium_start)"
+        measures: {n: {count: event_id}}
+    expect: "mor.n > 0 or dpd == coalesce(days_between(u.oldest_due, period_end(period)), 0)"
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.8(a), status: VERIFIED}
+
+  - name: RI-37
+    kind: lookup
+    left: {dataset: snapshot}
+    lookups:
+      - name: u
+        dataset: repayment
+        on: [facility_id]
+        match_where: >-
+          right.due_date <= period_end(left.period)
+          and (isnull(right.paid_date) or right.paid_date > period_end(left.period)
+               or round(right.amount_paid, 2) < round(right.amount_due, 2))
+        measures: {oldest_due: {min: due_date}}
+      - name: mor
+        dataset: restructuring
+        on: [facility_id]
+        match_where: "notnull(right.moratorium_start)"
+        measures:
+          n:     {count: event_id}
+          start: {min: moratorium_start}
+          end:   {min: moratorium_end}
+    expect: >-
+      mor.n == 0 or dpd == coalesce(
+        days_between(u.oldest_due, period_end(period))
+        - coalesce(max(0, min(
+            days_between(u.oldest_due, min(mor.end, period_end(period))),
+            days_between(mor.start, min(mor.end, period_end(period))) + 1)), 0),
+        0)
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.8(b), status: VERIFIED}
+
+temporal_rules:
+  - name: RI-38
+    kind: continuity
+    dataset: snapshot
+    when_previous: "outstanding_balance > 0 and status == 'active'"
+    source: {doc: bnm2019creditrisk, clause: CR19-S8.4, status: VERIFIED}
+
+  - name: RI-39
+    kind: compare_previous
+    dataset: movement
+    key: [stage]
+    current:  {where: "line == 'opening'"}
+    previous: {where: "line == 'closing'"}
+    expect: "cur.amount == prev.amount"
+    tolerance: {round: 2}
+    source: {doc: bnm2022financialreporting, clause: FR22-S11, status: UNVERIFIED-NUM}
+
+  - name: RI-40
+    kind: compare_previous
+    dataset: snapshot
+    expect: "cur.dpd <= prev.dpd + days_in_period(cur.period)"
+
+  - name: RI-45
+    kind: max_run
+    dataset: snapshot
+    cond: "moratorium_flag"
+    max: 6
+    source:
+      - {doc: bnm2019creditrisk, clause: CR19-App1-3, status: VERIFIED}
+      - {doc: bnm2019creditrisk, clause: CR19-App1-4, status: VERIFIED}
+
+transition_rules:
+  - name: RI-41
+    dataset: snapshot
+    state: impaired_flag
+    from: true
+    to: false
+    when_exists:
+      dataset: restructuring
+      on: [facility_id]
+      match_where: "period_of(right.event_date) == left.period"
+    forbid: true
+    source: {doc: bnm2022financialreporting, clause: FR22-S10.7, status: VERIFIED}
+
+  - name: RI-42
+    dataset: snapshot
+    state: impaired_flag
+    from: true
+    to: false
+    when: "rr_flag"
+    requires_run: {cond: "period_paid_in_full and on_revised_terms", min: 6}
+    source:
+      - {doc: bnm2022financialreporting, clause: FR22-S10.7, status: VERIFIED}
+      - {doc: bnm2022financialreporting, clause: CIP15-13.4, status: VERIFIED}
+
+  - name: RI-43
+    dataset: snapshot
+    state: ccris_rr_flag
+    from: true
+    to: false
+    requires: "not impaired_flag"
+    requires_run: {cond: "period_paid_in_full", min: 6}
+    source:
+      - {doc: bnm2015classification, clause: CIP15-12.2, status: VERIFIED}
+      - {doc: bnm2015classification, clause: CIP15-13.4, status: VERIFIED}
+
+  - name: RI-44
+    dataset: snapshot
+    state: ccris_rr_flag
+    from: true
+    to: false
+    when: "segment == 'retail'"
+    requires_run: {cond: "period_paid_in_full", min: 12}
+    effective_from: 2024-12-05
+    source: {doc: skrine2024creditrisk, clause: CR24-App1-6, status: SECONDARY}
+
+  - name: RI-46
+    dataset: snapshot
+    state: poci_flag
+    allowed_transitions: []

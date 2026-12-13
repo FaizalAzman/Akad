@@ -1,0 +1,35 @@
+RI-01: {level: E0, construct: "Column(nullable=False) with Check.isin([1, 2, 3])"}
+RI-04: {level: E0, construct: "Column(nullable=False)"}
+RI-05: {level: E1, construct: "dataframe-level Check(lambda): implication on two columns"}
+RI-06: {level: E1, construct: "dataframe-level Check(lambda): implication on two columns"}
+RI-07: {level: E1, construct: "dataframe-level Check(lambda): guard on three columns"}
+RI-08: {level: E1, construct: "dataframe-level Check(lambda): implication on two columns"}
+RI-09: {level: E1, construct: "dataframe-level Check(lambda): guard on three columns"}
+RI-10: {level: E1, construct: "dataframe-level Check(lambda): guarded equivalence"}
+RI-11: {level: E1, construct: "dataframe-level Check(lambda): soft implication"}
+RI-12: {level: E1, construct: "dataframe-level Check(lambda): soft implication"}
+RI-14: {level: E1, construct: "dataframe-level Check(lambda): two guarded implications"}
+RI-16: {level: E1, construct: "dataframe-level Check(lambda): implication on NULL"}
+RI-17: {level: E1, construct: "dataframe-level Check(lambda): implication on NULL"}
+RI-18: {level: E1, construct: "dataframe-level Check(lambda): implication with half-away rounding"}
+RI-19: {level: E1, construct: "dataframe-level Check(lambda) with pd.DateOffset(months=6)"}
+RI-20: {level: E1, construct: "dataframe-level Check(lambda): implication on two columns and NULL"}
+RI-21: {level: E1, construct: "dataframe-level Check(lambda): equivalence with isin"}
+RI-25: {level: E1, construct: "Check(lambda) with groupby-transform sums per (period, stage)"}
+RI-26: {level: E1, construct: "Check(lambda) with groupby-transform sum per period"}
+RI-27: {level: E1, construct: "Check(lambda) with groupby-transform sums per period"}
+RI-28: {level: E2, construct: "schema(batch) closure over gl; named check functions"}
+RI-29: {level: E2, construct: "schema(batch) closure over gl; named check functions"}
+RI-30: {level: E2, construct: "schema(batch) closure over snapshot; named check functions"}
+RI-31: {level: E2, construct: "schema(batch) closure over gl; named check functions"}
+RI-32: {level: E2, construct: "schema(batch) closure over gl; named check functions"}
+RI-33: {level: E2, construct: "schema(batch) closure over restructuring"}
+RI-34: {level: E2, construct: "schema(batch) closure over restructuring"}
+RI-36: {level: E2, construct: "schema(batch) closure over repayment and restructuring; merge in a named check"}
+RI-37: {level: E2, construct: "schema(batch) closure over repayment and restructuring; merge in a named check"}
+RI-38: {level: E1, construct: "Check(lambda) with key lookup of month t-1 (string key membership)"}
+RI-39: {level: E1, construct: "Check(lambda) with groupby sum and key lookup of closing at t-1"}
+RI-41: {level: E2, construct: "schema(batch) closure over restructuring; key lookup of month t-1"}
+RI-42: {level: E1, construct: "Check(lambda) with key lookups t-1 and t-5..t"}
+RI-44: {level: E1, construct: "Check(lambda) with key lookups t-1 and t-11..t"}
+RI-45: {level: E1, construct: "Check(lambda) with key lookups t-1..t-6"}

@@ -1,0 +1,47 @@
+tool,rule,cls,group,headline,implemented,N,hit,recall,verdict,clean_fa,clean_checks,near_fa,near_checks,fa_faulty,errors,keys_known,keys_ok,noisy,near_noisy,clean_full
+akad22,RI-01,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-02,C0,row,False,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-03,C0,row,False,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-04,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-05,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-06,C1,row,True,True,10,10,1.0,full,0,12,0,12,0,0,10,10,False,False,True
+akad22,RI-07,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-08,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-09,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-10,C1,row,True,True,21,21,1.0,full,0,12,0,12,0,0,21,21,False,False,True
+akad22,RI-11,C1,row,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+akad22,RI-12,C1,row,True,True,20,20,1.0,full,0,12,0,12,0,0,20,20,False,False,True
+akad22,RI-13,C1,row,False,True,12,12,1.0,full,0,12,0,12,0,0,12,12,False,False,True
+akad22,RI-14,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-15,C1,row,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad22,RI-16,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-17,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-18,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-19,C1,row,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad22,RI-20,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-21,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-22,C1,row,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad22,RI-23,C1,row,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad22,RI-24,C2,set,False,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-25,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-26,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-27,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-28,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad22,RI-29,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+akad22,RI-30,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+akad22,RI-31,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+akad22,RI-32,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+akad22,RI-33,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-34,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-35,C3,set,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad22,RI-36,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad22,RI-37,C3,set,True,True,17,17,1.0,full,0,12,0,12,0,0,17,17,False,False,True
+akad22,RI-38,C4,multi,True,True,29,29,1.0,full,0,12,0,12,0,0,29,29,False,False,True
+akad22,RI-39,C4,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-40,C4,multi,False,True,5,5,1.0,full,0,12,0,12,15,15,5,5,False,False,True
+akad22,RI-45,C4,multi,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+akad22,RI-46,C4,multi,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad22,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad22,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
+akad22,RI-43,C5,multi,False,True,24,24,1.0,full,0,12,0,12,0,0,24,24,False,False,True
+akad22,RI-44,C5,multi,True,True,6,6,1.0,full,0,12,0,12,0,0,6,6,False,False,True

@@ -1,0 +1,20 @@
+{
+ "name": "F4-akad-pack",
+ "frozen_at": "2026-12-04T15:02:12+00:00",
+ "paths": [
+  "tools/akad"
+ ],
+ "sha256": "94f2117d12e75269480c5204a6df0675dd3e7f0647912b3a1010b868e67b801b",
+ "files": {
+  "tools/akad/adapter.py": "3be4669ae4dcb089de475acdc20fedb8de6bfc39929ac71f5ac555d7b36f9501",
+  "tools/akad/contracts/facility.yaml": "f17ba199e8b03e4dceb533584021fb0e37a37d21d1c7bd0f5a619825423a4e98",
+  "tools/akad/contracts/restructuring.yaml": "5642e82d940e625882187184e4e5f49b76a900726668d35868789085bbc282f9",
+  "tools/akad/contracts/snapshot.yaml": "f03e170ac2fa209c9327475eee966e9fdbcc96c3fa66621110c0f14d6a64ba6d",
+  "tools/akad/levels.yaml": "efaa23d39656f245cc17d09c3bb799a1929c66a6fa5ae0f89fb71309e2a97651",
+  "tools/akad/mapping.yaml": "c4ef6357a509c4e0bd4fc37f48bc98edad740fddcd502092cb547cab471583ef",
+  "tools/akad/NOTES.md": "ddae1e3f367f21372ee1fcf45aa3d3fc95895d2fdb47a7e0c9ee14e2d3f73e4b",
+  "tools/akad/tool.yaml": "06d0f16bf46835576c6cfa4ae62c1fe585a9a44019c9261359a11eb0255efdf4",
+  "tools/akad/trace.csv": "3edd448eaacb9f3f8afdd17b66da15c194ca970f1f01d47152d8457767468cb9",
+  "tools/akad/trace.md": "fa2b801974283810c5476c95d8b15940452cc550b3bf378d0407d6e1e77c93ac"
+ }
+}

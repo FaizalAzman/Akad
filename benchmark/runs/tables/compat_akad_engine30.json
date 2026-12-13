@@ -1,0 +1,10346 @@
+{
+ "engine": "akad 3.0.0",
+ "pyarrow": "24.0.0",
+ "rule_set": "tools/akad (frozen)",
+ "gate": "FAILED",
+ "batches": 159,
+ "identical": 0,
+ "different": 159,
+ "differences": [
+  {
+   "batch": "clean-B1-2024-03",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B1-2024-06",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B1-2024-09",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B1-2024-12",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B2-2024-03",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B2-2024-06",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B2-2024-09",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B2-2024-12",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B3-2024-03",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B3-2024-06",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B3-2024-09",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "clean-B3-2024-12",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC0-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC1-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      16
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      15
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      13
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      9
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      33
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      14
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      13
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      12
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      8
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      28
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      12
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      11
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      10
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      8
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      24
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      10
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      9
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      8
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      6
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      19
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      17
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      15
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      13
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      9
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      34
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC2-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC3-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC4-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC5-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC6-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC7-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-high-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      6
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-high-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      6
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-high-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      6
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-high-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      6
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-high-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      7
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-low-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-low-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-low-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-low-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-low-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      1
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-med-0",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-med-1",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-med-2",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-med-3",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "FC8-med-4",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "FAIL",
+      5
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N1-2024-03",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N1-2024-06",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N1-2024-09",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N1-2024-12",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N2-2024-03",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N2-2024-06",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N2-2024-09",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N2-2024-12",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N3-2024-03",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N3-2024-06",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N3-2024-09",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  },
+  {
+   "batch": "near_miss-N3-2024-12",
+   "changes": {
+    "RI-16": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-17": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-18": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-19": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-20": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    },
+    "RI-22": {
+     "before": [
+      "PASS",
+      0
+     ],
+     "after": [
+      "ERROR",
+      null
+     ]
+    }
+   }
+  }
+ ]
+}

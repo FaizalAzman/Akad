@@ -1,0 +1,11 @@
+{
+ "engine": "akad 3.4.0",
+ "pyarrow": "26.0.1",
+ "rule_set": "tools/akad22 (frozen)",
+ "adapter": "adapter_v34.py",
+ "gate": "PASSED",
+ "batches": 159,
+ "identical": 159,
+ "different": 0,
+ "differences": []
+}

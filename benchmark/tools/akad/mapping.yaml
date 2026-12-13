@@ -1,0 +1,7 @@
+RI-04:
+  contract: snapshot
+  clauses: ["schema.column_nullable:rr_flag"]
+  declared:
+    schema:
+      columns:
+        - {name: rr_flag, type: boolean, nullable: false}

@@ -1,0 +1,45 @@
+apiVersion: datacontract/v1
+kind: DataContract
+
+metadata:
+  name: bench_restructuring
+  version: "1.0.0"
+  owner: {team: benchmark, email: bench@example.com}
+
+dataset: {format: parquet, location: batch/restructuring.parquet}
+
+periods:
+  keys:
+    snapshot: [event_id]
+
+business_rules:
+  - name: RI-16
+    expression: "kind != 'restructure' or new_aqad_ref.notnull()"
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(e), status: VERIFIED}
+  - name: RI-17
+    expression: "kind != 'restructure' or new_selling_price.notnull()"
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(e), status: VERIFIED}
+  - name: RI-20
+    expression: "not (grade_after < grade_before) or upgrade_evidence_ref.notnull()"
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(c), status: VERIFIED}
+
+reconciliation_rules:
+  - name: RI-18
+    kind: lookup
+    left: {dataset: snapshot, where: "kind == 'restructure'"}
+    lookups: [{name: s, dataset: snapshot, on: [event_id], measures: {n: {count: "*"}}}]
+    expect: "compensation_capitalised == 0"
+    tolerance: {abs: 0.0, round: 2}
+    source: {doc: bnm2019creditrisk, clause: CR19-App1-2(e), status: VERIFIED}
+  - name: RI-19
+    kind: lookup
+    left: {dataset: snapshot, where: "notnull(moratorium_end)"}
+    lookups: [{name: s, dataset: snapshot, on: [event_id], measures: {n: {count: "*"}}}]
+    expect: >-
+      days_between(period_of(application_date), period_of(moratorium_end)) < 181
+      or (days_between(period_of(application_date), period_of(moratorium_end)) <= 184
+          and days_between(period_of(moratorium_end), moratorium_end)
+              <= days_between(period_of(application_date), application_date))
+    source:
+      - {doc: bnm2019creditrisk, clause: CR19-App1-3, status: VERIFIED}
+      - {doc: bnm2019creditrisk, clause: CR19-App1-4, status: VERIFIED}

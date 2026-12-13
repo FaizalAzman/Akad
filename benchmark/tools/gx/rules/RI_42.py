@@ -1,0 +1,21 @@
+import great_expectations.expectations as gxe
+
+TABLE = "snapshot"
+EXPECTATIONS = [
+    gxe.UnexpectedRowsExpectation(unexpected_rows_query="""
+        select s.facility_id, s.period
+        from {batch} as s
+        join snapshot as p on p.facility_id = s.facility_id
+          and p.period = date(s.period, '-1 month')
+          and p.impaired_flag = 1
+        left join snapshot as w on w.facility_id = s.facility_id
+          and w.period between date(s.period, '-5 months') and s.period
+          and w.period_paid_in_full = 1
+          and w.on_revised_terms = 1
+        where s.impaired_flag = 0
+          and s.rr_flag = 1
+          and s.period >= date((select min(period) from snapshot), '+5 months')
+        group by s.facility_id, s.period
+        having count(distinct w.period) < 6
+    """),
+]

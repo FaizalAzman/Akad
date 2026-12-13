@@ -1,0 +1,35 @@
+RI-01: {level: E0, construct: "dbt_utils.expression_is_true, coalesce(stage in (1, 2, 3), false)"}
+RI-04: {level: E0, construct: "not_null"}
+RI-05: {level: E0, construct: "dbt_utils.expression_is_true with where"}
+RI-06: {level: E0, construct: "dbt_utils.expression_is_true with where"}
+RI-07: {level: E0, construct: "dbt_utils.expression_is_true with where"}
+RI-08: {level: E0, construct: "dbt_utils.expression_is_true with where"}
+RI-09: {level: E0, construct: "dbt_utils.expression_is_true with where"}
+RI-10: {level: E0, construct: "dbt_utils.expression_is_true with where"}
+RI-11: {level: E0, construct: "dbt_utils.expression_is_true with where (soft rule in where)"}
+RI-12: {level: E0, construct: "dbt_utils.expression_is_true with where (soft rule in where)"}
+RI-14: {level: E0, construct: "dbt_utils.expression_is_true with where, case expression"}
+RI-16: {level: E0, construct: "not_null with where"}
+RI-17: {level: E0, construct: "not_null with where"}
+RI-18: {level: E0, construct: "dbt_utils.expression_is_true with where, round()"}
+RI-19: {level: E0, construct: "dbt_utils.expression_is_true with where, date + interval 6 month"}
+RI-20: {level: E0, construct: "not_null with where"}
+RI-21: {level: E0, construct: "dbt_utils.expression_is_true"}
+RI-25: {level: E1, construct: "singular test: group by with conditional sums"}
+RI-26: {level: E1, construct: "singular test: group by"}
+RI-27: {level: E1, construct: "singular test: group by with conditional sums"}
+RI-28: {level: E1, construct: "singular test: two aggregates, full join"}
+RI-29: {level: E1, construct: "singular test: two aggregates, full join"}
+RI-30: {level: E1, construct: "singular test: two aggregates, full join"}
+RI-31: {level: E1, construct: "singular test: two aggregates, full join"}
+RI-32: {level: E1, construct: "singular test: two aggregates, full join"}
+RI-33: {level: E1, construct: "singular test: not exists subquery"}
+RI-34: {level: E1, construct: "singular test: exists subquery"}
+RI-36: {level: E1, construct: "singular test: join, aggregate, not exists"}
+RI-37: {level: E1, construct: "singular test: join, aggregate, joined moratorium"}
+RI-38: {level: E1, construct: "singular test: not exists subquery on next month"}
+RI-39: {level: E1, construct: "singular test: aggregate, keyed self-join"}
+RI-41: {level: E1, construct: "singular test: keyed self-join, exists subquery"}
+RI-42: {level: E1, construct: "singular test: keyed self-join, count over history"}
+RI-44: {level: E1, construct: "singular test: keyed self-join, count over history"}
+RI-45: {level: E1, construct: "singular test: self-join over 7 months, count"}

@@ -1,0 +1,12 @@
+apiVersion: datacontract/v1
+kind: DataContract
+metadata:
+  name: movement
+  version: "1.0.0"
+  owner:
+    team: bench
+    email: bench@example.com
+dataset:
+  format: parquet
+  location: movement.parquet
+on_breach: warn

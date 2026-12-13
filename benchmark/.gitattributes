@@ -1,0 +1,2 @@
+# Freeze manifests hash exact bytes: never convert line endings here.
+* -text

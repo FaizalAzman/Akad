@@ -1,0 +1,12 @@
+.venv/
+vendor/
+runs/batches/
+runs/gate/
+runs/scaling/
+runs/checks/
+**/__pycache__/
+tools/dbt/project/logs/
+tools/dbt/project/target/
+tools/dbt/project/dbt_packages/
+*.duckdb
+*.duckdb.wal

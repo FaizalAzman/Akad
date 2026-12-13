@@ -1,0 +1,23 @@
+apiVersion: datacontract/v1
+kind: DataContract
+metadata:
+  name: restructuring
+  version: "1.0.0"
+  owner:
+    team: bench
+    email: bench@example.com
+dataset:
+  format: parquet
+  location: restructuring.parquet
+on_breach: warn
+business_rules:
+  - name: RI-16
+    expression: "(kind != 'restructure') or new_aqad_ref.notnull()"
+  - name: RI-17
+    expression: "(kind != 'restructure') or new_selling_price.notnull()"
+  - name: RI-18
+    expression: "(kind != 'restructure') or (compensation_capitalised.abs() < 0.005)"
+  - name: RI-19
+    expression: "moratorium_end.isnull() or (moratorium_end.dt.year * 12 + moratorium_end.dt.month < application_date.dt.year * 12 + application_date.dt.month + 6) or ((moratorium_end.dt.year * 12 + moratorium_end.dt.month == application_date.dt.year * 12 + application_date.dt.month + 6) and (moratorium_end.dt.day <= application_date.dt.day))"
+  - name: RI-20
+    expression: "not (grade_after < grade_before) or upgrade_evidence_ref.notnull()"
