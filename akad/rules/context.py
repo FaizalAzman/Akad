@@ -4,12 +4,29 @@ A :class:`RuleContext` maps each dataset alias to a DataFrame and registers
 the frames as views in an in-process DuckDB connection, so that a compiled
 rule can join, group and look back across them.
 
-Months. A dataset that has the contract's period column is *periodic*. Its
-period column may hold ``'2024-06'`` strings, dates, timestamps or ``202406``
-integers; the context normalises all of them to the first day of the month.
-The *batch* is the set of months a run checks: the months given at run time,
-or else every month from the earliest to the latest one present. Rows outside
-the batch are ignored on every side of every rule.
+Periods. A dataset that has the contract's period column is *periodic*. Its
+period column may hold ``'2024-06'`` strings, dates, timestamps, pandas
+``Period`` values or ``202406`` integers (see :mod:`akad.rules.grain`); the
+context moves each value to the start of its period of ``periods.grain``
+(day, ISO week, month, quarter or year). A value that is missing or cannot be
+read gives a row *without a period*.
+
+The batch. Each periodic dataset has a batch: the periods given at run time,
+or else every period from its own earliest to its own latest one. Rules see:
+
+- row rules, aggregate rules, ``equal`` / ``compare`` reconciliations and
+  the left side of ``exists``, ``not_exists`` and ``lookup``: the rows in the
+  batch and the rows without a period (grouped by period, those form a NULL
+  group of their own);
+- temporal and transition rules: the rows in the batch as the current
+  period, joined to the period before it, which may lie before the batch.
+  They skip rows without a period and say how many they skipped;
+- the right side of ``exists``, ``not_exists``, ``lookup`` and
+  ``when_exists``: every row of the dataset, so a record from before the
+  batch is still on record.
+
+The primary dataset is only kept for the batch, the period before it, and its
+rows without a period.
 
 The DuckDB session. The connection is in-memory and locked down: it cannot
 read or write files, reach the network or install or load extensions, its
@@ -30,7 +47,8 @@ from typing import Any
 
 import pandas as pd
 
-from akad.models.contract import DataContract, RuleMeta
+from akad.models.contract import PRIMARY_ALIAS, DataContract, RuleMeta
+from akad.rules import grain as grains
 from akad.rules.expr import ExpressionError, Scope, quote
 
 
@@ -40,37 +58,39 @@ class RuleEvaluationError(Exception):
 
 def month_start(value: Any) -> dt.date:
     """Parse one month given as '2024-06', a date or 202406."""
-    first_day: dt.date = to_month_start(pd.Series([value])).iloc[0].date()
-    return first_day
+    return grains.period_start(value, "month")
 
 
 def to_month_start(values: pd.Series) -> pd.Series:
-    """Normalise a period column to timestamps at the first day of the month."""
-    if isinstance(values.dtype, pd.PeriodDtype):
-        return values.dt.to_timestamp(how="start").dt.normalize()
-    if pd.api.types.is_integer_dtype(values.dtype):
-        parsed = pd.to_datetime(values.astype("string"), format="%Y%m")
-    elif pd.api.types.is_datetime64_any_dtype(values.dtype):
-        parsed = values.dt.tz_localize(None) if values.dt.tz is not None else values
-    else:
-        text = values.astype("string")
-        fmt = "%Y-%m" if text.dropna().str.fullmatch(r"\d{4}-\d{2}").all() else None
-        parsed = pd.to_datetime(text, format=fmt)
-    return parsed.dt.to_period("M").dt.to_timestamp(how="start")
+    """Normalise a period column to timestamps at the first day of the month.
+
+    Raises :class:`~akad.rules.grain.PeriodParseError` if a value cannot be
+    read (see :func:`akad.rules.grain.to_period_start` for other grains)."""
+    return grains.to_period_start(values, "month")
 
 
-def parse_periods(spec: str | tuple[Any, Any] | None) -> tuple[dt.date, dt.date] | None:
-    """Parse the months of a run: ``'2023-12..2024-12'``, ``'2024-06'`` or a
-    (first, last) pair. Returns (first month, last month), both inclusive."""
+def parse_periods(
+    spec: str | tuple[Any, Any] | None, grain: str = "month",
+) -> tuple[dt.date, dt.date] | None:
+    """Parse the periods of a run: ``'2023-12..2024-12'``, ``'2024-06'`` or a
+    (first, last) pair. Returns (first period, last period), both inclusive,
+    as the start of each period of *grain*.
+
+    A value coarser than the grain covers all of its periods: at day grain
+    ``'2024-06'`` is 2024-06-01 to 2024-06-30."""
     if spec is None:
         return None
     if isinstance(spec, str):
         first, _, last = spec.partition("..")
-        spec = (first, last or first)
-    first_month, last_month = month_start(spec[0]), month_start(spec[1])
-    if last_month < first_month:
+        spec = (first.strip(), (last or first).strip())
+    try:
+        first_period = grains.value_bounds(spec[0], grain)[0]
+        last_period = grains.value_bounds(spec[1], grain)[1]
+    except grains.PeriodParseError as exc:
+        raise ValueError(f"periods: {exc}") from None
+    if last_period < first_period:
         raise ValueError(f"periods: {spec[1]} is before {spec[0]}")
-    return first_month, last_month
+    return first_period, last_period
 
 
 def _sql_date(value: dt.date) -> str:
@@ -99,27 +119,44 @@ def _find_case_collisions(columns: list[str]) -> list[tuple[str, str]]:
     return collisions
 
 
+@dataclass
+class _Prepared:
+    frame:      pd.DataFrame | None = None
+    error:      str | None = None        # the frame cannot be used at all
+    unreadable: str | None = None        # some period values cannot be read
+    missing:    int = 0                  # rows without a period
+
+
 def _prepare_frame(
     frame: pd.DataFrame,
     column: str | None,
-    batch: tuple[dt.date, dt.date] | None,
-) -> tuple[pd.DataFrame | None, str | None]:
+    grain: str,
+    window: tuple[dt.date, dt.date] | None,
+) -> _Prepared:
+    """Number the rows and normalise the period column. With *window*, keep
+    only the rows of those periods and the rows without a period."""
     collisions = _find_case_collisions([str(c) for c in frame.columns])
     if collisions:
         pairs = ", ".join(f"{a!r}/{b!r}" for a, b in collisions)
-        return None, f"case-insensitive column name collision: {pairs}"
+        return _Prepared(error=f"case-insensitive column name collision: {pairs}")
     # Shallow copy avoids duplicating every column buffer in memory.
     prepared = frame.copy(deep=False)
     prepared[_INTERNAL_ROW_COL] = range(1, len(prepared) + 1)
+    result = _Prepared()
     if column is not None and column in prepared.columns:
         try:
-            prepared[column] = to_month_start(prepared[column])
+            periods, unreadable = grains.normalise(prepared[column], grain)
         except Exception as exc:
-            return None, f"cannot read column {column!r} as months: {exc}"
-        if batch is not None:
-            months = prepared[column]
-            prepared = prepared[(months >= pd.Timestamp(batch[0])) & (months <= pd.Timestamp(batch[1]))]
-    return prepared, None
+            return _Prepared(error=f"cannot read column {column!r} as {grain}s: {exc}")
+        if unreadable.any():
+            result.unreadable = grains.unreadable_message(prepared[column], unreadable, grain, column)
+        prepared[column] = periods
+        if window is not None:
+            inside = (periods >= pd.Timestamp(window[0])) & (periods <= pd.Timestamp(window[1]))
+            prepared = prepared[inside | periods.isna()]
+        result.missing = int(prepared[column].isna().sum())
+    result.frame = prepared
+    return result
 
 
 #: Environment variables read by :meth:`RuleLimits.from_env`.
@@ -293,12 +330,21 @@ class RuleContext:
     contract:      DataContract
     frames:        dict[str, pd.DataFrame]
     con:           Any = None                       # duckdb connection
+    # The periods given at run time; without them, the earliest and latest
+    # period of any periodic dataset. Rules use bounds[alias] instead.
     first_period:  dt.date | None = None
     last_period:   dt.date | None = None
     max_keys:      int = 20                         # 0 = report every violating key
     limits:        RuleLimits = field(default_factory=RuleLimits)
     load_errors:   dict[str, str] = field(default_factory=dict)
     backend_error: str | None = None
+    # The batch of each periodic dataset: (first period, last period). A
+    # periodic dataset with no period at all has no entry.
+    bounds:        dict[str, tuple[dt.date, dt.date]] = field(default_factory=dict)
+    # The rows of each periodic dataset that have no period (missing or unreadable).
+    rows_without_period: dict[str, int] = field(default_factory=dict)
+    # Per dataset, why some of its period values cannot be read.
+    period_errors: dict[str, str] = field(default_factory=dict)
     _non_numeric:  dict[str, frozenset[str]] = field(default_factory=dict, repr=False)
 
     # ── construction ────────────────────────────────────────────────────────
@@ -313,33 +359,35 @@ class RuleContext:
         max_keys: int = 20,
         load_errors: dict[str, str] | None = None,
         limits: RuleLimits | None = None,
+        period_errors: dict[str, str] | None = None,
     ) -> RuleContext:
         """Normalise the period columns, fix the batch and register the views.
 
         *limits* caps the DuckDB session; fields left ``None`` are read from
-        the environment (see :class:`RuleLimits`).
+        the environment (see :class:`RuleLimits`). *period_errors* names the
+        datasets whose period values the caller already found unreadable
+        (and normalised to missing), as :attr:`period_errors` does.
         """
         ctx = cls(
             contract=contract, frames={}, max_keys=max_keys, load_errors=dict(load_errors or {}),
-            limits=RuleLimits.resolve(limits),
+            limits=RuleLimits.resolve(limits), period_errors=dict(period_errors or {}),
         )
-        column = ctx.period_column
-        batch = parse_periods(periods)
+        batch = parse_periods(periods, ctx.grain)
+        # The primary dataset keeps the batch and the period before it (for
+        # the look-back of temporal and transition rules); the other
+        # datasets keep their whole history.
+        window = None
+        if batch is not None:
+            window = (grains.shift_date(batch[0], ctx.grain, -1), batch[1])
 
         for alias, frame in frames.items():
-            prepared, err = _prepare_frame(frame, column, batch)
-            if err is not None or prepared is None:
-                ctx.load_errors[alias] = err or "failed to prepare frame"
-            else:
-                ctx.frames[alias] = prepared
+            ctx._add_frame(alias, frame, batch, window if alias == PRIMARY_ALIAS else None)
 
         if batch is not None:
             ctx.first_period, ctx.last_period = batch
-        elif column is not None:
-            months = [f[column] for f in ctx.frames.values() if column in f.columns and len(f)]
-            if months:
-                ctx.first_period = min(m.min() for m in months).date()
-                ctx.last_period = max(m.max() for m in months).date()
+        elif ctx.bounds:
+            ctx.first_period = min(first for first, _ in ctx.bounds.values())
+            ctx.last_period = max(last for _, last in ctx.bounds.values())
 
         try:
             import duckdb  # noqa: F401
@@ -353,6 +401,31 @@ class RuleContext:
         for alias, frame in ctx.frames.items():
             ctx.con.register(alias, frame)
         return ctx
+
+    def _add_frame(
+        self,
+        alias: str,
+        frame: pd.DataFrame,
+        batch: tuple[dt.date, dt.date] | None,
+        window: tuple[dt.date, dt.date] | None,
+    ) -> None:
+        """Prepare one dataset and record its batch and its rows without a period."""
+        column = self.period_column
+        prepared = _prepare_frame(frame, column, self.grain, window)
+        if prepared.error is not None or prepared.frame is None:
+            self.load_errors[alias] = prepared.error or "failed to prepare frame"
+            return
+        self.frames[alias] = prepared.frame
+        if prepared.unreadable is not None:
+            self.period_errors.setdefault(alias, prepared.unreadable)
+        if column is None or column not in prepared.frame.columns:
+            return
+        self.rows_without_period[alias] = prepared.missing
+        periods_of = prepared.frame[column]
+        if batch is not None:
+            self.bounds[alias] = batch
+        elif periods_of.notna().any():
+            self.bounds[alias] = (periods_of.min().date(), periods_of.max().date())
 
     def watchdog(self) -> RuleWatchdog:
         """A time limit for one rule (see :class:`RuleWatchdog`)."""
@@ -368,6 +441,22 @@ class RuleContext:
     @property
     def period_column(self) -> str | None:
         return self.contract.periods.column if self.contract.periods else None
+
+    @property
+    def grain(self) -> str:
+        """The contract's ``periods.grain`` (``month`` without a periods section)."""
+        return self.contract.periods.grain if self.contract.periods else "month"
+
+    def format_period(self, value: dt.date) -> str:
+        return grains.format_period(value, self.grain)
+
+    def shift(self, period_sql: str, steps: int) -> str:
+        """SQL for the period *steps* periods after *period_sql* (before, if negative)."""
+        return grains.sql_shift(period_sql, self.grain, steps)
+
+    def period_index(self, period_sql: str) -> str:
+        """SQL numbering the periods consecutively, so a gap shows as a jump."""
+        return grains.sql_index(period_sql, self.grain)
 
     def table(self, alias: str) -> str:
         """The SQL name of a dataset, or an error that explains why it is unusable."""
@@ -399,11 +488,15 @@ class RuleContext:
         return f"{sql_alias}.{quote(self.period_column)}"
 
     def require_periodic(self, alias: str) -> str:
-        """The period column of *alias*; an error if the dataset has none."""
+        """The period column of *alias*; an error if the dataset has none, or
+        if some of its period values cannot be read (a rule that steps from
+        period to period cannot be trusted then)."""
         if self.period_column is None:
             raise RuleEvaluationError("the contract declares no `periods` section")
         if not self.is_periodic(alias):
             raise RuleEvaluationError(f"dataset {alias!r} has no period column {self.period_column!r}")
+        if alias in self.period_errors:
+            raise RuleEvaluationError(f"dataset {alias!r}: {self.period_errors[alias]}")
         return self.period_column
 
     def entity_key(self, alias: str, override: list[str] | None = None) -> list[str]:
@@ -440,21 +533,52 @@ class RuleContext:
             tables={prefix: (sql_alias, self.columns(alias)) for prefix, (alias, sql_alias) in tables.items()},
             default=default,
             non_numeric={prefix: self.non_numeric_columns(alias) for prefix, (alias, _) in tables.items()},
+            grain=self.grain,
         )
+
+    # ── the batch ───────────────────────────────────────────────────────────
+
+    def batch_contains(self, alias: str, period_sql: str) -> str:
+        """True where the period *period_sql* is in the batch of *alias*."""
+        bounds = self.bounds.get(alias)
+        if bounds is None:
+            return "FALSE"
+        return f"({period_sql} BETWEEN {_sql_date(bounds[0])} AND {_sql_date(bounds[1])})"
+
+    def in_batch(self, alias: str, sql_alias: str, *, keep_missing: bool = False) -> str:
+        """True for the rows of *alias* in its batch. A dataset without a
+        period column is never filtered. With *keep_missing*, rows without a
+        period are kept too (row-level checks report their defects)."""
+        ref = self.period_ref(alias, sql_alias)
+        if ref is None:
+            return "TRUE"
+        inside = self.batch_contains(alias, ref)
+        return f"({inside} OR {ref} IS NULL)" if keep_missing else inside
+
+    def skipped_note(self, aliases: list[str]) -> str | None:
+        """'3 row(s) of 'snapshot' have no period and were not checked', or None."""
+        parts = [
+            f"{self.rows_without_period[a]} row(s) of {a!r}"
+            for a in dict.fromkeys(aliases) if self.rows_without_period.get(a)
+        ]
+        if not parts:
+            return None
+        return f"{' and '.join(parts)} have no {self.grain} (missing or unreadable) and were not checked by this rule"
 
     # ── conditions shared by every rule type ────────────────────────────────
 
     def effective(self, rule: RuleMeta, period_sql: str | None) -> str:
         """True for the months in which *rule* is in force.
 
-        A rule applies to month t if ``effective_from`` is not after the last
+        A rule applies to period t if ``effective_from`` is not after the last
         day of t, and ``effective_to`` is not before its first day.
         """
         if period_sql is None:
             return "TRUE"
         parts = []
         if rule.effective_from:
-            parts.append(f"last_day({period_sql}) >= DATE '{rule.effective_from.isoformat()}'")
+            end = grains.sql_period_end(period_sql, self.grain)
+            parts.append(f"{end} >= DATE '{rule.effective_from.isoformat()}'")
         if rule.effective_to:
             parts.append(f"CAST({period_sql} AS DATE) <= DATE '{rule.effective_to.isoformat()}'")
         return "(" + " AND ".join(parts) + ")" if parts else "TRUE"
@@ -466,15 +590,19 @@ class RuleContext:
         self.require_columns(alias, [rule.override_column])
         return f"(NOT COALESCE({sql_alias}.{quote(rule.override_column)}, FALSE))"
 
-    def first_period_sql(self) -> str:
-        if self.first_period is None:
+    def first_period_sql(self, alias: str | None = None) -> str:
+        """The first period of the batch of *alias* (of the run, without one)."""
+        first = self.bounds[alias][0] if alias in self.bounds else (None if alias else self.first_period)
+        if first is None:
             raise RuleEvaluationError("the batch has no periods")
-        return _sql_date(self.first_period)
+        return _sql_date(first)
 
-    def last_period_sql(self) -> str:
-        if self.last_period is None:
+    def last_period_sql(self, alias: str | None = None) -> str:
+        """The last period of the batch of *alias* (of the run, without one)."""
+        last = self.bounds[alias][1] if alias in self.bounds else (None if alias else self.last_period)
+        if last is None:
             raise RuleEvaluationError("the batch has no periods")
-        return _sql_date(self.last_period)
+        return _sql_date(last)
 
 
 __all__ = [

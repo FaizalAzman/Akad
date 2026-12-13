@@ -14,7 +14,7 @@ class RowValidator(ContextValidator):
     One query per rule: the rows that ``where`` selects, that the rule is in
     force for and that are not overridden, and on which ``expect`` does not
     hold. A guard that is NULL selects nothing; an assertion that is NULL is a
-    violation.
+    violation. Rows without a period are checked too.
     """
 
     def validate(self, ctx: RuleContext, contract: DataContract) -> list[ClauseResult]:
@@ -26,7 +26,8 @@ class RowValidator(ContextValidator):
         period = ctx.period_ref(rule.dataset, "t")
         tolerance = Tolerance(rule.tolerance.abs, rule.tolerance.round) if rule.tolerance else None
         failing = (
-            f"{guard(rule.where, scope)} AND {ctx.effective(rule, period)} "
+            f"{ctx.in_batch(rule.dataset, 't', keep_missing=True)} "
+            f"AND {guard(rule.where, scope)} AND {ctx.effective(rule, period)} "
             f"AND {ctx.not_overridden(rule, rule.dataset, 't')} "
             f"AND {violated(rule.expect, scope, tolerance)}"
         )

@@ -22,6 +22,10 @@ Allowed:
   ``days_between``, ``add_months``, ``isnull``, ``notnull``, ``coalesce``,
   ``min``, ``max`` and ``round``.
 
+``period_of``, ``period_end`` and ``days_in_period`` follow the contract's
+``periods.grain`` (the scope's ``grain``): at month grain ``period_of(d)`` is
+the first day of the month of ``d``, at week grain the Monday of its ISO week.
+
 ``min(a, b, ...)`` and ``max(a, b, ...)`` compare values of one row (they are
 not aggregates) and give NULL if any argument is NULL. ``round(x, n)`` rounds
 to ``n`` decimal places, half away from zero. ``add_months(d, n)`` moves a
@@ -50,6 +54,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from akad.rules import grain as grains
+
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 #: The longest expression accepted, in characters.
@@ -59,12 +65,12 @@ MAX_EXPRESSION_DEPTH = 100
 
 # function name -> (minimum arguments, maximum arguments or None, SQL template)
 _FUNCTIONS: dict[str, tuple[int, int | None, str]] = {
-    # the month (first day) that contains a date
-    "period_of":      (1, 1, "date_trunc('month', CAST({0} AS TIMESTAMP))"),
-    # the last calendar day of a month
-    "period_end":     (1, 1, "last_day(CAST({0} AS TIMESTAMP))"),
-    # the number of days in a month
-    "days_in_period": (1, 1, "day(last_day(CAST({0} AS TIMESTAMP)))"),
+    # the period (first day) that contains a date; the SQL depends on the grain
+    "period_of":      (1, 1, ""),
+    # the last calendar day of a period
+    "period_end":     (1, 1, ""),
+    # the number of days in a period
+    "days_in_period": (1, 1, ""),
     # whole days from the first date to the second
     "days_between":   (2, 2, "date_diff('day', CAST({0} AS DATE), CAST({1} AS DATE))"),
     # a date moved by whole calendar months (the day is clamped to the month's end)
@@ -82,6 +88,12 @@ _FUNCTIONS: dict[str, tuple[int, int | None, str]] = {
 # functions whose result is a truth value or a date: a comparison that has one
 # of them on either side is never rounded (see _Compiler._with_tolerance)
 _NON_NUMERIC_RESULT = frozenset({"isnull", "notnull", "period_of", "period_end", "add_months"})
+
+_GRAIN_FUNCTIONS: dict[str, Callable[[str, str], str]] = {
+    "period_of": grains.sql_period_of,
+    "period_end": grains.sql_period_end,
+    "days_in_period": grains.sql_days_in_period,
+}
 
 _COMPARE = {
     ast.Eq: "=", ast.NotEq: "<>", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">=",
@@ -139,6 +151,8 @@ class Scope:
     # per qualifier, the columns known to hold text, truth values or dates:
     # a rule's tolerance does not apply to a comparison of such a column
     non_numeric: dict[str, frozenset[str]] = field(default_factory=dict)
+    # the contract's periods.grain, for period_of, period_end and days_in_period
+    grain: str = "month"
 
     def is_non_numeric(self, qualifier: str | None, name: str) -> bool:
         """True if *name* is a column that is known not to hold numbers."""
@@ -329,6 +343,8 @@ class _Compiler:
             if not (isinstance(places, ast.Constant) and type(places.value) is int and 0 <= places.value <= 10):
                 raise ExpressionError("round(x, n) needs n written as a whole number from 0 to 10")
         args = [self.compile(a) for a in node.args]
+        if node.func.id in _GRAIN_FUNCTIONS:
+            return _GRAIN_FUNCTIONS[node.func.id](args[0], self.scope.grain)
         any_null = " OR ".join(f"{a} IS NULL" for a in args)
         return template.format(*args, args=", ".join(args), any_null=any_null)
 

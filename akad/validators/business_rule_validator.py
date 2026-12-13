@@ -82,10 +82,18 @@ def _exempt_rows(df: pd.DataFrame, rule: BusinessRule, contract: DataContract) -
         column = contract.periods.column if contract.periods else None
         if column is None or column not in df.columns:
             raise ValueError("effective_from/effective_to need a `periods` section and its period column")
-        from akad.rules.context import to_month_start
+        from akad.rules import grain as grains
 
-        first_day = to_month_start(df[column])
-        last_day = first_day + pd.offsets.MonthEnd(0)
+        grain = contract.periods.grain if contract.periods else "month"
+        # A row whose period is missing or unreadable is never exempt (the
+        # engine reports unreadable periods on their own).
+        first_day, _ = grains.normalise(df[column], grain)
+        ends = {
+            pd.Timestamp(start): pd.Timestamp(grains.shift_date(pd.Timestamp(start).date(), grain, 1))
+            - pd.Timedelta(days=1)
+            for start in first_day.dropna().unique()
+        }
+        last_day = pd.to_datetime(first_day.map(ends))
         out_of_force = np.zeros(len(df), dtype=bool)
         if rule.effective_from:
             out_of_force |= np.asarray(last_day < pd.Timestamp(rule.effective_from), dtype=bool)

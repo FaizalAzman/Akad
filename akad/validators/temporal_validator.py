@@ -4,15 +4,17 @@ from akad.models.contract import DataContract, TemporalRule
 from akad.models.result import ClauseResult
 from akad.rules.context import RuleContext, RuleEvaluationError
 from akad.rules.expr import Tolerance, guard, quote, violated
-from akad.rules.runner import CompiledRule, columns, need, previous_month, run_lengths, run_rule, same_key
+from akad.rules.runner import CompiledRule, columns, need, run_lengths, run_rule, same_key
 from akad.validators.base import ContextValidator
 
 
 class TemporalValidator(ContextValidator):
-    """Rules over the months of one entity (see TemporalRule).
+    """Rules over the periods of one entity (see TemporalRule).
 
-    The previous month is always found by key (same entity, period minus one
-    month), never by row order, so a missing month is not bridged.
+    The previous period is always found by key (same entity, period minus one
+    period of the contract's grain), never by row order, so a missing period
+    is not bridged. The current period is one of the batch; the previous one
+    may lie just before it. Rows without a period are skipped.
     """
 
     def validate(self, ctx: RuleContext, contract: DataContract) -> list[ClauseResult]:
@@ -26,27 +28,31 @@ class TemporalValidator(ContextValidator):
         return self._max_run(rule, ctx)
 
     def _continuity(self, rule: TemporalRule, ctx: RuleContext) -> CompiledRule:
-        """An entity whose row in month t-1 satisfies `when_previous` must have
-        a row in month t. The missing month t is reported. Not checked for the
-        month after the last month of the batch."""
+        """An entity whose row in period t-1 satisfies `when_previous` must
+        have a row in period t. The missing period t is reported. Only periods
+        t of the dataset's batch are checked: t-1 may be the period before the
+        batch, and the period after the batch is never checked."""
         table = ctx.table(rule.dataset)
         period = quote(ctx.require_periodic(rule.dataset))
         key = ctx.entity_key(rule.dataset, rule.key)
-        missing_month = f"(p.{period} + INTERVAL 1 MONTH)"
+        missing_period = ctx.shift(f"p.{period}", 1)
         select_keys = ", ".join(f"p.{quote(k)} AS {quote(k)}" for k in key)
         sql = (
-            f"SELECT {select_keys}, {missing_month} AS {period} FROM {table} p "
+            f"SELECT {select_keys}, {missing_period} AS {period} FROM {table} p "
             f"WHERE {guard(rule.when_previous, ctx.scope('prev', prev=(rule.dataset, 'p')))} "
-            f"AND p.{period} < {ctx.last_period_sql()} "
-            f"AND {ctx.effective(rule, missing_month)} AND {ctx.not_overridden(rule, rule.dataset, 'p')} "
+            f"AND {ctx.batch_contains(rule.dataset, missing_period)} "
+            f"AND {ctx.effective(rule, missing_period)} AND {ctx.not_overridden(rule, rule.dataset, 'p')} "
             f"AND NOT EXISTS (SELECT 1 FROM {table} c WHERE {same_key('c', 'p', key)} "
-            f"AND c.{period} = {missing_month})"
+            f"AND c.{period} = {missing_period})"
         )
-        return CompiledRule(sql, [*key, ctx.require_periodic(rule.dataset)], "a row in the month after a live month")
+        return CompiledRule(
+            sql, [*key, ctx.require_periodic(rule.dataset)], f"a row in the {ctx.grain} after a live {ctx.grain}",
+            [rule.dataset],
+        )
 
     def _compare_previous(self, rule: TemporalRule, ctx: RuleContext) -> CompiledRule:
         """`expect` over the current row (cur.) and the row with the same key
-        one month earlier (prev.). Where no earlier row exists the rule is not
+        one period earlier (prev.). Where no earlier row exists the rule is not
         checked. Two earlier rows for one key are an error."""
         table = ctx.table(rule.dataset)
         period = quote(ctx.require_periodic(rule.dataset))
@@ -57,8 +63,10 @@ class TemporalValidator(ContextValidator):
         prev_where = guard(rule.previous.where if rule.previous else None, prev)
 
         by = ", ".join(f"prev.{quote(k)}" for k in [*key])
+        # Only the previous rows the rule can use: those of the period before a batch period.
+        usable = ctx.batch_contains(rule.dataset, ctx.shift(f"prev.{period}", 1))
         repeated = ctx.con.execute(
-            f"SELECT COUNT(*) FROM (SELECT 1 FROM {table} prev WHERE {prev_where} "
+            f"SELECT COUNT(*) FROM (SELECT 1 FROM {table} prev WHERE {prev_where} AND {usable} "
             f"GROUP BY {by}, prev.{period} HAVING COUNT(*) > 1)"
         ).fetchone()[0]
         if repeated:
@@ -73,25 +81,28 @@ class TemporalValidator(ContextValidator):
         report = [*key, ctx.require_periodic(rule.dataset)]
         sql = (
             f"SELECT {columns('cur', report)} FROM {table} cur JOIN {table} prev "
-            f"ON {same_key('prev', 'cur', key)} AND prev.{period} = {previous_month(f'cur.{period}')} "
-            f"WHERE {cur_where} AND {prev_where} "
+            f"ON {same_key('prev', 'cur', key)} AND prev.{period} = {ctx.shift(f'cur.{period}', -1)} "
+            f"WHERE {ctx.in_batch(rule.dataset, 'cur')} AND {cur_where} AND {prev_where} "
             f"AND {ctx.effective(rule, f'cur.{period}')} AND {ctx.not_overridden(rule, rule.dataset, 'cur')} "
             f"AND {violated(expect, both, tolerance)}"
         )
-        return CompiledRule(sql, report, expect)
+        return CompiledRule(sql, report, expect, [rule.dataset])
 
     def _max_run(self, rule: TemporalRule, ctx: RuleContext) -> CompiledRule:
-        """`cond` may hold for at most `max` consecutive months. Every month
+        """`cond` may hold for at most `max` consecutive periods. Every period
         beyond the limit is reported. Runs are counted inside the batch, so a
         run that began before it is under-counted."""
         table = ctx.table(rule.dataset)
         period_name = ctx.require_periodic(rule.dataset)
         key = ctx.entity_key(rule.dataset, rule.key)
         cond = guard(need(rule.cond, "cond"), ctx.scope("t", t=(rule.dataset, "t")))
+        cond = f"{ctx.in_batch(rule.dataset, 't')} AND {cond}"
         report = [*key, period_name]
         sql = (
-            f"SELECT {columns('r', report)} FROM ({run_lengths(table, key, period_name, cond)}) r "
+            f"SELECT {columns('r', report)} FROM ({run_lengths(table, key, period_name, cond, ctx.grain)}) r "
             f'WHERE r."__run" > {int(need(rule.max, "max"))} '
             f"AND {ctx.effective(rule, f'r.{quote(period_name)}')} AND {ctx.not_overridden(rule, rule.dataset, 'r')}"
         )
-        return CompiledRule(sql, report, f"at most {rule.max} consecutive month(s) of: {rule.cond}")
+        return CompiledRule(
+            sql, report, f"at most {rule.max} consecutive {ctx.grain}(s) of: {rule.cond}", [rule.dataset],
+        )

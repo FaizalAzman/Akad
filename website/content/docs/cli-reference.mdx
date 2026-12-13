@@ -23,7 +23,7 @@ akad trace     --contract PATH  [--format csv|md]  [--output PATH]
 
 | Option | Meaning |
 |---|---|
-| `--periods RANGE` | Months to evaluate for contracts with a `periods` section: a range (`2023-12..2024-12`) or a single month (`2024-06`). Defaults to every month present in the data. |
+| `--periods RANGE` | Periods to evaluate for contracts with a `periods` section: a range (`2023-12..2024-12`) or a single period (`2024-06`). Write bounds at the contract's `periods.grain` (`2024-06-17`, `2024-W25`, `2024-06`, `2024-Q2`, `2024`); a coarser bound covers all of its periods (`2024-06` at day grain is every day of June). Defaults to every period present in each dataset. See [Periods](./rule-types.mdx#periods) for what each rule reads. |
 | `--max-keys N` | Maximum violating keys reported per rule. Defaults to `20`; pass `0` to report all. |
 
 ```bash
