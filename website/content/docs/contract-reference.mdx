@@ -50,6 +50,8 @@ contracts/sales.yaml: quality: expected a list; got a mapping
 
 A YAML syntax error gives the line and column (`contracts/sales.yaml: line 5, column 11: not valid YAML: mapping values are not allowed here`). An empty file, or a file whose top level is not a mapping, gets its own message. The underlying `pydantic.ValidationError` or `yaml.YAMLError` is the exception's `__cause__`.
 
+A file larger than 5 MiB, nested more than 100 levels deep, or whose YAML aliases (`*name`) expand it to more than 1,000,000 values is refused before validation (`contracts/sales.yaml: line 3, column 9: the contract is nested too deeply (more than 100 levels of mappings and lists; ...)`); see [Contract files](./security.mdx#contract-files) for the limits. Ordinary anchors, aliases and merge keys (`<<: *defaults`) work as usual.
+
 ## `apiVersion`
 
 `apiVersion` names the version of the contract format. Akad reads `datacontract/v1`, and any other value is refused with the list of versions this release supports (`akad.contract_loader.SUPPORTED_API_VERSIONS`). A future format version will be added next to v1 and both will load; see [Stability and deprecation](./stability.mdx).

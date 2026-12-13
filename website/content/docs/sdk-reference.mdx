@@ -48,7 +48,7 @@ Every exception Akad raises derives from `akad.AkadError`, so one `except AkadEr
 
 | Exception | Raised when |
 |---|---|
-| `ContractLoadError` | `load_contract()` or `DataContractValidator(contract_path=...)` cannot load the contract: the file is missing or unreadable, is not valid YAML, is empty or not a mapping, has an unsupported `apiVersion`, does not validate, or has unknown keys (unless `strict=False`). The message has one line per problem, `<file>: <key path>: <what is wrong>` (see [Load errors](./contract-reference.mdx#load-errors)). The original error (`FileNotFoundError`, `yaml.YAMLError`, `pydantic.ValidationError`) is `__cause__`. Also a `ValueError` |
+| `ContractLoadError` | `load_contract()` or `DataContractValidator(contract_path=...)` cannot load the contract: the file is missing or unreadable, is not valid YAML, is too large or too deeply nested (see [Contract files](./security.mdx#contract-files)), is empty or not a mapping, has an unsupported `apiVersion`, does not validate, or has unknown keys (unless `strict=False`). The message has one line per problem, `<file>: <key path>: <what is wrong>` (see [Load errors](./contract-reference.mdx#load-errors)). The original error (`FileNotFoundError`, `yaml.YAMLError`, `pydantic.ValidationError`) is `__cause__`. Also a `ValueError` |
 | `DataReadError` | A reader cannot load a dataset. `validate()` turns it into an `ERROR` result; you see it when you call a reader yourself |
 | `SecurityPolicyError` | A `DataReadError`: the operator's security policy refused the contract's location, variable or option. Its message starts with `Refused by the security policy` |
 | `DataContractError` and subclasses | Gating, see above |

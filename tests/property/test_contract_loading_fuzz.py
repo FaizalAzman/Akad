@@ -177,10 +177,6 @@ def test_any_bytes_load_or_raise_contract_load_error(contract_file, data) -> Non
     _load(contract_file, strict=False)
 
 
-@pytest.mark.xfail(
-    strict=True, raises=RecursionError,
-    reason="#92: PyYAML's RecursionError escapes load_contract; remove this mark when it is fixed",
-)
 @pytest.mark.parametrize("text", [
     "[" * 5000 + "]" * 5000,
     "{a: " * 3000 + "1" + "}" * 3000,
