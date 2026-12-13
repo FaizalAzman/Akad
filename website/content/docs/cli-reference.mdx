@@ -332,7 +332,7 @@ A field the differ has no classification for is reported as breaking.
 
 ### The `compatibility` policy
 
-The table above judges each change for consumers of the old contract. A contract can also declare a `compatibility` policy for its `schema` section, as a schema registry does (see [Contract reference](./contract-reference.mdx#compatibility)). `akad diff` then reports every schema change that breaks the **old** contract's policy as breaking, with the policy in the message, and exits `1`:
+The table above judges each change for consumers of the old contract. A contract can also declare a `compatibility` policy for its `schema` section, as a schema registry does (see [Contract reference](./contract-reference.mdx#compatibility-which-schema-changes-a-new-version-may-make)). `akad diff` then reports every schema change that breaks the **old** contract's policy as breaking, with the policy in the message, and exits `1`:
 
 ```
   ✗ BREAKING     schema.columns.region: column added; violates compatibility: backward: the new contract requires this column, and data written under the old contract may not have it
