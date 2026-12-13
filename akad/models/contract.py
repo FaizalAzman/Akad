@@ -112,12 +112,20 @@ class SchemaSpec(_ContractModel):
 
 
 class FreshnessSpec(_OmitUnsetExtras):
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone", "max_future_skew_minutes")
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone", "max_future_skew_minutes", "unit")
 
     max_age_hours:           float
     check_column:            str | None = None
     timezone:                str | None = None
     max_future_skew_minutes: float = 5.0
+    # Epoch unit of a numeric check_column (seconds, milliseconds, ...).
+    unit:                    Literal["s", "ms", "us", "ns"] | None = None
+
+    @model_validator(mode="after")
+    def _unit_needs_check_column(self) -> FreshnessSpec:
+        if self.unit is not None and self.check_column is None:
+            raise ValueError("freshness.unit applies to check_column values; set check_column or remove unit")
+        return self
 
     @field_validator("timezone")
     @classmethod

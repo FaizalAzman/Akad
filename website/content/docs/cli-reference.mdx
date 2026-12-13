@@ -126,6 +126,7 @@ The guiding rule is simple: **loosening** a guarantee is breaking; **tightening*
 | `min_rows` decreased, or removed | Breaking | Weaker lower bound; consumers expecting at least N rows may fail |
 | `max_rows` increased, or removed | Breaking | Weaker upper bound; consumers with fixed-size assumptions may break |
 | `max_age_hours` increased, or removed | Breaking | Data may be staler than consumers expect |
+| Freshness `unit` added, removed or changed | Breaking | The same column values now mean different instants, so the check measures something else |
 | `max_null_percentage` / `max_duplicate_percentage` increased, or removed | Breaking | Consumers assuming a stricter threshold may break |
 | `min_value` decreased, or removed | Breaking | Consumers assuming a stricter floor may break |
 | `max_value` increased, or removed | Breaking | Consumers assuming a stricter ceiling may break |
