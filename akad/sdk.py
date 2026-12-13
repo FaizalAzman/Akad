@@ -11,7 +11,7 @@ from akad import engine as eng
 from akad.contract_loader import load_contract
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
-from akad.secrets import redact_result, should_redact
+from akad.secrets import redact_result, redaction_scope, should_redact
 
 log = logging.getLogger(__name__)
 
@@ -22,6 +22,15 @@ class DataContractValidator:
     Load a contract from a local YAML file or pass a :class:`DataContract` directly::
 
         DataContractValidator(contract_path="contracts/daily_sales.yaml").validate()
+
+    *redact_values* turns redaction on (``True``) or off (``False``); ``None``
+    follows ``AKAD_REDACT_VALUES``. With redaction on, everything that leaves
+    the process carries no values read from the data: the result passed to
+    *on_breach_callback*, :attr:`DataContractError.result` and its message,
+    and Akad's log records. The result returned by :meth:`validate` and
+    :meth:`validate_dataframe` stays unredacted, because the caller already
+    holds the data; pass it through :func:`akad.secrets.redact_result` before
+    printing or sending it anywhere.
     """
 
     def __init__(
@@ -57,20 +66,31 @@ class DataContractValidator:
         self._redact_values     = redact_values
         self._on_breach_callback = on_breach_callback
 
+    @property
+    def _redacting(self) -> bool:
+        """True when this validator redacts: ``redact_values`` if given,
+        otherwise ``AKAD_REDACT_VALUES``."""
+        return self._redact_values if self._redact_values is not None else should_redact()
+
     def validate(self) -> ValidationResult:
-        """Run validation against storage with breach/error gating."""
+        """Run validation against storage with breach/error gating.
+
+        Returns the unredacted result even when redaction is on; see the
+        class docstring.
+        """
         t0 = time.perf_counter()
-        if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
-            result = eng.validate(self.contract, self.extra_validators)
-        else:
-            result = eng.validate(
-                self.contract,
-                self.extra_validators,
-                periods=self.periods,
-                max_keys=self.max_keys,
-                fail_on_skipped=self.fail_on_skipped,
-            )
-        return self._finalize(result, t0)
+        with redaction_scope(self._redacting):
+            if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
+                result = eng.validate(self.contract, self.extra_validators)
+            else:
+                result = eng.validate(
+                    self.contract,
+                    self.extra_validators,
+                    periods=self.periods,
+                    max_keys=self.max_keys,
+                    fail_on_skipped=self.fail_on_skipped,
+                )
+            return self._finalize(result, t0)
 
     def validate_dataframe(
         self,
@@ -79,19 +99,24 @@ class DataContractValidator:
         datasets: dict[str, eng.TabularInput] | None = None,
         reader_last_modified: float | None = None,
     ) -> ValidationResult:
-        """Run the full gated validation lifecycle on an in-memory DataFrame or PyArrow Table/RecordBatch."""
+        """Run the full gated validation lifecycle on an in-memory DataFrame or PyArrow Table/RecordBatch.
+
+        Returns the unredacted result even when redaction is on; see the
+        class docstring.
+        """
         t0 = time.perf_counter()
-        result = eng.validate_dataframe(
-            df,
-            self.contract,
-            self.extra_validators,
-            reader_last_modified=reader_last_modified,
-            datasets=datasets,
-            periods=self.periods,
-            max_keys=self.max_keys,
-            fail_on_skipped=self.fail_on_skipped,
-        )
-        return self._finalize(result, t0)
+        with redaction_scope(self._redacting):
+            result = eng.validate_dataframe(
+                df,
+                self.contract,
+                self.extra_validators,
+                reader_last_modified=reader_last_modified,
+                datasets=datasets,
+                periods=self.periods,
+                max_keys=self.max_keys,
+                fail_on_skipped=self.fail_on_skipped,
+            )
+            return self._finalize(result, t0)
 
     def _finalize(self, result: ValidationResult, t0: float) -> ValidationResult:
         result.run_id = uuid.uuid4().hex
@@ -104,29 +129,35 @@ class DataContractValidator:
             result.duration_ms,
         )
 
-        outbound = (
-            redact_result(result)
-            if (self._redact_values if self._redact_values is not None else should_redact())
-            else result
-        )
+        redacting = self._redacting
+        outbound = redact_result(result) if redacting else result
 
         if (result.is_breach or result.overall_status == OverallStatus.ERROR) and self._on_breach_callback:
             try:
                 self._on_breach_callback(self.contract, outbound)
             except Exception as exc:
-                log.warning(
-                    "on_breach_callback failed for contract %r: %s",
-                    self.contract.metadata.name,
-                    exc,
-                    exc_info=True,
-                )
+                if redacting:
+                    # The exception text and traceback are the callback's own
+                    # and can quote anything it touched: log the type only.
+                    log.warning(
+                        "on_breach_callback failed for contract %r: %s (details redacted)",
+                        self.contract.metadata.name,
+                        type(exc).__name__,
+                    )
+                else:
+                    log.warning(
+                        "on_breach_callback failed for contract %r: %s",
+                        self.contract.metadata.name,
+                        exc,
+                        exc_info=True,
+                    )
 
         effective_on_breach = self._on_breach or self.contract.on_breach
         effective_on_error = self._on_error or self.contract.on_error or effective_on_breach
         name = self.contract.metadata.name
 
         if result.is_breach and effective_on_breach == "fail":
-            raise DataContractBreachError(_breach_message(name, result), result=result)
+            raise DataContractBreachError(_breach_message(name, result), result=outbound)
         if result.overall_status == OverallStatus.ERROR and effective_on_error == "fail":
             # The run-level error can quote data, so it comes from the redacted
             # copy when redaction is on. Clause names never carry data.
@@ -137,7 +168,7 @@ class DataContractValidator:
                 reason = f"{len(errored)} clause(s) errored: {_clause_names(errored)}"
             raise DataContractEvaluationError(
                 f'Contract "{name}" could not be evaluated: {reason}',
-                result=result,
+                result=outbound,
             )
 
         return result
@@ -173,7 +204,13 @@ def _breach_message(name: str, result: ValidationResult) -> str:
 
 class DataContractError(Exception):
     """Base for errors raised by :meth:`DataContractValidator.validate` under
-    ``on_breach='fail'``. Carries the full :class:`ValidationResult`."""
+    ``on_breach='fail'``.
+
+    :attr:`result` holds the :class:`ValidationResult`. With redaction on
+    (``redact_values=True`` or ``AKAD_REDACT_VALUES=1``) it is the redacted
+    copy, because exceptions travel into orchestrator logs and error
+    trackers; otherwise it is the full result.
+    """
 
     def __init__(self, message: str, result: ValidationResult):
         super().__init__(message)
