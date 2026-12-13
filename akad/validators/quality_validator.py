@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import math
+from functools import partial
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
+from akad import failed_rows
 from akad.models.contract import DataContract, QualityRule, violation_limits
 from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.validators.base import Validator
@@ -68,26 +70,39 @@ class ColumnStats:
         """The non-null values below *bound* (``is_min``) or above it.
         Integer columns are compared exactly, also beyond 2**53. Raises
         TypeError if the values cannot be compared with a number."""
+        return int(self.outside_mask(bound, is_min=is_min).sum())
+
+    def outside_mask(self, bound: float, *, is_min: bool) -> np.ndarray:
+        """True for each row whose non-null value is below *bound*
+        (``is_min``) or above it, compared as :meth:`outside` compares."""
         s = self.series
-        if s.dtype == object:
-            s = s.dropna()
-        if pd.api.types.is_integer_dtype(s.dtype) and math.isfinite(bound):
+        present = np.asarray(s.notna(), dtype=bool)
+        values = s[present] if s.dtype == object else s
+        if pd.api.types.is_integer_dtype(values.dtype) and math.isfinite(bound):
             # v < 2.5 is v < 3 for an integer v. Compare with a Python int,
             # which NumPy does exactly, instead of rounding v to a float.
-            present = int(s.notna().sum())
             if is_min:
                 threshold = math.ceil(bound)
                 if threshold > _INT64_MAX:
                     return present
-                mask = s < max(threshold, _INT64_MIN)
+                mask = values < max(threshold, _INT64_MIN)
             else:
                 threshold = math.floor(bound)
                 if threshold < _INT64_MIN:
                     return present
-                mask = s > min(threshold, _INT64_MAX)
+                mask = values > min(threshold, _INT64_MAX)
         else:
-            mask = (s < bound) if is_min else (s > bound)
-        return int(mask.sum())
+            mask = (values < bound) if is_min else (values > bound)
+        found = np.asarray(pd.Series(mask, copy=False).fillna(False), dtype=bool)
+        if s.dtype == object:
+            full = np.zeros(len(s), dtype=bool)
+            full[present] = found
+            return full
+        return found & present
+
+    def repeated_rows(self) -> pd.Series:
+        """True for each row whose non-null value occurs more than once."""
+        return self.series.duplicated(keep=False) & self.series.notna()
 
 
 _INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
@@ -141,32 +156,49 @@ def _rule_results(df: pd.DataFrame, rule: QualityRule, stats: dict[str, ColumnSt
     if rule.max_null_percentage is not None:
         nulls = col.nulls
         null_pct = percentage(nulls, total)
-        results.append(ClauseResult.check(
+        null_result = ClauseResult.check(
             "quality.null_percentage", rule.column,
             within_percentage(nulls, total, rule.max_null_percentage),
             expected={"max_percentage": rule.max_null_percentage},
             observed={"percentage": reported(null_pct), "count": nulls, "total": total},
             fail_message=f'Column "{rule.column}" null rate {null_pct:.2f}% exceeds {rule.max_null_percentage}%',
-        ))
+        )
+        results.append(null_result)
+        # Over the threshold, the rows counted towards it: every null.
+        failed_rows.record_failing(null_result, col.series.isna)
 
     if rule.max_duplicate_percentage is not None:
         non_null_dups = col.non_null_duplicates
         dup_pct = percentage(non_null_dups, total)
-        results.append(ClauseResult.check(
+        dup_result = ClauseResult.check(
             "quality.duplicate_percentage", rule.column,
             within_percentage(non_null_dups, total, rule.max_duplicate_percentage),
             expected={"max_percentage": rule.max_duplicate_percentage},
             observed={"percentage": reported(dup_pct), "count": non_null_dups, "total": total},
             fail_message=f'Column "{rule.column}" duplicate rate {dup_pct:.2f}% exceeds {rule.max_duplicate_percentage}%',
-        ))
+        )
+        results.append(dup_result)
+        # Over the threshold, every row of a repeated non-null value, the
+        # first one too: Akad cannot tell which of them is right.
+        failed_rows.record_failing(dup_result, col.repeated_rows)
 
-    if rule.min_value is not None:
-        results.append(_check_bound(col, rule, rule.min_value, is_min=True))
-
-    if rule.max_value is not None:
-        results.append(_check_bound(col, rule, rule.max_value, is_min=False))
+    for bound, is_min in ((rule.min_value, True), (rule.max_value, False)):
+        if bound is not None:
+            bound_result = _check_bound(col, rule, bound, is_min=is_min)
+            results.append(bound_result)
+            failed_rows.record_failing(bound_result, partial(_outside_rows, col, bound_result, bound, is_min))
 
     return results
+
+
+def _outside_rows(col: ColumnStats, result: ClauseResult, bound: float, is_min: bool) -> np.ndarray | None:
+    """The rows beyond *bound*, or None (recorded as an error) if the values
+    cannot be compared with it."""
+    try:
+        return col.outside_mask(bound, is_min=is_min)
+    except (TypeError, ValueError) as exc:
+        failed_rows.record_error(result, f"the values cannot be compared with {bound}: {exc}")
+        return None
 
 
 def _check_bound(col: ColumnStats, rule: QualityRule, bound: float, *, is_min: bool) -> ClauseResult:

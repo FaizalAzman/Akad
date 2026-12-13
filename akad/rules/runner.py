@@ -23,6 +23,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
+import numpy as np
+
+from akad import failed_rows
 from akad.models.contract import MeasureSpec, RuleMeta, violation_limits
 from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.rules import grain as grains
@@ -60,6 +63,10 @@ class CompiledRule:
     # for a rule with a violation limit: SELECT (violating rows, rows checked),
     # one row; the limit is applied to these counts instead of the keys
     row_counts: str | None = None
+    # SELECT of the "__akad_row" numbers of the primary dataset's rows behind
+    # the violations, for a row-level rule (see akad.failed_rows); run only
+    # when the rule found violations during a split or a failed-row export
+    rows_sql: str | None = None
 
 
 def columns(sql_alias: str, names: list[str]) -> str:
@@ -243,7 +250,26 @@ def run_rule(
     for note in notes:
         result.message = f"{result.message}; {note}" if result.message else f'Rule "{rule.name}": {note}'
     apply_on_fail([result], rule.on_fail)
-    return attach_rule(result, rule, keys)
+    attach_rule(result, rule, keys)
+    # FAIL, WARN or within a violation limit: the rows broke the rule.
+    if compiled.rows_sql is not None and total > 0 and failed_rows.collecting() is not None:
+        _record_rows(ctx, compiled.rows_sql, result)
+    return result
+
+
+def _record_rows(ctx: RuleContext, rows_sql: str, result: ClauseResult) -> None:
+    """Record the primary rows behind a rule's violations, under the rule
+    time limit. A query that fails is recorded as such, so a split refuses
+    instead of calling the rows valid."""
+    watchdog = ctx.watchdog()
+    try:
+        with watchdog:
+            numbers = ctx.con.execute(f'SELECT "__akad_row" FROM ({rows_sql})').fetchnumpy()["__akad_row"]
+    except Exception as exc:
+        reason = f"timed out after {watchdog.seconds:g} s" if watchdog.expired else str(exc)
+        failed_rows.record_error(result, reason)
+        return
+    failed_rows.record_rows(result, np.asarray(numbers, dtype=np.int64) - 1)
 
 
 def _flags(compiled: CompiledRule) -> list[str]:

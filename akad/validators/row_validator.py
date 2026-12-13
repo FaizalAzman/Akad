@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from akad.models.contract import DataContract, RowRule, violation_limits
+from akad.models.contract import PRIMARY_ALIAS, DataContract, RowRule, violation_limits
 from akad.models.result import ClauseResult
 from akad.rules.context import RuleContext
 from akad.rules.expr import Tolerance, guard, violated
@@ -43,6 +43,8 @@ class RowValidator(ContextValidator):
                 f"SELECT COUNT(*) FILTER (WHERE {failing}), COUNT(*) FILTER (WHERE {selected}) FROM {table} t"
             )
 
+        # The rows themselves, for a split or a failed-row export.
+        rows_sql = f'SELECT t."__akad_row" FROM {table} t WHERE {failing}' if rule.dataset == PRIMARY_ALIAS else None
         if rule.key:
             ctx.require_columns(rule.dataset, rule.key)
             keys = list(rule.key)
@@ -51,7 +53,7 @@ class RowValidator(ContextValidator):
         if keys:
             return CompiledRule(
                 f"SELECT {columns('t', keys)} FROM {table} t WHERE {failing}", keys, rule.expect,
-                row_counts=row_counts,
+                row_counts=row_counts, rows_sql=rows_sql,
             )
 
         # No key is declared: report the deterministic 1-based source row number.
@@ -60,4 +62,5 @@ class RowValidator(ContextValidator):
             ["row"],
             rule.expect,
             row_counts=row_counts,
+            rows_sql=rows_sql,
         )

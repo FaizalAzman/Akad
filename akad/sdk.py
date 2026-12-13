@@ -3,9 +3,11 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from akad import engine as eng
+from akad import failed_rows as frows
+from akad import polars_input
 from akad.contract_loader import load_contract
 from akad.errors import AkadError
 from akad.models.contract import DataContract
@@ -40,6 +42,15 @@ class DataContractValidator:
     environment variables, locations and connection options the contract may
     use. By default it is read from ``AKAD_*`` environment variables when
     :meth:`validate` runs.
+
+    *failed_rows_dir* writes the rows that failed row-level clauses, one file
+    per clause plus ``manifest.json``, into ``<failed_rows_dir>/<run_id>/`` on
+    every :meth:`validate`, :meth:`validate_dataframe` and :meth:`split`.
+    *failed_rows_format* is ``"parquet"`` (default) or ``"csv"``.
+    *failed_rows_include_values*: ``None`` (default) writes the rows' values
+    unless redaction is on, when only row numbers, clause names and rule ids
+    are written; ``True`` writes the values even under redaction; ``False``
+    never does. See :mod:`akad.failed_rows`.
     """
 
     def __init__(
@@ -57,6 +68,9 @@ class DataContractValidator:
         redact_values: bool | None = None,
         on_breach_callback: Callable[[DataContract, ValidationResult], None] | None = None,
         policy: SecurityPolicy | None = None,
+        failed_rows_dir: str | Path | None = None,
+        failed_rows_format: Literal["parquet", "csv"] = "parquet",
+        failed_rows_include_values: bool | None = None,
     ):
         if contract_path is not None and contract is not None:
             raise ValueError("Provide either contract_path or contract, not both.")
@@ -76,6 +90,14 @@ class DataContractValidator:
         self._redact_values     = redact_values
         self._on_breach_callback = on_breach_callback
         self.policy             = policy
+        self.failed_rows: frows.FailedRowsOutput | None = (
+            frows.FailedRowsOutput(failed_rows_dir, failed_rows_format, failed_rows_include_values)
+            if failed_rows_dir is not None else None
+        )
+
+    def _failed_rows_kwargs(self) -> dict[str, Any]:
+        """``failed_rows=`` for the engine, only when an export was asked for."""
+        return {} if self.failed_rows is None else {"failed_rows": self.failed_rows}
 
     @property
     def _redacting(self) -> bool:
@@ -93,7 +115,9 @@ class DataContractValidator:
         """
         with redaction_scope(self._redacting):
             if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
-                result = eng.validate(self.contract, self.extra_validators, policy=self.policy)
+                result = eng.validate(
+                    self.contract, self.extra_validators, policy=self.policy, **self._failed_rows_kwargs(),
+                )
             else:
                 result = eng.validate(
                     self.contract,
@@ -102,6 +126,7 @@ class DataContractValidator:
                     max_keys=self.max_keys,
                     fail_on_skipped=self.fail_on_skipped,
                     policy=self.policy,
+                    **self._failed_rows_kwargs(),
                 )
             return self._finalize(result)
 
@@ -129,10 +154,74 @@ class DataContractValidator:
                 periods=self.periods,
                 max_keys=self.max_keys,
                 fail_on_skipped=self.fail_on_skipped,
+                **self._failed_rows_kwargs(),
             )
             return self._finalize(result)
 
-    def _finalize(self, result: ValidationResult) -> ValidationResult:
+    def split(
+        self,
+        df: eng.FrameInput,
+        *,
+        datasets: dict[str, eng.FrameInput] | None = None,
+        reader_last_modified: float | None = None,
+    ) -> tuple[Any, Any, ValidationResult]:
+        """Validate *df* and split its rows: ``(valid, invalid, result)``.
+
+        A row is invalid if it broke at least one row-level check: a
+        non-nullable column holding NULL, a value outside ``allowed_values``,
+        a value of the wrong Python type in an object column, a value outside
+        a quality ``min_value``/``max_value``, a NULL or repeated value of a
+        failing quality ``max_null_percentage``/``max_duplicate_percentage``,
+        a business rule or a row rule that does not hold (NULL counts as not
+        holding), or a repeated key of a ``unique`` aggregate rule. The
+        check's status does not matter: rows that broke a check with
+        ``on_fail: warn`` (WARN) or a check that passed within its
+        ``max_violations``/``max_violation_percentage`` are invalid too.
+        *invalid* has an extra column, ``_akad_failed_clauses``: the names
+        of the checks the row broke (``business_rule(positive_amount)``).
+
+        Checks of the dataset as a whole (freshness, volume, periods,
+        missing or extra columns, aggregate measures, reconciliation,
+        temporal and transition rules, custom validators) do not move rows;
+        they are in *result* as usual. ``len(valid) + len(invalid)`` is
+        ``result.row_count``: with ``periods``, rows outside them are not
+        checked and are in neither frame.
+
+        pandas input gives pandas frames that keep the index; PyArrow and
+        Polars input give Arrow tables (``polars.from_arrow()`` turns them
+        back into Polars frames without a copy). A Polars frame is converted
+        to Arrow whole, every column and every row (a LazyFrame is collected
+        once). Rows are selected with a mask from what the checks computed,
+        so *df* is not copied whole (a fully valid pandas frame comes back as
+        *df* itself).
+
+        Gating: a breach does not raise (the invalid rows are the answer),
+        but ``on_error="fail"`` raises as in :meth:`validate_dataframe`, and
+        *on_breach_callback* is called as usual. Raises
+        :class:`akad.failed_rows.FailedRowsError` if the rows of a row-level
+        check could not be listed (for example a rule query that timed out).
+        The returned result is unredacted, like :meth:`validate_dataframe`'s.
+        """
+        data: eng.FrameInput = df
+        if polars_input.is_polars(data):
+            data = polars_input.frame_to_arrow(data, None)
+        with redaction_scope(self._redacting), frows.collect_rows() as rows:
+            result = eng.validate_dataframe(
+                data,
+                self.contract,
+                self.extra_validators,
+                reader_last_modified=reader_last_modified,
+                datasets=datasets,
+                periods=self.periods,
+                max_keys=self.max_keys,
+                fail_on_skipped=self.fail_on_skipped,
+                **self._failed_rows_kwargs(),
+            )
+            result = self._finalize(result, gate_breach=False)
+            valid, invalid = frows.split_frame(data, result, rows)
+        return valid, invalid, result
+
+    def _finalize(self, result: ValidationResult, *, gate_breach: bool = True) -> ValidationResult:
         # run_id and duration_ms come from the engine, which started the run.
         extra = log_fields(result.run_id, result.contract_name, contract_version=result.contract_version)
         log.info(
@@ -195,7 +284,7 @@ class DataContractValidator:
         # on_error is checked on its own, so an errored clause raises under
         # on_error: fail even when another clause failed and made the overall
         # status BREACH.
-        if result.is_breach and effective_on_breach == "fail":
+        if gate_breach and result.is_breach and effective_on_breach == "fail":
             raise DataContractBreachError(_breach_message(name, result), result=outbound)
         errored = result.errored_clauses
         if (errored or result.overall_status == OverallStatus.ERROR) and effective_on_error == "fail":
