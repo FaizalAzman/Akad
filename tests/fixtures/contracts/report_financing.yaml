@@ -1,0 +1,64 @@
+apiVersion: datacontract/v1
+kind: DataContract
+metadata:
+  name: financing_book
+  version: "2.1.0"
+  description: Financing book snapshot (evidence report fixture)
+  owner:
+    team: Risk Data
+    email: risk-data@example.com
+  tags: [bnm, financing]
+dataset:
+  format: parquet
+  location: data/financing_book.parquet
+on_breach: warn
+consumers:
+  - team: Regulatory Reporting
+    email: regrep@example.com
+schema:
+  columns:
+    - name: contract_id
+      type: string
+      nullable: false
+    - name: product
+      type: string
+      allowed_values: [murabahah, ijarah]
+volume:
+  min_rows: 1
+  max_drop_percentage: 50
+quality:
+  - column: profit_rate
+    min_value: 0
+business_rules:
+  - name: rate_cap
+    description: Profit rate at most 15 percent unless waived
+    expression: "profit_rate <= 15"
+    key: [contract_id]
+    severity: soft
+    override_column: waived
+    source:
+      doc: BNM Financing PD
+      ref: BNM/RH/PD 028-3
+      clause: "10.2"
+      status: VERIFIED
+      version_date: 2019-03-21
+  - name: future_floor
+    expression: "profit_rate >= 0"
+    effective_from: 2030-01-01
+    source:
+      doc: BNM Financing PD
+      clause: "12.1"
+      status: UNVERIFIED-NUM
+row_rules:
+  - name: rate_below_100
+    expect: "profit_rate < 100"
+    key: [contract_id]
+    source:
+      - doc: Shariah Standard 8
+        ref: SS 8
+        status: SECONDARY
+      - doc: Internal credit policy
+        status: INFERRED
+  - name: has_product
+    expect: "notnull(product)"
+    key: [contract_id]
