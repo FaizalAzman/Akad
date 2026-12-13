@@ -16,6 +16,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import yaml
+from sqlalchemy import create_engine, text
 from typer.testing import CliRunner
 
 from akad.cli import app
@@ -33,6 +34,7 @@ from akad.profiler import (
 )
 from akad.readers.base import arrow_to_pandas
 from akad.readers.parquet_reader import ParquetReader
+from akad.readers.sql_reader import SQLReader
 from akad.validators.quality_validator import QualityValidator
 from akad.validators.schema_validator import SchemaValidator
 
@@ -236,6 +238,66 @@ class TestIntegersStayIntegers:
         row = next(c for c in res.clause_results if c.clause_target == "active_amount")
         assert row.status == ClauseStatus.FAIL, row.message
         assert row.violating_keys == [{"id": 4}]
+
+
+class TestSqlReaderKeepsIntegers:
+    """The SQL reader had the same bug: pandas' default read turns an integer
+    column with a NULL into float64."""
+
+    @pytest.fixture()
+    def db_url(self, tmp_path: Path) -> str:
+        url = f"sqlite:///{(tmp_path / 't.db').as_posix()}"
+        engine = create_engine(url)
+        with engine.begin() as conn:
+            conn.execute(text(
+                "CREATE TABLE t (id INTEGER, n INTEGER, flag BOOLEAN, f REAL, s TEXT, ts DATETIME)"
+            ))
+            conn.execute(text(
+                "INSERT INTO t VALUES (:big, 1, 1, 1.5, 'a', '2024-01-01 10:00:00'), "
+                "(:big_minus_1, 2, NULL, NULL, NULL, NULL), (NULL, 3, 0, 2.5, 'b', '2024-01-02 10:00:00')"
+            ), {"big": BIG, "big_minus_1": BIG - 1})
+        engine.dispose()
+        return url
+
+    def _spec(self, url: str) -> DatasetSpec:
+        return DatasetSpec(format="sql", connection_string=url, table_name="t")
+
+    def test_integers_and_booleans_are_nullable_and_exact(self, db_url):
+        with use_policy(SecurityPolicy()):
+            df = SQLReader().read(self._spec(db_url))
+        assert str(df["id"].dtype) == "Int64"
+        assert str(df["n"].dtype) == "Int64"
+        assert str(df["flag"].dtype) == "boolean"
+        assert df["id"].tolist()[:2] == [BIG, BIG - 1]
+        assert df["id"].isna().tolist() == [False, False, True]
+
+    def test_other_columns_keep_the_default_dtypes(self, db_url):
+        engine = create_engine(db_url)
+        with engine.connect() as conn:
+            default = pd.read_sql_table("t", conn)
+        engine.dispose()
+        with use_policy(SecurityPolicy()):
+            df = SQLReader().read(self._spec(db_url))
+        for column in ("f", "s", "ts"):
+            assert df[column].dtype == default[column].dtype, column
+            pd.testing.assert_series_equal(df[column], default[column])
+
+    def test_no_false_duplicates_and_max_value_breach_found(self, db_url):
+        contract = DataContract.model_validate({
+            "apiVersion": "datacontract/v1",
+            "kind": "DataContract",
+            "metadata": {"name": "t", "version": "1.0.0", "owner": {"team": "t", "email": "t@example.com"}},
+            "dataset": {"format": "sql", "connection_string": db_url, "table_name": "t"},
+            "schema": {"columns": [{"name": "id", "type": "long"}, {"name": "flag", "type": "boolean"}]},
+            "quality": [{"column": "id", "max_duplicate_percentage": 0, "max_value": BIG - 1}],
+        })
+        res = validate(contract, policy=SecurityPolicy())
+        assert res.overall_status == OverallStatus.BREACH, res.error_message
+        assert _clauses(res, "quality.duplicate_percentage")[0].status == ClauseStatus.PASS
+        max_clause = _clauses(res, "quality.max_value")[0]
+        assert max_clause.status == ClauseStatus.FAIL
+        assert max_clause.observed == str(BIG)
+        assert all(c.status == ClauseStatus.PASS for c in _clauses(res, "schema.column_type"))
 
 
 # ─── 3. Duplicate column names ───────────────────────────────────────────────

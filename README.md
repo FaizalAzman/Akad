@@ -47,7 +47,7 @@ These rules run on an in-memory DuckDB session with no file, network or extensio
 ### Dataset Formats & Scale
 
 - **Parquet** (files, directories and hive-partitioned directories, local + S3/remote, via `pyarrow.dataset`) with automatic column pruning (`required_columns`) and filter pushdown. Integer and boolean columns arrive as nullable pandas dtypes (`Int64`, `boolean`), so a null never turns integers into floats
-- **SQL** (any SQLAlchemy database) with `${ENV_VAR}` interpolation in `connection_string` (only variables the operator allows with `AKAD_ALLOWED_ENV_VARS`), `schema.table` support, and automatic engine disposal
+- **SQL** (any SQLAlchemy database; integer and boolean columns as nullable dtypes too) with `${ENV_VAR}` interpolation in `connection_string` (only variables the operator allows with `AKAD_ALLOWED_ENV_VARS`), `schema.table` support, and automatic engine disposal
 - **Apache Iceberg** (`pip install "akad-framework[iceberg]"`) with snapshot-timestamp freshness
 - **Pluggable readers** via `akad.register_reader(fmt, cls)`
 - **In-memory** `DataContractValidator.validate_dataframe()` supporting pandas DataFrames and PyArrow `Table`/`RecordBatch`
