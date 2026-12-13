@@ -200,4 +200,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow, [SECURITY.md](SECURITY.
 
 [MIT](LICENSE) © Faizal Azman
 
-*akad-framework v3.3.0*
+*akad-framework v3.4.0*
