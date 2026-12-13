@@ -321,7 +321,7 @@
     },
     "ColumnSpec": {
       "additionalProperties": false,
-      "description": "One column of the schema.\n\n``on_fail`` applies to every check of the column (exists, type, nullable,\nallowed values); unset, the column follows ``schema.on_fail``.\n``max_violations`` / ``max_violation_percentage`` let up to that many rows\n(or that share of all rows) hold a value outside ``allowed_values``.",
+      "description": "One column of the schema.\n\n``on_fail`` applies to every check of the column (exists, type, nullable,\nallowed values); unset, the column follows ``schema.on_fail``.\n``max_violations`` / ``max_violation_percentage`` let up to that many rows\n(or that share of all rows) hold a value outside ``allowed_values``.\n``classification`` says how sensitive the column's values are (see\n:data:`Classification`); unset, the column is unclassified.",
       "properties": {
         "allowed_values": {
           "anyOf": [
@@ -350,6 +350,23 @@
           ],
           "default": null,
           "title": "Allowed Values"
+        },
+        "classification": {
+          "anyOf": [
+            {
+              "enum": [
+                "public",
+                "confidential",
+                "pii"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Classification"
         },
         "description": {
           "anyOf": [
