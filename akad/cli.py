@@ -90,13 +90,16 @@ def _use_utf8_output() -> None:
 
 
 class _SkipReportedRunErrors(logging.Filter):
-    """Drop the engine's run-level error record ("Validation error ...").
+    """Drop the engine's run-level error record ("Validation error ...") and
+    the SDK's record of checks that failed with ``on_fail: warn``.
 
-    The CLI prints the same error in the result, so at the default log level
-    it would appear twice. ``--log-level info`` or ``debug`` keeps it.
+    The CLI prints both in the result, so at the default log level they would
+    appear twice. ``--log-level info`` or ``debug`` keeps them.
     """
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if record.name == "akad.sdk" and hasattr(record, "akad_warned_clauses"):
+            return False
         return not (record.name == "akad.engine" and getattr(record, "akad_status", None) == OverallStatus.ERROR.value)
 
 
@@ -266,7 +269,8 @@ def validate(
     Exit codes: 0 compliant, 1 breach, 2 contract or dataset could not be evaluated,
     or a report or results file could not be written.
     A result with both failed and errored clauses is a breach: exit 1, with the
-    errored clauses listed. The contract's on_breach and on_error do not change
+    errored clauses listed. Checks set to on_fail: warn that fail are listed
+    under "Warnings" and do not change the exit code. The contract's on_breach and on_error do not change
     the exit code; --on-breach warn and --on-error warn do (exit 0).
     With redaction on, the report and the results files carry the redacted result.
     """
@@ -547,11 +551,14 @@ def _print_result(result: ValidationResult, output: TextOrJson) -> None:
         typer.echo(json.dumps(result.to_dict(), indent=2))
     else:
         icon = "✓" if result.overall_status.value == "COMPLIANT" else "✗"
-        typer.echo(f"{icon} {result.contract_name} v{result.contract_version}: {result.overall_status.value}")
+        warned = result.warned_clauses
+        note = f" ({len(warned)} warning(s))" if warned else ""
+        typer.echo(f"{icon} {result.contract_name} v{result.contract_version}: {result.overall_status.value}{note}")
         if result.error_message:
             typer.echo(f"Error: {result.error_message}")
         for heading, clauses in (("Failed clauses:", result.failed_clauses),
-                                 ("Errored clauses:", result.errored_clauses)):
+                                 ("Errored clauses:", result.errored_clauses),
+                                 ("Warnings (on_fail: warn, not a breach):", warned)):
             if clauses:
                 typer.echo(heading)
                 for c in clauses:

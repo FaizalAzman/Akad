@@ -10,7 +10,7 @@ from akad.trace import COLUMNS, NO_SOURCE, to_csv, to_markdown, trace_rows
 
 runner = CliRunner()
 
-HEADER = "clause,doc,ref,status,rule,rule_type,severity,effective_from,effective_to"
+HEADER = "clause,doc,ref,status,rule,rule_type,severity,effective_from,effective_to,on_fail"
 
 
 def contract_dict() -> dict:
@@ -82,7 +82,7 @@ class TestTraceRows:
         assert first == {
             "clause": "FR-1", "doc": "ifrs9", "ref": "MFRS 9", "status": "UNVERIFIED-NUM",
             "rule": "RI-24", "rule_type": "aggregate", "severity": "soft",
-            "effective_from": "2023-01-01", "effective_to": "2025-12-31",
+            "effective_from": "2023-01-01", "effective_to": "2025-12-31", "on_fail": "fail",
         }
 
     def test_business_rule_defaults(self):
@@ -90,6 +90,7 @@ class TestTraceRows:
         assert row["severity"] == "hard"
         assert row["effective_from"] == ""
         assert row["effective_to"] == ""
+        assert row["on_fail"] == "fail"
 
     def test_clause_missing_inside_a_source(self):
         raw = contract_dict()

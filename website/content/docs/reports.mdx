@@ -69,6 +69,7 @@ One `<testsuites>` root with one `<testsuite>` per run, named after the contract
 | `FAIL` | `<failure>` |
 | `ERROR` | `<error>` |
 | `SKIPPED` | `<skipped>` |
+| `WARN` (a check set to `on_fail: warn`) | passes, with the status and message in `<system-out>`: a warning is not a breach |
 | any other status (added in a later release) | passes, with the status and message in `<system-out>` |
 
 - A test case is named `clause_type(target)` (`quality.min_value(amount)`, `row_rule(rate_cap)`), the same names as in Akad's exception messages, and its `classname` is `akad.<contract name>`.

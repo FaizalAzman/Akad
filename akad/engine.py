@@ -548,7 +548,7 @@ def _validate_frame(
     table, df = _split_input(df, contract, extra_validators)
     # A repeated column name is a FAIL of its own; every check then reads the
     # first column of that name instead of failing on an ambiguous lookup.
-    duplicate_results = duplicate_column_results(df)
+    duplicate_results = duplicate_column_results(df, contract.schema_.on_fail if contract.schema_ else None)
     df = first_occurrences(df)
     normalized_datasets = {k: _context_dataset(v) for k, v in (datasets or {}).items()}
 
@@ -585,32 +585,19 @@ def _validate_frame(
             )
         )
 
-    has_fail    = any(r.status == ClauseStatus.FAIL    for r in all_clause_results)
-    has_error   = any(r.status == ClauseStatus.ERROR   for r in all_clause_results)
-    has_skipped = any(r.status == ClauseStatus.SKIPPED for r in all_clause_results)
-
-    if has_fail or (fail_on_skipped and has_skipped):
-        overall = OverallStatus.BREACH
-    elif has_error:
-        overall = OverallStatus.ERROR
-    else:
-        overall = OverallStatus.COMPLIANT
-
-    failed = sum(1 for r in all_clause_results if r.status == ClauseStatus.FAIL)
-    errored = sum(1 for r in all_clause_results if r.status == ClauseStatus.ERROR)
+    overall = overall_status(all_clause_results, fail_on_skipped=fail_on_skipped)
+    counts = {s.value: sum(1 for r in all_clause_results if r.status == s) for s in ClauseStatus}
     log.info(
-        "Validated run_id=%s contract=%s version=%s status=%s rows=%d failed=%d errored=%d",
+        "Validated run_id=%s contract=%s version=%s status=%s rows=%d failed=%d errored=%d warned=%d",
         _run_id(),
         contract.metadata.name,
         contract.metadata.version,
         overall.value,
         row_count,
-        failed,
-        errored,
-        extra=_log_extra(
-            contract, status=overall.value, row_count=row_count,
-            clause_counts={s.value: sum(1 for r in all_clause_results if r.status == s) for s in ClauseStatus},
-        ),
+        counts[ClauseStatus.FAIL.value],
+        counts[ClauseStatus.ERROR.value],
+        counts[ClauseStatus.WARN.value],
+        extra=_log_extra(contract, status=overall.value, row_count=row_count, clause_counts=counts),
     )
 
     return ValidationResult(
@@ -622,6 +609,19 @@ def _validate_frame(
         clause_results=all_clause_results,
         row_count=row_count,
     )
+
+
+def overall_status(clauses: list[ClauseResult], *, fail_on_skipped: bool = False) -> OverallStatus:
+    """The run's status from its clauses: ``BREACH`` if any clause is FAIL
+    (or SKIPPED, with *fail_on_skipped*), else ``ERROR`` if any is ERROR, else
+    ``COMPLIANT``. WARN clauses (checks with ``on_fail: warn``) never make a
+    breach: a run whose only failures are warnings is COMPLIANT."""
+    statuses = {ClauseStatus(c.status) for c in clauses}
+    if ClauseStatus.FAIL in statuses or (fail_on_skipped and ClauseStatus.SKIPPED in statuses):
+        return OverallStatus.BREACH
+    if ClauseStatus.ERROR in statuses:
+        return OverallStatus.ERROR
+    return OverallStatus.COMPLIANT
 
 
 def _run_row_validators(

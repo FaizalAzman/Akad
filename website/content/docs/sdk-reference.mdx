@@ -74,6 +74,8 @@ except DataContractError as exc:
     raise
 ```
 
+Clauses with status `WARN` (checks set to [`on_fail: warn`](./contract-reference.mdx#on_fail-and-violation-limits)) never raise and never call `on_breach_callback`, whatever `on_breach` says: a run whose only failures are warnings is `COMPLIANT`. Akad logs one warning on `akad.sdk` naming them (`Contract "sales": 2 check(s) failed with on_fail: warn (not a breach): ...`); read `result.warned_clauses` to act on them.
+
 Under `on_breach: warn`, `DataContractBreachError` is not raised—check `result.overall_status` directly. `DataContractEvaluationError` still raises when `on_error="fail"` and the dataset could not be read or any clause errored, also when another clause failed and the status is `BREACH`; the message then names the failed clauses too. When `on_error` is not set it follows `on_breach`. What is raised for a result with an errored clause:
 
 | `on_breach` | `on_error` | Errored clause only (`ERROR`) | Errored and failed clauses (`BREACH`) |
@@ -118,11 +120,12 @@ result.is_breach           # bool
 result.row_count           # int
 result.failed_clauses      # List[ClauseResult] — status FAIL
 result.errored_clauses     # List[ClauseResult] — status ERROR (a rule that couldn't be evaluated)
+result.warned_clauses      # List[ClauseResult] — status WARN (a failed check set to on_fail: warn)
 result.error_message       # str | None — set when the dataset couldn't be read
 result.run_id              # str — 32 hex characters, set by the engine when the run starts
 result.validated_at        # datetime (UTC) — start of the run
 result.duration_ms         # float
-result.clause_counts       # {"PASS": 12, "FAIL": 1, "SKIPPED": 0, "ERROR": 0}
+result.clause_counts       # {"PASS": 12, "FAIL": 1, "SKIPPED": 0, "ERROR": 0, "WARN": 0}
 result.to_dict()           # the documented JSON form; ValidationResult.from_dict() reads it back
 result.to_html(contract)   # str: self-contained HTML evidence report (contract optional)
 result.to_markdown(contract)  # str: the same report in Markdown (contract optional)
@@ -240,7 +243,7 @@ DataContractValidator(
 ).validate()
 ```
 
-Put JSON objects in `expected` and `observed`, as the built-in clauses do (see [Result format](./result-format.mdx#expected-and-observed)). Under redaction a custom clause's `observed` is masked whole, because Akad cannot know which of its keys hold values from the data.
+Put JSON objects in `expected` and `observed`, as the built-in clauses do (see [Result format](./result-format.mdx#expected-and-observed)). A custom validator may return `ClauseStatus.WARN` for a failure that should be reported without making a breach. Under redaction a custom clause's `observed` is masked whole, because Akad cannot know which of its keys hold values from the data.
 
 ## `akad.profiler` — programmatic contract inference
 

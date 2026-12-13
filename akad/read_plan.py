@@ -58,6 +58,7 @@ _NESTED_FIELDS = frozenset({
 _OTHER_FIELDS = frozenset({
     "dataset", "name", "description", "source", "severity", "effective_from", "effective_to", "tolerance",
     "kind", "missing", "from_", "to", "forbid", "allowed_transitions", "max", "min",
+    "on_fail", "max_violations", "max_violation_percentage",
 })
 
 #: The most distinct values of a text or integer period column a filter lists;

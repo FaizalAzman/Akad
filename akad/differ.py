@@ -7,8 +7,10 @@ The rule applied throughout: loosening a producer guarantee is breaking
 (a consumer that relied on the old, stricter guarantee may now fail);
 tightening one is non-breaking (anything that satisfied the new, stricter
 guarantee also satisfied the old, looser one). Raising a maximum, lowering a
-minimum, removing a check and moving a gate from ``fail`` to ``warn`` are all
-loosening, so all are BREAKING. Any change to the definition of an aggregate,
+minimum, removing a check, moving a gate or a check's ``on_fail`` from
+``fail`` to ``warn``, and letting a check tolerate more violating rows
+(``max_violations``, ``max_violation_percentage``) are all loosening, so all
+are BREAKING. Any change to the definition of an aggregate,
 reconciliation, temporal or transition rule, or to the periods, is
 conservatively breaking, because strictness cannot be judged statically.
 
@@ -176,6 +178,54 @@ class _OnError(_Leaf):
 
 
 @dataclass(frozen=True)
+class _OnFail(_Leaf):
+    """A check's ``on_fail``: ``fail`` to ``warn`` loosens (a failure of the
+    check no longer makes a breach). Unset means ``fail``, except on a column,
+    which then follows ``schema.on_fail`` (*inherits_schema*)."""
+
+    inherits_schema: bool = False
+
+    def _effective(self, value: Any, contract: DataContract) -> str:
+        if value is not None:
+            return str(value)
+        if self.inherits_schema and contract.schema_ is not None:
+            return contract.schema_.on_fail
+        return "fail"
+
+    def classify(self, path: str, old: Any, new: Any, ctx: _Context) -> DiffEntry:
+        effective_old, effective_new = self._effective(old, ctx.old), self._effective(new, ctx.new)
+        message = f"changed from {old!r} to {new!r}"
+        if old is None or new is None:
+            message += f" (in effect: {effective_old!r} -> {effective_new!r})"
+        if _gate_loosened(effective_old, effective_new):
+            return DiffEntry(_BREAKING, path, f"{message}: a failure no longer breaches the contract")
+        return DiffEntry(_NON_BREAKING, path, message)
+
+
+@dataclass(frozen=True)
+class _ViolationLimit(_Leaf):
+    """``max_violations`` / ``max_violation_percentage``. Unset means no
+    violating row is tolerated, so setting a limit above 0 or raising it
+    loosens, and removing it or lowering it tightens."""
+
+    unit: str
+
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        if old is None:
+            severity = _BREAKING if new > 0 else _NON_BREAKING
+            return DiffEntry(severity, path, f"now tolerates up to {new}{self.unit}")
+        if new is None:
+            return DiffEntry(_NON_BREAKING, path, f"limit removed (was {old}{self.unit}): no violation is tolerated")
+        loosened = new > old
+        return DiffEntry(_BREAKING if loosened else _NON_BREAKING, path, f"changed from {old} to {new}{self.unit}")
+
+
+_ROW_LIMIT     = _ViolationLimit(" violating row(s)")
+_PERCENT_LIMIT = _ViolationLimit("% violating rows")
+_LIMITS: dict[str, _Leaf] = {"max_violations": _ROW_LIMIT, "max_violation_percentage": _PERCENT_LIMIT}
+
+
+@dataclass(frozen=True)
 class _AllowedValues(_Leaf):
     def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
         old_set, new_set = set(old or []), set(new or [])
@@ -273,9 +323,14 @@ def _business_rule_summary(path: str, old: Any, new: Any, entries: list[DiffEntr
         if field == "key":
             # The key only names the reported rows: which rows pass is unchanged.
             out.append(DiffEntry(_NON_BREAKING, path, f"key changed from {old.key} to {new.key}"))
+        elif field in _CHECK_LEVEL_FIELDS:
+            out.append(DiffEntry(_NON_BREAKING, path, f"{field} {fields[field].message}"))
         else:
             out.append(DiffEntry(_NON_BREAKING, path, f"{field} changed"))
     return out
+
+
+_CHECK_LEVEL_FIELDS = frozenset({"on_fail", "max_violations", "max_violation_percentage"})
 
 
 def _periods_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
@@ -322,6 +377,7 @@ _RULE_META_FIELDS: dict[str, _Policy] = {
     "effective_from":  _ALWAYS,
     "effective_to":    _ALWAYS,
     "tolerance":       _ALWAYS,
+    "on_fail":         _OnFail(),
 }
 
 # The definition of each rule type. Whether a changed expression, measure,
@@ -369,6 +425,7 @@ _POLICY: dict[str, _Policy] = {
 
     "schema":                          _Section(),
     "schema.enforce_no_extra_columns": _Flag(true_is_stricter=True, default=False),
+    "schema.on_fail":                  _OnFail(),
     "schema.columns":                  _Keyed("column", identity="name"),
     "schema.columns.*.name":           _IDENTITY,
     "schema.columns.*.type":           _Fixed(_BREAKING, template="type changed from {old} to {new}"),
@@ -380,6 +437,8 @@ _POLICY: dict[str, _Policy] = {
     "schema.columns.*.description":    _INFO,
     "schema.columns.*.allowed_values": _AllowedValues(),
     "schema.columns.*.timezone_aware": _Requirement(),
+    "schema.columns.*.on_fail":        _OnFail(inherits_schema=True),
+    **_prefixed("schema.columns.*", _LIMITS),
 
     "freshness":                         _Section(),
     "freshness.max_age_hours":           _Bound(higher_is_looser=True),
@@ -388,6 +447,7 @@ _POLICY: dict[str, _Policy] = {
     "freshness.max_future_skew_minutes": _Bound(higher_is_looser=True),
     # `unit` decides which instant each check_column value means.
     "freshness.unit":                    _Fixed(_BREAKING, template="epoch unit changed from {old} to {new}"),
+    "freshness.on_fail":                 _OnFail(),
 
     "volume":                      _Section(),
     "volume.min_rows":             _Bound(higher_is_looser=False),
@@ -395,6 +455,7 @@ _POLICY: dict[str, _Policy] = {
     "volume.scope":                _ALWAYS,   # a different set of rows is counted
     "volume.max_drop_percentage":  _Bound(higher_is_looser=True),
     "volume.max_spike_percentage": _Bound(higher_is_looser=True),
+    "volume.on_fail":              _OnFail(),
 
     "quality":                            _Keyed("quality rule", identity="column"),
     "quality.*.column":                   _IDENTITY,
@@ -402,11 +463,14 @@ _POLICY: dict[str, _Policy] = {
     "quality.*.max_duplicate_percentage": _Bound(higher_is_looser=True),
     "quality.*.min_value":                _Bound(higher_is_looser=False),
     "quality.*.max_value":                _Bound(higher_is_looser=True),
+    "quality.*.on_fail":                  _OnFail(),
+    **_prefixed("quality.*", _LIMITS),
 
     "business_rules": _Keyed("business rule", identity="name", summary=_business_rule_summary),
     **_prefixed("business_rules.*", _RULE_META_FIELDS),
     "business_rules.*.expression": _ALWAYS,
     "business_rules.*.key":        _INFO,   # names the reported rows; which rows pass is unchanged
+    **_prefixed("business_rules.*", _LIMITS),
 
     "datasets": _Keyed("dataset"),
     **_prefixed("datasets.*", _DATASET_FIELDS),
@@ -422,6 +486,7 @@ _POLICY: dict[str, _Policy] = {
         for section, own in _RULE_SECTIONS.items()
         for field, policy in {**_RULE_META_FIELDS, **dict.fromkeys(own, _ALWAYS)}.items()
     },
+    **_prefixed("row_rules.*", _LIMITS),
 }
 
 

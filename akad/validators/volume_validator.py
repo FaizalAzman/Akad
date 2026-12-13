@@ -6,7 +6,7 @@ from typing import Any
 import pandas as pd
 
 from akad.models.contract import DataContract
-from akad.models.result import ClauseResult, ClauseStatus
+from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.rules import grain as grains
 from akad.validators.base import Validator
 from akad.validators.percent import percentage, reported, within_percentage
@@ -65,7 +65,7 @@ class VolumeValidator(Validator):
         if contract.volume.max_drop_percentage is not None or contract.volume.max_spike_percentage is not None:
             results.extend(_check_volume_trends(df if full_df is None else full_df, contract, batch))
 
-        return results
+        return apply_on_fail(results, contract.volume.on_fail)
 
 
 def _trend_limits(contract: DataContract) -> list[tuple[str, float, str]]:

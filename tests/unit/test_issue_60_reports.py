@@ -195,14 +195,16 @@ class TestHtml:
         for expected in (
             "0123456789abcdef0123456789abcdef", "2026-12-13T09:30:00+00:00", "1234 ms", "data/financing_book.parquet",
             "Risk Data <risk-data@example.com>", "Regulatory Reporting <regrep@example.com>", "bnm, financing",
-            "on_breach: warn", "schema_version 1.0", "waived", "2030-01-01 to ...",
+            "on_breach: warn", "schema_version 1.1", "waived", "2030-01-01 to ...",
         ):
             assert expected in cells, expected
         sources = " ".join(page.text["li"])
         assert "BNM Financing PD, ref BNM/RH/PD 028-3, clause 10.2 (VERIFIED, version 2019-03-21)" in sources
         assert "Internal credit policy (INFERRED)" in sources
         badges = [a for a in page.named("span") if "status" in (a.get("class") or "").split()]
-        assert {a["class"] for a in badges} >= {"status s-pass", "status s-fail", "status s-error", "status s-skipped"}
+        assert {a["class"] for a in badges} >= {
+            "status s-pass", "status s-fail", "status s-error", "status s-skipped", "status s-warn",
+        }
         assert "".join(page.text["caption"]).count("Violating keys") == 2
         assert re.search(r"<th scope=\"row\">Overall status</th><td>BREACH</td>", text)
 
@@ -338,7 +340,9 @@ class TestJunit:
         assert len(cases) == len(result.clause_results)
         for case, clause in zip(cases, result.clause_results, strict=True):
             outcome = [c.tag for c in case]
-            expected = {"FAIL": ["failure"], "ERROR": ["error"], "SKIPPED": ["skipped"], "PASS": []}[clause.status]
+            expected = {
+                "FAIL": ["failure"], "ERROR": ["error"], "SKIPPED": ["skipped"], "PASS": [], "WARN": ["system-out"],
+            }[clause.status]
             assert outcome == expected, case.get("name")
             assert case.get("classname") == "akad.financing_book"
         names = [c.get("name") for c in cases]
@@ -355,17 +359,27 @@ class TestJunit:
         assert "Source: BNM Financing PD, ref BNM/RH/PD 028-3, clause 10.2" in (failure.text or "")
         assert "contract_id=C2" in (failure.text or "")
 
-    def test_unknown_status_passes_with_a_note(self, result):
-        """A status added later (WARN, #58) is a passing test with a note."""
-        warn = replace(result.clause_results[0], status="WARN", message="close to the limit")
+    def test_warn_passes_with_a_note(self, result):
+        """WARN (#58, a check set to on_fail: warn) is a passing test with a note."""
+        warn = replace(result.clause_results[0], status=ClauseStatus.WARN, message="close to the limit")
         res = replace(result, clause_results=[warn, *result.clause_results[1:]])
         root = _check_junit(to_junit_xml(res))
         case = root.find("testsuite/testcase")
         assert case is not None and [c.tag for c in case] == ["system-out"]
         assert (case.findtext("system-out") or "").startswith("Status WARN: close to the limit")
+        assert '<span class="status s-warn">WARN</span>' in to_html(res)
+
+    def test_unknown_status_passes_with_a_note(self, result):
+        """A status added in a later release is a passing test with a note."""
+        later = replace(result.clause_results[0], status="LATER", message="a new status")
+        res = replace(result, clause_results=[later, *result.clause_results[1:]])
+        root = _check_junit(to_junit_xml(res))
+        case = root.find("testsuite/testcase")
+        assert case is not None and [c.tag for c in case] == ["system-out"]
+        assert (case.findtext("system-out") or "").startswith("Status LATER: a new status")
         # The reports show it too, with the neutral style.
-        assert '<span class="status s-other">WARN</span>' in to_html(res)
-        assert "1 WARN" in to_markdown(res)
+        assert '<span class="status s-other">LATER</span>' in to_html(res)
+        assert "1 LATER" in to_markdown(res)
 
     def test_run_error_is_one_errored_test(self):
         failed = ValidationResult(

@@ -23,11 +23,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
-from akad.models.contract import MeasureSpec, RuleMeta
-from akad.models.result import ClauseResult, ClauseStatus
+from akad.models.contract import MeasureSpec, RuleMeta, violation_limits
+from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.rules import grain as grains
 from akad.rules.context import ENV_RULE_TIMEOUT, RuleContext, RuleEvaluationError
 from akad.rules.expr import Scope, guard, quote
+from akad.validators.percent import limit_observed, limit_text, percentage, within_violation_limit
 
 _T = TypeVar("_T")
 
@@ -56,6 +57,9 @@ class CompiledRule:
     # (dataset, key columns) joined by the rule: rows with a NULL key value
     # are counted and reported in the result's message
     null_keys: list[tuple[str, list[str]]] = field(default_factory=list)
+    # for a rule with a violation limit: SELECT (violating rows, rows checked),
+    # one row; the limit is applied to these counts instead of the keys
+    row_counts: str | None = None
 
 
 def columns(sql_alias: str, names: list[str]) -> str:
@@ -160,7 +164,8 @@ def run_rule(
     compile_rule: Callable[[Any, RuleContext], CompiledRule],
 ) -> ClauseResult:
     """Compile and run one rule. Any failure becomes an ERROR result, and so
-    does a rule that runs longer than the context's time limit."""
+    does a rule that runs longer than the context's time limit. A violated
+    rule with ``on_fail: warn`` is WARN instead of FAIL."""
     watchdog = ctx.watchdog()
     error_expected = {"violating_keys": 0}
     try:
@@ -175,6 +180,7 @@ def run_rule(
             if compiled.error_flag is not None and flagged[compiled.error_flag[0]]:
                 column, message = compiled.error_flag
                 raise RuleEvaluationError(message.replace("{n}", str(flagged[column])))
+            counts = ctx.con.execute(compiled.row_counts).fetchone() if compiled.row_counts else None
     except Exception as exc:
         if watchdog.expired:
             return attach_rule(ClauseResult(
@@ -208,11 +214,25 @@ def run_rule(
     ]
     clauses = ", ".join(s.clause for s in rule.sources if s.clause)
     suffix = f" [{clauses}]" if clauses else ""
+    passed = total == 0
+    observed: dict[str, int | float] = {"violating_keys": total}
+    fail_message = f'Rule "{rule.name}" violated by {total} key(s){suffix}'
+    if counts is not None:
+        # A violation limit counts violating rows against the rows checked.
+        violating, checked = int(counts[0] or 0), int(counts[1] or 0)
+        max_violations = getattr(rule, "max_violations", None)
+        max_percentage = getattr(rule, "max_violation_percentage", None)
+        passed = within_violation_limit(violating, checked, max_violations, max_percentage)
+        observed = {**observed, **limit_observed(violating, checked)}
+        fail_message = (
+            f'Rule "{rule.name}" violated by {violating} row(s) ({percentage(violating, checked):.2f}%), '
+            f"more than the {limit_text(max_violations, max_percentage)} allowed{suffix}"
+        )
     result = ClauseResult.check(
-        clause_type, rule.name, total == 0,
-        expected={"violating_keys": 0, "assertion": compiled.expected},
-        observed={"violating_keys": total},
-        fail_message=f'Rule "{rule.name}" violated by {total} key(s){suffix}',
+        clause_type, rule.name, passed,
+        expected={"violating_keys": 0, "assertion": compiled.expected, **violation_limits(rule)},
+        observed=observed,
+        fail_message=fail_message,
     )
     notes = [
         f'measure "{label}" is NULL in {flagged[column]} of these key(s) because every value it read is NULL; '
@@ -222,6 +242,7 @@ def run_rule(
     notes += [n for n in (ctx.skipped_note(compiled.skips_unperiodised), ctx.null_key_note(compiled.null_keys)) if n]
     for note in notes:
         result.message = f"{result.message}; {note}" if result.message else f'Rule "{rule.name}": {note}'
+    apply_on_fail([result], rule.on_fail)
     return attach_rule(result, rule, keys)
 
 

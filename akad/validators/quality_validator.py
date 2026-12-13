@@ -1,14 +1,22 @@
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import numpy as np
 import pandas as pd
 
-from akad.models.contract import DataContract
-from akad.models.result import ClauseResult, ClauseStatus
+from akad.models.contract import DataContract, QualityRule, violation_limits
+from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.validators.base import Validator
-from akad.validators.percent import percentage, reported, within_percentage
+from akad.validators.percent import (
+    limit_observed,
+    limit_text,
+    percentage,
+    reported,
+    within_percentage,
+    within_violation_limit,
+)
 from akad.validators.schema_validator import first_occurrences
 
 
@@ -56,6 +64,34 @@ class ColumnStats:
             s = s.dropna()
         return s.min() if is_min else s.max()
 
+    def outside(self, bound: float, *, is_min: bool) -> int:
+        """The non-null values below *bound* (``is_min``) or above it.
+        Integer columns are compared exactly, also beyond 2**53. Raises
+        TypeError if the values cannot be compared with a number."""
+        s = self.series
+        if s.dtype == object:
+            s = s.dropna()
+        if pd.api.types.is_integer_dtype(s.dtype) and math.isfinite(bound):
+            # v < 2.5 is v < 3 for an integer v. Compare with a Python int,
+            # which NumPy does exactly, instead of rounding v to a float.
+            present = int(s.notna().sum())
+            if is_min:
+                threshold = math.ceil(bound)
+                if threshold > _INT64_MAX:
+                    return present
+                mask = s < max(threshold, _INT64_MIN)
+            else:
+                threshold = math.floor(bound)
+                if threshold < _INT64_MIN:
+                    return present
+                mask = s > min(threshold, _INT64_MAX)
+        else:
+            mask = (s < bound) if is_min else (s > bound)
+        return int(mask.sum())
+
+
+_INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
+
 
 class QualityValidator(Validator):
     def validate(
@@ -70,72 +106,83 @@ class QualityValidator(Validator):
         stats: dict[str, ColumnStats] = {}
 
         for rule in contract.quality:
-            if rule.column not in df.columns:
-                results.append(ClauseResult(
-                    clause_type="quality",
-                    clause_target=rule.column,
-                    status=ClauseStatus.FAIL,
-                    expected={"present": True},
-                    observed={"present": False},
-                    message=f'Quality rule failed: column "{rule.column}" not found',
-                ))
-                continue
-
-            col = stats.get(rule.column)
-            if col is None:
-                col = stats[rule.column] = ColumnStats(df[rule.column])
-            total = col.total
-            if total == 0:
-                results.append(ClauseResult(
-                    clause_type="quality",
-                    clause_target=rule.column,
-                    status=ClauseStatus.SKIPPED,
-                    expected={"present": True},
-                    observed={"reason": "0 rows"},
-                    message=f'Quality rule skipped: column "{rule.column}" has 0 rows',
-                ))
-                continue
-
-            if rule.max_null_percentage is not None:
-                nulls = col.nulls
-                null_pct = percentage(nulls, total)
-                results.append(ClauseResult.check(
-                    "quality.null_percentage", rule.column,
-                    within_percentage(nulls, total, rule.max_null_percentage),
-                    expected={"max_percentage": rule.max_null_percentage},
-                    observed={"percentage": reported(null_pct), "count": nulls, "total": total},
-                    fail_message=f'Column "{rule.column}" null rate {null_pct:.2f}% exceeds {rule.max_null_percentage}%',
-                ))
-
-            if rule.max_duplicate_percentage is not None:
-                non_null_dups = col.non_null_duplicates
-                dup_pct = percentage(non_null_dups, total)
-                results.append(ClauseResult.check(
-                    "quality.duplicate_percentage", rule.column,
-                    within_percentage(non_null_dups, total, rule.max_duplicate_percentage),
-                    expected={"max_percentage": rule.max_duplicate_percentage},
-                    observed={"percentage": reported(dup_pct), "count": non_null_dups, "total": total},
-                    fail_message=f'Column "{rule.column}" duplicate rate {dup_pct:.2f}% exceeds {rule.max_duplicate_percentage}%',
-                ))
-
-            if rule.min_value is not None:
-                results.append(_check_bound(col, rule.column, rule.min_value, is_min=True))
-
-            if rule.max_value is not None:
-                results.append(_check_bound(col, rule.column, rule.max_value, is_min=False))
+            results.extend(apply_on_fail(_rule_results(df, rule, stats), rule.on_fail))
 
         return results
 
 
-def _check_bound(col: ColumnStats, column: str, bound: float, *, is_min: bool) -> ClauseResult:
+def _rule_results(df: pd.DataFrame, rule: QualityRule, stats: dict[str, ColumnStats]) -> list[ClauseResult]:
+    """The clauses of one quality entry; *stats* is shared by the entries."""
+    if rule.column not in df.columns:
+        return [ClauseResult(
+            clause_type="quality",
+            clause_target=rule.column,
+            status=ClauseStatus.FAIL,
+            expected={"present": True},
+            observed={"present": False},
+            message=f'Quality rule failed: column "{rule.column}" not found',
+        )]
+
+    col = stats.get(rule.column)
+    if col is None:
+        col = stats[rule.column] = ColumnStats(df[rule.column])
+    total = col.total
+    if total == 0:
+        return [ClauseResult(
+            clause_type="quality",
+            clause_target=rule.column,
+            status=ClauseStatus.SKIPPED,
+            expected={"present": True},
+            observed={"reason": "0 rows"},
+            message=f'Quality rule skipped: column "{rule.column}" has 0 rows',
+        )]
+
+    results: list[ClauseResult] = []
+    if rule.max_null_percentage is not None:
+        nulls = col.nulls
+        null_pct = percentage(nulls, total)
+        results.append(ClauseResult.check(
+            "quality.null_percentage", rule.column,
+            within_percentage(nulls, total, rule.max_null_percentage),
+            expected={"max_percentage": rule.max_null_percentage},
+            observed={"percentage": reported(null_pct), "count": nulls, "total": total},
+            fail_message=f'Column "{rule.column}" null rate {null_pct:.2f}% exceeds {rule.max_null_percentage}%',
+        ))
+
+    if rule.max_duplicate_percentage is not None:
+        non_null_dups = col.non_null_duplicates
+        dup_pct = percentage(non_null_dups, total)
+        results.append(ClauseResult.check(
+            "quality.duplicate_percentage", rule.column,
+            within_percentage(non_null_dups, total, rule.max_duplicate_percentage),
+            expected={"max_percentage": rule.max_duplicate_percentage},
+            observed={"percentage": reported(dup_pct), "count": non_null_dups, "total": total},
+            fail_message=f'Column "{rule.column}" duplicate rate {dup_pct:.2f}% exceeds {rule.max_duplicate_percentage}%',
+        ))
+
+    if rule.min_value is not None:
+        results.append(_check_bound(col, rule, rule.min_value, is_min=True))
+
+    if rule.max_value is not None:
+        results.append(_check_bound(col, rule, rule.max_value, is_min=False))
+
+    return results
+
+
+def _check_bound(col: ColumnStats, rule: QualityRule, bound: float, *, is_min: bool) -> ClauseResult:
+    """``quality.min_value`` / ``quality.max_value``. Without a violation
+    limit, the column's extreme is compared with *bound*; with one, the
+    values beyond *bound* are counted and must be within the limit."""
+    column = rule.column
     clause_type = "quality.min_value" if is_min else "quality.max_value"
     key = "min" if is_min else "max"
+    limits = violation_limits(rule)
     if col.nulls == col.total:
         return ClauseResult(
             clause_type=clause_type,
             clause_target=column,
             status=ClauseStatus.SKIPPED,
-            expected={key: bound},
+            expected={key: bound, **limits},
             observed={"reason": "all values are null"},
             message=f'Column "{column}" has no non-null values to check {clause_type}',
         )
@@ -146,17 +193,28 @@ def _check_bound(col: ColumnStats, column: str, bound: float, *, is_min: bool) -
             # while NumPy rounds an int64 above 2**53 to the nearest float first.
             obs = int(obs)
         passed = bool(obs >= bound) if is_min else bool(obs <= bound)
+        beyond = col.outside(bound, is_min=is_min) if limits else 0
     except TypeError as exc:
         return ClauseResult(
             clause_type=clause_type,
             clause_target=column,
             status=ClauseStatus.ERROR,
-            expected={key: bound},
+            expected={key: bound, **limits},
             observed={"error": f"incomparable column dtype ({col.series.dtype})"},
             message=f'Column "{column}" cannot be compared with numeric bound {bound}: {exc}',
         )
-    verb = "min value" if is_min else "max value"
-    relation = "is below" if is_min else "exceeds"
+    if limits:
+        where = "below the min value" if is_min else "above the max value"
+        return ClauseResult.check(
+            clause_type, column,
+            within_violation_limit(beyond, col.total, rule.max_violations, rule.max_violation_percentage),
+            expected={key: bound, **limits}, observed={key: obs, **limit_observed(beyond, col.total)},
+            fail_message=(
+                f'Column "{column}" has {beyond} row(s) ({percentage(beyond, col.total):.2f}%) {where} {bound}, '
+                f"more than the {limit_text(rule.max_violations, rule.max_violation_percentage)} allowed"
+            ),
+        )
+    verb, relation = ("min value", "is below") if is_min else ("max value", "exceeds")
     return ClauseResult.check(
         clause_type, column, passed,
         expected={key: bound}, observed={key: obs},

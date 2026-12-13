@@ -86,8 +86,10 @@ class DataContractValidator:
     def validate(self) -> ValidationResult:
         """Run validation against storage with breach/error gating.
 
-        Returns the unredacted result even when redaction is on; see the
-        class docstring.
+        Clauses with status ``WARN`` (checks set to ``on_fail: warn``) never
+        raise and never call *on_breach_callback*; they are logged as a
+        warning. Returns the unredacted result even when redaction is on;
+        see the class docstring.
         """
         with redaction_scope(self._redacting):
             if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
@@ -146,6 +148,18 @@ class DataContractValidator:
                 "akad_clause_counts": result.clause_counts,
             },
         )
+
+        warned = result.warned_clauses
+        if warned:
+            # Checks set to on_fail: warn never raise or make a breach; they
+            # are logged so that they are seen. Clause names carry no data.
+            log.warning(
+                'Contract "%s": %d check(s) failed with on_fail: warn (not a breach): %s',
+                result.contract_name,
+                len(warned),
+                _clause_names(warned),
+                extra={**extra, "akad_warned_clauses": len(warned)},
+            )
 
         redacting = self._redacting
         outbound = redact_result(result) if redacting else result

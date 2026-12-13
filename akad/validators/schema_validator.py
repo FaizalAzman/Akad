@@ -9,9 +9,10 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 
-from akad.models.contract import ColumnType, DataContract
-from akad.models.result import ClauseResult, ClauseStatus
+from akad.models.contract import ColumnSpec, ColumnType, DataContract, OnFail, violation_limits
+from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.validators.base import Validator
+from akad.validators.percent import limit_observed, limit_text, percentage, within_violation_limit
 
 
 def is_integer_like(s: pd.Series) -> bool:
@@ -61,8 +62,9 @@ def arrow_type(s: pd.Series) -> pa.DataType | None:
     return s.dtype.pyarrow_dtype if isinstance(s.dtype, pd.ArrowDtype) else None
 
 
-def duplicate_column_results(df: pd.DataFrame) -> list[ClauseResult]:
-    """One FAIL per column name the frame holds more than once.
+def duplicate_column_results(df: pd.DataFrame, on_fail: OnFail | None = None) -> list[ClauseResult]:
+    """One FAIL per column name the frame holds more than once (WARN with
+    *on_fail* ``"warn"``, the contract's ``schema.on_fail``).
 
     Checks then run on the first column of that name (see
     :func:`first_occurrences`), so a duplicate never hides other breaches."""
@@ -82,7 +84,7 @@ def duplicate_column_results(df: pd.DataFrame) -> list[ClauseResult]:
                 "of them. Rename or drop the others."
             ),
         ))
-    return results
+    return apply_on_fail(results, on_fail)
 
 
 def first_occurrences(df: pd.DataFrame) -> pd.DataFrame:
@@ -202,6 +204,20 @@ def count_unexpected_values(s: pd.Series, allowed: list[Any], limit: int = 10) -
     return heapq.nsmallest(limit, invalid, key=str), len(invalid)
 
 
+def count_unexpected_rows(s: pd.Series, allowed: list[Any]) -> int:
+    """The non-null rows of *s* whose value is not in *allowed*, compared as
+    :func:`count_unexpected_values` compares (one hash pass, ``value_counts``)."""
+    counts = s.value_counts(dropna=True)
+    if counts.empty:
+        return 0
+    if _isin_is_exact(s, allowed):
+        inside = counts.index.isin(allowed)
+    else:
+        allowed_set = set(allowed)
+        inside = np.fromiter((v in allowed_set for v in counts.index), dtype=bool, count=len(counts))
+    return int(counts.to_numpy()[~inside].sum())
+
+
 def column_type_matches(s: pd.Series, col_type: ColumnType) -> bool:
     """True if *s* passes the ``schema.column_type`` check for *col_type*
     (a timestamp check with no ``timezone_aware`` setting)."""
@@ -217,68 +233,98 @@ class SchemaValidator(Validator):
     ) -> list[ClauseResult]:
         # A frame from validate_dataframe() has had its duplicate columns
         # reported and dropped already; this covers direct callers.
-        results: list[ClauseResult] = duplicate_column_results(df)
+        schema = contract.schema_
+        results: list[ClauseResult] = duplicate_column_results(df, schema.on_fail if schema else None)
         df = first_occurrences(df)
-        if not contract.schema_:
+        if not schema:
             return results
 
         actual_cols = set(df.columns)
 
-        for col in contract.schema_.columns:
-            if col.name not in actual_cols:
-                results.append(ClauseResult(
-                    clause_type="schema.column_exists",
-                    clause_target=col.name,
-                    status=ClauseStatus.FAIL,
-                    expected={"present": True},
-                    observed={"present": False},
-                    message=f'Column "{col.name}" not found in dataset',
-                ))
-                continue
+        for col in schema.columns:
+            results.extend(apply_on_fail(_column_results(df, col, actual_cols), schema.column_on_fail(col)))
 
-            series = df[col.name]
-
-            expected_type: dict[str, Any] = {"type": col.type.value}
-            if col.type == ColumnType.TIMESTAMP:
-                type_ok = _is_timestamp_like(series, timezone_aware=col.timezone_aware)
-                tz_hint = ""
-                if col.timezone_aware is not None:
-                    expected_type["timezone_aware"] = col.timezone_aware
-                    tz_hint = " (timezone-aware)" if col.timezone_aware else " (timezone-naive)"
-                expected_label = f"{col.type.value}{tz_hint}"
-            else:
-                type_ok = _TYPE_CHECKS[col.type](series)
-                expected_label = col.type.value
-            results.append(ClauseResult.check(
-                "schema.column_type", col.name, type_ok,
-                expected=expected_type, observed={"dtype": str(series.dtype)},
-                fail_message=f'Column "{col.name}" type mismatch: expected {expected_label}, got {series.dtype}',
-            ))
-
-            if not col.nullable:
-                null_count = int(series.isnull().sum())
-                results.append(ClauseResult.check(
-                    "schema.column_nullable", col.name, null_count == 0,
-                    expected={"nulls": 0}, observed={"nulls": null_count},
-                    fail_message=f'Column "{col.name}" has {null_count} null value(s) but is declared non-nullable',
-                ))
-
-            if col.allowed_values is not None:
-                invalid, distinct = count_unexpected_values(series, col.allowed_values)
-                results.append(ClauseResult.check(
-                    "schema.allowed_values", col.name, not invalid,
-                    expected={"allowed": list(col.allowed_values)},
-                    observed={"unexpected": invalid, "count": distinct},
-                    fail_message=f'Column "{col.name}" contains values not in allowed list: {invalid}',
-                ))
-
-        if contract.schema_.enforce_no_extra_columns:
-            expected_cols = {c.name for c in contract.schema_.columns}
+        if schema.enforce_no_extra_columns:
+            expected_cols = {c.name for c in schema.columns}
             extra = sorted(actual_cols - expected_cols)
-            results.append(ClauseResult.check(
+            results.extend(apply_on_fail([ClauseResult.check(
                 "schema.no_extra_columns", None, not extra,
                 expected={"extra_columns": []}, observed={"extra_columns": extra},
                 fail_message=f"Unexpected columns found: {extra}",
-            ))
+            )], schema.on_fail))
 
         return results
+
+
+def _column_results(df: pd.DataFrame, col: ColumnSpec, actual_cols: set[str]) -> list[ClauseResult]:
+    """The clauses of one column: exists, type, nullable, allowed values."""
+    if col.name not in actual_cols:
+        return [ClauseResult(
+            clause_type="schema.column_exists",
+            clause_target=col.name,
+            status=ClauseStatus.FAIL,
+            expected={"present": True},
+            observed={"present": False},
+            message=f'Column "{col.name}" not found in dataset',
+        )]
+
+    results: list[ClauseResult] = []
+    series = df[col.name]
+
+    expected_type: dict[str, Any] = {"type": col.type.value}
+    if col.type == ColumnType.TIMESTAMP:
+        type_ok = _is_timestamp_like(series, timezone_aware=col.timezone_aware)
+        tz_hint = ""
+        if col.timezone_aware is not None:
+            expected_type["timezone_aware"] = col.timezone_aware
+            tz_hint = " (timezone-aware)" if col.timezone_aware else " (timezone-naive)"
+        expected_label = f"{col.type.value}{tz_hint}"
+    else:
+        type_ok = _TYPE_CHECKS[col.type](series)
+        expected_label = col.type.value
+    results.append(ClauseResult.check(
+        "schema.column_type", col.name, type_ok,
+        expected=expected_type, observed={"dtype": str(series.dtype)},
+        fail_message=f'Column "{col.name}" type mismatch: expected {expected_label}, got {series.dtype}',
+    ))
+
+    if not col.nullable:
+        null_count = int(series.isnull().sum())
+        results.append(ClauseResult.check(
+            "schema.column_nullable", col.name, null_count == 0,
+            expected={"nulls": 0}, observed={"nulls": null_count},
+            fail_message=f'Column "{col.name}" has {null_count} null value(s) but is declared non-nullable',
+        ))
+
+    if col.allowed_values is not None:
+        results.append(_allowed_values_result(series, col))
+
+    return results
+
+
+def _allowed_values_result(series: pd.Series, col: ColumnSpec) -> ClauseResult:
+    """``schema.allowed_values``. With a violation limit, the rows outside the
+    list are counted and the check passes while they are within the limit."""
+    allowed = list(col.allowed_values or [])
+    invalid, distinct = count_unexpected_values(series, allowed)
+    limits = violation_limits(col)
+    if not limits:
+        return ClauseResult.check(
+            "schema.allowed_values", col.name, not invalid,
+            expected={"allowed": allowed},
+            observed={"unexpected": invalid, "count": distinct},
+            fail_message=f'Column "{col.name}" contains values not in allowed list: {invalid}',
+        )
+    rows = count_unexpected_rows(series, allowed) if invalid else 0
+    total = len(series)
+    return ClauseResult.check(
+        "schema.allowed_values", col.name,
+        within_violation_limit(rows, total, col.max_violations, col.max_violation_percentage),
+        expected={"allowed": allowed, **limits},
+        observed={"unexpected": invalid, "count": distinct, **limit_observed(rows, total)},
+        fail_message=(
+            f'Column "{col.name}" has {rows} row(s) ({percentage(rows, total):.2f}%) with values not in '
+            f"allowed list, more than the {limit_text(col.max_violations, col.max_violation_percentage)} "
+            f"allowed: {invalid}"
+        ),
+    )

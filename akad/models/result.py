@@ -21,17 +21,43 @@ import pandas as pd
 if TYPE_CHECKING:
     from akad.models.contract import DataContract
 
-RESULT_SCHEMA_VERSION = "1.0"
+RESULT_SCHEMA_VERSION = "1.1"
 """Version of the :meth:`ValidationResult.to_dict` format. A new minor version
 (1.1, 1.2 ...) only adds fields; a change that removes or retypes a field
-would be 2.0."""
+would be 2.0.
+
+1.1 (Akad 3.4.0) added the clause status ``WARN`` and its count in
+``clause_counts``."""
 
 
 class ClauseStatus(StrEnum):
+    """The outcome of one clause.
+
+    ``WARN`` is a failure of a check the contract sets to ``on_fail: warn``:
+    it is reported like ``FAIL`` but does not make the run a breach.
+    """
+
     PASS    = "PASS"  # noqa: S105 — enum member, not a credential
     FAIL    = "FAIL"
     SKIPPED = "SKIPPED"
     ERROR   = "ERROR"
+    WARN    = "WARN"
+
+
+FAILED_STATUSES = frozenset({ClauseStatus.FAIL, ClauseStatus.WARN})
+"""Statuses of a check that found a violation, whether or not it breaches."""
+
+
+def apply_on_fail(results: list[ClauseResult], on_fail: str | None) -> list[ClauseResult]:
+    """*results* with every ``FAIL`` turned into ``WARN`` when *on_fail* is
+    ``"warn"`` (the contract's ``on_fail`` of the check that produced them).
+    ``ERROR``, ``SKIPPED`` and ``PASS`` are left alone: a check that could
+    not run is not a warning. Changes the clauses in place and returns the list."""
+    if on_fail == "warn":
+        for clause in results:
+            if clause.status == ClauseStatus.FAIL:
+                clause.status = ClauseStatus.WARN
+    return results
 
 
 class OverallStatus(StrEnum):
@@ -212,8 +238,13 @@ class ValidationResult:
         return [c for c in self.clause_results if c.status == ClauseStatus.ERROR]
 
     @property
+    def warned_clauses(self) -> list[ClauseResult]:
+        """Clauses that failed a check set to ``on_fail: warn``: reported, not a breach."""
+        return [c for c in self.clause_results if c.status == ClauseStatus.WARN]
+
+    @property
     def clause_counts(self) -> dict[str, int]:
-        """Clauses per status: ``{"PASS": 12, "FAIL": 1, "ERROR": 0, "SKIPPED": 0}``."""
+        """Clauses per status: ``{"PASS": 12, "FAIL": 1, "SKIPPED": 0, "ERROR": 0, "WARN": 2}``."""
         counts = dict.fromkeys((s.value for s in ClauseStatus), 0)
         for c in self.clause_results:
             counts[ClauseStatus(c.status).value] += 1

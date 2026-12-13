@@ -21,7 +21,7 @@ assert same.to_dict() == payload
 
 ```json
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "run_id": "3f2a9c0e8b7d4e61a5c2f0d9b8e7a6c5",
   "contract_name": "daily_sales_silver",
   "contract_version": "1.2.0",
@@ -31,7 +31,7 @@ assert same.to_dict() == payload
   "overall_status": "BREACH",
   "row_count": 10432,
   "error_message": null,
-  "clause_counts": {"PASS": 14, "FAIL": 1, "SKIPPED": 0, "ERROR": 0},
+  "clause_counts": {"PASS": 14, "FAIL": 1, "SKIPPED": 0, "ERROR": 0, "WARN": 0},
   "clause_results": [
     {
       "clause_type": "quality.min_value",
@@ -58,19 +58,29 @@ assert same.to_dict() == payload
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | string | Version of this format, `"1.0"` today. See [Stability](#stability). |
+| `schema_version` | string | Version of this format, `"1.1"` today. See [Stability](#stability). |
 | `run_id` | string | Id of the run, 32 hex characters. The engine creates it when the run starts; the same id is on every log record of the run. `null` only in results rebuilt from a payload that had none. |
 | `contract_name`, `contract_version` | string | From the contract's `metadata`. |
 | `dataset_location` | string | The contract's `dataset.location` (or `table_name`), with credentials masked. It comes from the contract and is not redacted. |
 | `validated_at` | string | Start of the run, ISO 8601 in UTC. |
 | `duration_ms` | number | Milliseconds from the start of the run to the result. |
-| `overall_status` | string | `COMPLIANT`, `BREACH` or `ERROR`. |
+| `overall_status` | string | `COMPLIANT`, `BREACH` or `ERROR`. `BREACH` if any clause is `FAIL` (or `SKIPPED`, with `fail_on_skipped`); otherwise `ERROR` if any clause is `ERROR`; otherwise `COMPLIANT`. `WARN` clauses never make a breach. |
 | `row_count` | integer or null | Rows checked; `null` when the dataset could not be read. |
 | `error_message` | string or null | Why the run could not be evaluated (unreadable dataset, security policy refusal). |
-| `clause_counts` | object | Number of clauses per status: `PASS`, `FAIL`, `SKIPPED`, `ERROR`. Derived from `clause_results`. |
+| `clause_counts` | object | Number of clauses per status: `PASS`, `FAIL`, `SKIPPED`, `ERROR`, `WARN` (since 1.1). Derived from `clause_results`. |
 | `clause_results` | array | **Every** clause, whatever its status, in a deterministic order. |
 
-Each clause has `clause_type`, `clause_target` (column or rule name, or `null`), `status`, `expected`, `observed` and `message` (a human-readable explanation, empty for a pass). Rules that carry them add `rule_id`, `source` (the clause or clauses the rule enforces) and `violating_keys` (sorted, at most `max_keys`); these three keys are left out when unset.
+Each clause has `clause_type`, `clause_target` (column or rule name, or `null`), `status`, `expected`, `observed` and `message` (a human-readable explanation, empty for a pass).
+
+| `status` | Meaning |
+|---|---|
+| `PASS` | The check holds (with a [violation limit](./contract-reference.mdx#violation-limits-max_violations-and-max_violation_percentage): the violating rows are within it) |
+| `FAIL` | The check found a violation; the run is a breach |
+| `WARN` | The check found a violation, but the contract sets it to `on_fail: warn`: reported, not a breach. Since 1.1 (Akad 3.4.0) |
+| `SKIPPED` | Nothing to check (no rows, no earlier period) |
+| `ERROR` | The check could not be evaluated |
+
+A `WARN` clause has the same `expected`, `observed` and `message` as the `FAIL` clause it replaces. Rules that carry them add `rule_id`, `source` (the clause or clauses the rule enforces) and `violating_keys` (sorted, at most `max_keys`); these three keys are left out when unset.
 
 ### `expected` and `observed`
 
@@ -78,13 +88,14 @@ Every built-in clause reports both as JSON objects, so a consumer reads numbers 
 
 Whatever the clause type:
 
+- a `WARN` clause has the same `observed` as a `FAIL` clause;
 - an `ERROR` clause has `observed` `{"error": "<why it could not be evaluated>"}`;
 - a `SKIPPED` clause has `observed` `{"reason": "<why it was not checked>"}`, sometimes with more keys;
 - `expected` has the same shape for every status of a clause type.
 
 Keys are named after the contract setting where there is one (`max_percentage`, `min_rows`, `max_age_hours`). Where the contract asks for an exact value, `expected` and `observed` use the same key (`{"nulls": 0}` / `{"nulls": 3}`).
 
-| `clause_type` | `expected` | `observed` (PASS, FAIL) |
+| `clause_type` | `expected` | `observed` (PASS, FAIL, WARN) |
 |---|---|---|
 | `schema.column_exists` | `{"present": true}` | `{"present": false}` (only reported when the column is missing) |
 | `schema.duplicate_columns` | `{"count": 1}` | `{"count": 3}`: columns with this name (only reported as FAIL) |
@@ -107,6 +118,21 @@ Keys are named after the contract setting where there is one (`max_percentage`, 
 | `periods` | `{}` | ERROR only: a dataset's period column holds values that cannot be read |
 | `RuleContext` | `{}` | ERROR only: the datasets could not be loaded for the rule sections |
 | a validator's class name (`SchemaValidator`, `RowValidator` ...) | `{}` | ERROR only: the validator raised an exception |
+
+**Checks with a violation limit** (`max_violations` or `max_violation_percentage` on `schema.allowed_values`, `quality.min_value`, `quality.max_value`, `business_rule` and `row_rule`, since 1.1) add keys to the shapes above. `expected` gains the limit, `{"max_violations": 10}` or `{"max_violation_percentage": 0.5}`, for every status. `observed` of a PASS, FAIL or WARN clause gains the rows it counted:
+
+```json
+{
+  "clause_type": "quality.min_value",
+  "clause_target": "amount",
+  "status": "PASS",
+  "expected": {"min": 0.0, "max_violation_percentage": 0.5},
+  "observed": {"min": -250.0, "violating_rows": 3, "total_rows": 1200, "percentage": 0.25},
+  "message": ""
+}
+```
+
+`violating_rows` is the number of rows that break the check, `total_rows` the rows it is measured against (all rows, or for a `row_rule` the rows its `where` selects in the batch), and `percentage` their share, rounded. `business_rule` already had `violating_rows`; `row_rule` keeps `violating_keys` (distinct keys) beside `violating_rows` (rows). A check without a limit reports exactly the shapes in the table.
 
 Numbers stay numbers. Percentages and ages are rounded to 6 decimal places; the counts beside them are exact, so compute an exact share from `count` and `total`. A value read from the data keeps its type: `{"min": 5}` for an integer column, `{"max": "12.50"}` for a decimal column, an ISO 8601 string for a date.
 
@@ -144,7 +170,8 @@ Akad's own tests validate results against it, and fail if the committed file dif
 
 ## Stability
 
-- Within `schema_version` 1.x, fields are only **added**, never removed, renamed or retyped. A new optional field raises the minor version (`1.1`).
+- Within `schema_version` 1.x, fields are only **added**, never removed, renamed or retyped. A new optional field, or a new value of an enumerated field such as `status`, raises the minor version.
+- A consumer should treat a `status` it does not know like `FAIL` if it must decide whether something went wrong, and read `overall_status` for the run's verdict.
 - A change that removes or retypes a field would be `2.0`. `ValidationResult.from_dict()` refuses a major version it does not know.
 - Objects in the schema allow further keys, so ignore keys you do not know.
 - The `message` texts are for people and may change in any release. Match on `clause_type`, `clause_target`, `status` and `rule_id`, and read numbers from `expected` and `observed`.
@@ -152,6 +179,8 @@ Akad's own tests validate results against it, and fail if the committed file dif
 - `from_dict()` also reads results written by earlier releases, which had no `schema_version`.
 
 ### Changes from earlier releases
+
+- **1.1 (Akad 3.4.0):** the clause status `WARN` (a failed check set to `on_fail: warn`) and its count in `clause_counts`; the violation-limit keys of `expected` and `observed` described above. A 1.0 payload is valid 1.1: the schema does not require `WARN` in `clause_counts`. A consumer that validates with the 1.0 schema rejects 1.1 payloads, because that schema allows only the four 1.0 statuses: use `schemas/result-v1.json` from 3.4.0 or later.
 
 - `to_dict()` gained `schema_version`, `clause_counts`, and always has `run_id` and `duration_ms` (the engine now sets them; before, only `DataContractValidator` did).
 - `expected` and `observed` used to be display strings (`">= 0.0"`, `"1 nulls found"`, `"7.00%"`, `"drop = 7.0% (2024-01: 100 -> 2024-02: 93)"`). Built-in clauses now report the objects listed above, and values from custom validators are converted to JSON instead of passed through `str()`. `message` and the text output of `akad validate` are unchanged, except that a redacted failure message now writes the expected value as in `expected` (`expected min=0.0` where it said `expected >= 0.0`).
@@ -163,8 +192,8 @@ With redaction on (`--redact`, `redact_values=True` or `AKAD_REDACT_VALUES=1`), 
 
 What redaction does to each clause:
 
-- `FAIL` and `ERROR`: `observed` becomes the string `"[REDACTED]"`. The message of a failed clause is rebuilt from the contract (`quality.min_value on "amount" failed: expected min=0.0 (observed values redacted)`); an errored clause's message drops the exception text.
-- `PASS` and `SKIPPED`: `observed` keeps its keys. Counts, shares, dtypes and Akad's own reasons stay (`present`, `dtype`, `nulls`, `count`, `total`, `percentage`, `rows`, `previous_rows`, `current_rows`, `earlier_rows`, `violating_keys`, `violating_rows`, `reason`); every other value that is not empty becomes `"[REDACTED]"`: a column's minimum or maximum, a freshness age and timestamp, a period, an unexpected value. A message that would repeat such a value is rebuilt (`volume.max_drop_percentage skipped: no earlier rows (details redacted)`). A custom validator's `observed` is masked whole, since Akad cannot know what its keys hold.
+- `FAIL`, `WARN` and `ERROR`: `observed` becomes the string `"[REDACTED]"`. The message of a failed clause is rebuilt from the contract (`quality.min_value on "amount" failed: expected min=0.0 (observed values redacted)`; a `WARN` clause says `failed (on_fail: warn)`); an errored clause's message drops the exception text.
+- `PASS` and `SKIPPED`: `observed` keeps its keys. Counts, shares, dtypes and Akad's own reasons stay (`present`, `dtype`, `nulls`, `count`, `total`, `percentage`, `rows`, `previous_rows`, `current_rows`, `earlier_rows`, `violating_keys`, `violating_rows`, `total_rows`, `reason`); every other value that is not empty becomes `"[REDACTED]"`: a column's minimum or maximum, a freshness age and timestamp, a period, an unexpected value. A message that would repeat such a value is rebuilt (`volume.max_drop_percentage skipped: no earlier rows (details redacted)`). A custom validator's `observed` is masked whole, since Akad cannot know what its keys hold.
 - Every clause: the values in `violating_keys` become `"[REDACTED]"`. `expected`, `clause_type`, `clause_target`, `rule_id` and `source` come from the contract and stay.
 
 ## Logging

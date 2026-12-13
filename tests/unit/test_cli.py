@@ -88,7 +88,7 @@ class TestValidate:
         payload = json.loads(result.output)
         # Since #52 the JSON is exactly ValidationResult.to_dict(): every clause,
         # with the status in each clause instead of failed_/errored_clauses lists.
-        assert payload["schema_version"] == "1.0"
+        assert payload["schema_version"] == "1.1"
         assert payload["overall_status"] == "BREACH"
         assert payload["row_count"] == 10
         failed = [c for c in payload["clause_results"] if c["status"] == "FAIL"]

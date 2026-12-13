@@ -5,11 +5,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from akad.models.contract import BusinessRule, DataContract
-from akad.models.result import ClauseResult, ClauseStatus
+from akad.models.contract import BusinessRule, DataContract, violation_limits
+from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.rules.business_expr import BusinessExpressionEvaluator
 from akad.rules.expr import Tolerance
 from akad.validators.base import Validator
+from akad.validators.percent import limit_observed, limit_text, percentage, within_violation_limit
 
 #: Text accepted in an ``override_column`` (case and surrounding spaces ignored).
 OVERRIDE_TRUE = frozenset({"true", "yes", "y", "1"})
@@ -166,14 +167,26 @@ class BusinessRuleValidator(Validator):
             violated = ~satisfied
             violations = int(violated.sum())
             suffix = f" — {rule.description}" if rule.description else ""
+            if violation_limits(rule):
+                # A limit counts the violating rows against every row checked.
+                total = len(df)
+                passed = within_violation_limit(violations, total, rule.max_violations, rule.max_violation_percentage)
+                observed: dict[str, Any] = limit_observed(violations, total)
+                fail_message = (
+                    f'Business rule "{rule.name}" violated by {violations} row(s) '
+                    f"({percentage(violations, total):.2f}%), more than the "
+                    f"{limit_text(rule.max_violations, rule.max_violation_percentage)} allowed{suffix}"
+                )
+            else:
+                passed, observed = violations == 0, {"violating_rows": violations}
+                fail_message = f'Business rule "{rule.name}" violated by {violations} row(s){suffix}'
             result = _with_source(ClauseResult.check(
-                "business_rule", rule.name, violations == 0,
-                expected=_expected(rule), observed={"violating_rows": violations},
-                fail_message=f'Business rule "{rule.name}" violated by {violations} row(s){suffix}',
+                "business_rule", rule.name, passed,
+                expected=_expected(rule), observed=observed, fail_message=fail_message,
             ), rule)
             if rule.key:
                 result.violating_keys = _violating_keys(df, violated, rule.key, max_keys)
-            results.append(result)
+            results.extend(apply_on_fail([result], rule.on_fail))
 
         return results
 
@@ -210,8 +223,9 @@ def _violating_keys(df: pd.DataFrame, violated: np.ndarray | pd.Series, key: lis
 
 
 def _expected(rule: BusinessRule) -> dict[str, Any]:
-    """``expected`` of every clause of *rule*: no violating row, and the expression."""
-    return {"violating_rows": 0, "assertion": rule.expression}
+    """``expected`` of every clause of *rule*: no violating row and the
+    expression, plus the rule's violation limit if it sets one."""
+    return {"violating_rows": 0, "assertion": rule.expression, **violation_limits(rule)}
 
 
 def _with_source(result: ClauseResult, rule: BusinessRule) -> ClauseResult:

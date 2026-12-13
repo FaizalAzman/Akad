@@ -275,7 +275,7 @@ class TestTraceCsvEscaping:
 
     def test_plain_cells_unchanged(self):
         row = {**dict.fromkeys(COLUMNS, ""), "doc": "bnm2022", "effective_from": "2024-01-01", "ref": "a=b"}
-        assert to_csv([row]).splitlines()[1] == ",bnm2022,a=b,,,,,2024-01-01,"
+        assert to_csv([row]).splitlines()[1] == ",bnm2022,a=b,,,,,2024-01-01,,"
 
     def test_cli_escapes_contract_text(self, tmp_path):
         path = tmp_path / "c.yaml"

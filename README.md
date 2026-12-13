@@ -39,6 +39,7 @@ No separate server, database, or dashboard to deploy or maintain.
 | **Quality** | `max_null_percentage`, null-excluding `max_duplicate_percentage` (percentage limits compared exactly, so a value equal to the limit passes), and `min_value` / `max_value` bounds |
 | **Business rules** | Row-level cross-column expressions evaluated on pandas via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), checked when the contract loads; `NULL` reads as in `row_rules` for every dtype (a `NULL` result is a violation); optional `key` lists the violating rows |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, `transition_rules` compiled to SQL on DuckDB |
+| **Warnings and violation limits** | `on_fail: warn` on any check or rule reports a failure as `WARN` without making the run a breach; `max_violations` / `max_violation_percentage` let `allowed_values`, `min_value` / `max_value`, business rules and row rules tolerate a few violating rows (compared exactly) |
 
 See [Rules across rows, tables and months](https://faizalazman.github.io/Akad/docs/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
 
@@ -58,6 +59,7 @@ These rules run on an in-memory DuckDB session with no file, network or extensio
 |---|---|
 | `on_breach: warn` | Returns `ValidationResult` with `is_breach=True`, pipeline continues |
 | `on_breach: fail` | Raises `DataContractBreachError`, pipeline halts |
+| `on_fail: warn` (on one check) | The check's failure is a `WARN` clause: listed and logged, never a breach, never raises |
 | `on_error: fail` | Raises `DataContractEvaluationError` on unreadable datasets or errored rules, also when another rule failed (independent of `on_breach`). If `on_breach: fail` and the result is a breach, `DataContractBreachError` is raised instead and names the errored rules too. Unset, `on_error` follows `on_breach` |
 
 Pass `on_breach_callback` to `DataContractValidator` to integrate with your orchestrator's alerting (Airflow callbacks, Slack, PagerDuty, SNS).
