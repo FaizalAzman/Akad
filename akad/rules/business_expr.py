@@ -714,7 +714,14 @@ class BusinessExpressionEvaluator:
     def _membership(self, left: Any, items: list[Any]) -> _Truth:
         left = self._as_value(left)
         if isinstance(left, _Column):
-            return self._truth_from(left.values.isin(items), left.valid, left.dense)
+            values = left.values
+            if pd.api.types.is_float_dtype(values.dtype):
+                # Arrow-backed columns compare with pyarrow's is_in, which
+                # tells -0.0 from 0.0; adding 0.0 turns -0.0 into 0.0, so
+                # membership follows IEEE equality as in DuckDB and Python.
+                values = values + 0.0
+                items = [item + 0.0 if isinstance(item, float) else item for item in items]
+            return self._truth_from(values.isin(items), left.valid, left.dense)
         return self._as_truth(None if left is None else left in items)
 
     def _call(self, node: ast.Call) -> Any:
