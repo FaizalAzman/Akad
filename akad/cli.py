@@ -41,7 +41,7 @@ def _echo_unknown_key_warnings(messages: Iterable[str]) -> None:
 def validate(
     contract: Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
     output:   str  = typer.Option("text", "--output", "-o", help="Output format: text|json"),
-    periods:  str | None = typer.Option(None, "--periods", help="Months to check, e.g. 2023-12..2024-12 (contracts with a `periods` section)"),
+    periods:  str | None = typer.Option(None, "--periods", help="Periods to check, e.g. 2023-12..2024-12 or 2024-06 (contracts with a `periods` section)"),
     max_keys: int  = typer.Option(20, "--max-keys", help="Violating keys reported per rule (0 = all)"),
     redact:   bool | None = typer.Option(
         None, "--redact/--no-redact",

@@ -14,7 +14,7 @@ from akad import DataContractValidator, DataContractBreachError
 validator = DataContractValidator(
     contract_path="contracts/sales.yaml",
     extra_validators=[MyValidator()],       # optional plugins
-    periods="2023-12..2024-12",             # optional: months to check (default: all present)
+    periods="2023-12..2024-12",             # optional: periods to check (default: all present)
     max_keys=20,                            # optional: violating keys per rule (0 = all)
     on_breach="fail",                       # optional override ("warn" | "fail")
     on_error="fail",                        # optional override ("warn" | "fail")
@@ -112,9 +112,9 @@ for c in result.failed_clauses:
     print(c.message)       # human-readable explanation
 ```
 
-### Months and violating keys
+### Periods and violating keys
 
-Pass `periods` as a range string (`"2023-12..2024-12"`), a single month (`"2024-06"`), or a `(first, last)` tuple for contracts with a `periods` section. Set `max_keys` to cap the `violating_keys` returned per rule, or `0` to return all. See [Rules across rows, tables and months](./rule-types.mdx#setup).
+Pass `periods` as a range string (`"2023-12..2024-12"`), a single period (`"2024-06"`), or a `(first, last)` tuple for contracts with a `periods` section. Write each bound as a period of the contract's `periods.grain` (`"2024-06-17"`, `"2024-W25"`, `"2024-06"`, `"2024-Q2"`, `"2024"`) or a coarser one, which covers all of its periods. Set `max_keys` to cap the `violating_keys` returned per rule, or `0` to return all. See [Rules across rows, tables and months](./rule-types.mdx#setup).
 
 ## `ClauseResult` fields for multi-row rules
 

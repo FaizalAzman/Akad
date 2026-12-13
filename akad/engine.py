@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, TypeAlias
 
@@ -12,8 +13,9 @@ from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
 from akad.readers.registry import get_reader
+from akad.rules import grain as grains
 from akad.rules.business_expr import referenced_columns
-from akad.rules.context import RuleContext, RuleLimits, parse_periods, to_month_start
+from akad.rules.context import RuleContext, RuleLimits, parse_periods
 from akad.secrets import redact_error_message
 from akad.validators.aggregate_validator import AggregateValidator
 from akad.validators.base import ContextValidator
@@ -240,12 +242,17 @@ def validate_dataframe(
 
     full_df = df
     try:
-        df = _restrict_to_batch(df, contract, periods)
+        selected = _select_batch(df, contract, periods)
     except Exception as exc:
         return _error_result(contract, location, now, f"Cannot apply periods {periods!r}: {exc}")
+    df = selected.rows
 
     all_validators = _DEFAULT_VALIDATORS + (extra_validators or [])
     all_clause_results: list[ClauseResult] = []
+    if selected.period_error is not None and contract.periods is not None:
+        all_clause_results.append(
+            unreadable_periods_clause(PRIMARY_ALIAS, contract.periods.column, selected.period_error)
+        )
 
     for v in all_validators:
         try:
@@ -274,7 +281,8 @@ def validate_dataframe(
     if contract.context_rules:
         all_clause_results.extend(
             _run_context_validators(
-                df, contract, normalized_datasets, periods, max_keys, _load_errors or {}, rule_limits,
+                selected.context_frame, contract, normalized_datasets, periods, max_keys, _load_errors or {},
+                rule_limits, selected.period_error,
             )
         )
 
@@ -311,18 +319,59 @@ def validate_dataframe(
     )
 
 
-def _restrict_to_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) -> pd.DataFrame:
-    """Keep the rows of the months being checked, when months were given."""
-    batch = parse_periods(periods)
-    if batch is None:
-        return df
+@dataclass
+class _Selection:
+    rows:          pd.DataFrame        # the rows the row-level validators check
+    context_frame: pd.DataFrame        # the primary frame for the SQL rules
+    period_error:  str | None = None   # why some period values cannot be read
+
+
+def unreadable_periods_clause(alias: str, column: str, detail: str) -> ClauseResult:
+    """ERROR: some values of a dataset's period column cannot be read. The
+    temporal and transition rules on that dataset report ERROR too."""
+    return ClauseResult(
+        clause_type="periods",
+        clause_target=column if alias == PRIMARY_ALIAS else f"{alias}.{column}",
+        status=ClauseStatus.ERROR,
+        expected="every period value readable",
+        observed="unreadable period value(s)",
+        message=(
+            f"Dataset {alias!r}: {detail}. Row-level checks and aggregate and reconciliation rules still "
+            "check these rows; temporal and transition rules on the dataset cannot run"
+        ),
+    )
+
+
+def _select_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) -> _Selection:
+    """The rows of the periods being checked, when periods were given.
+
+    Rows whose period is missing or unreadable are kept: the row-level checks
+    still report their defects (and ``nullable`` on the period column reports
+    the missing period itself). An unreadable period value is an ERROR clause.
+    The period column is read once here and handed to the SQL rules already
+    normalised.
+    """
     column = contract.periods.column if contract.periods else None
-    if column is None:
+    grain = contract.periods.grain if contract.periods else "month"
+    if periods is not None and column is None:
         raise ValueError("periods was given, but the contract declares no 'periods' section")
-    if column not in df.columns:
+    batch = parse_periods(periods, grain)
+    if batch is not None and column not in df.columns:
         raise ValueError(f"period column {column!r} not found in dataset")
-    months = to_month_start(df[column])
-    return df[(months >= pd.Timestamp(batch[0])) & (months <= pd.Timestamp(batch[1]))]
+    uses_periods = batch is not None or bool(contract.context_rules) or any(
+        r.effective_from or r.effective_to for r in contract.business_rules
+    )
+    if column is None or column not in df.columns or not uses_periods:
+        return _Selection(df, df)
+
+    normalised, unreadable = grains.normalise(df[column], grain)
+    detail = grains.unreadable_message(df[column], unreadable, grain, column) if unreadable.any() else None
+    context_frame = df.copy(deep=False)
+    context_frame[column] = normalised
+    if batch is None:
+        return _Selection(df, context_frame, detail)
+    keep = (normalised >= pd.Timestamp(batch[0])) & (normalised <= pd.Timestamp(batch[1])) | normalised.isna()
+    return _Selection(df[keep], context_frame, detail)
 
 
 def _run_context_validators(
@@ -333,6 +382,7 @@ def _run_context_validators(
     max_keys: int,
     load_errors: dict[str, str],
     rule_limits: RuleLimits | None = None,
+    primary_period_error: str | None = None,
 ) -> list[ClauseResult]:
     results: list[ClauseResult] = []
     try:
@@ -344,6 +394,7 @@ def _run_context_validators(
         ctx = RuleContext.build(
             contract, {PRIMARY_ALIAS: df, **datasets},
             periods=periods, max_keys=max_keys, load_errors=load_errors, limits=rule_limits,
+            period_errors={PRIMARY_ALIAS: primary_period_error} if primary_period_error else None,
         )
     except Exception as exc:
         return [ClauseResult(
@@ -354,6 +405,10 @@ def _run_context_validators(
             observed="context could not be built",
             message=str(exc),
         )]
+    column = ctx.period_column
+    for alias, detail in ctx.period_errors.items():
+        if alias != PRIMARY_ALIAS:  # validate_dataframe reports the primary dataset
+            results.append(unreadable_periods_clause(alias, str(column), detail))
     try:
         for cv in _CONTEXT_VALIDATORS:
             try:

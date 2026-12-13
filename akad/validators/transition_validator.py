@@ -4,17 +4,18 @@ from akad.models.contract import DataContract, TransitionRule
 from akad.models.result import ClauseResult
 from akad.rules.context import RuleContext
 from akad.rules.expr import guard, literal, quote, violated
-from akad.rules.runner import CompiledRule, columns, previous_month, run_lengths, run_rule, same_key
+from akad.rules.runner import CompiledRule, columns, run_lengths, run_rule, same_key
 from akad.validators.base import ContextValidator
 
 
 class TransitionValidator(ContextValidator):
-    """Rules on the change of a state column between consecutive months.
+    """Rules on the change of a state column between consecutive periods.
 
-    The row of month t (``cur``) is joined by key to the row of month t-1
-    (``prev``). A change that matches the rule's ``from``/``to`` and guards is
-    reported when it is forbidden, when ``requires`` fails on the later row,
-    or when the required run is too short.
+    The row of period t (``cur``, a period of the batch) is joined by key to
+    the row of period t-1 (``prev``, which may lie just before the batch). A
+    change that matches the rule's ``from``/``to`` and guards is reported when
+    it is forbidden, when ``requires`` fails on the later row, or when the
+    required run is too short. Rows without a period are skipped.
     """
 
     def validate(self, ctx: RuleContext, contract: DataContract) -> list[ClauseResult]:
@@ -31,9 +32,10 @@ class TransitionValidator(ContextValidator):
 
         joins = (
             f"FROM {table} cur JOIN {table} prev ON {same_key('prev', 'cur', key)} "
-            f"AND prev.{period} = {previous_month(f'cur.{period}')}"
+            f"AND prev.{period} = {ctx.shift(f'cur.{period}', -1)}"
         )
         where = [
+            ctx.in_batch(rule.dataset, "cur"),
             guard(rule.when, both),
             ctx.effective(rule, f"cur.{period}"),
             ctx.not_overridden(rule, rule.dataset, "cur"),
@@ -72,21 +74,26 @@ class TransitionValidator(ContextValidator):
                 failures.append(violated(rule.requires, both))
                 expected_parts.append(rule.requires)
             if rule.requires_run is not None:
-                # RUN(cond) at t = consecutive months ending at t in which cond
-                # held. It can only reach `min` from month `min` of the batch
-                # on, so earlier months are not checked.
+                # RUN(cond) at t = consecutive periods ending at t in which cond
+                # held, counted inside the batch. It can only reach `min` from
+                # period `min` of the dataset's batch on, so earlier periods
+                # are not checked.
                 run = rule.requires_run
                 cond = guard(run.cond, ctx.scope("t", t=(rule.dataset, "t")))
+                cond = f"{ctx.in_batch(rule.dataset, 't')} AND {cond}"
                 joins += (
-                    f" LEFT JOIN ({run_lengths(table, key, period_name, cond)}) run "
+                    f" LEFT JOIN ({run_lengths(table, key, period_name, cond, ctx.grain)}) run "
                     f"ON {same_key('run', 'cur', key)} AND run.{period} = cur.{period}"
                 )
-                evaluable = f"cur.{period} >= {ctx.first_period_sql()} + INTERVAL {run.min - 1} MONTH"
+                evaluable = (
+                    f"cur.{period} >= {ctx.shift(ctx.first_period_sql(rule.dataset), run.min - 1)}"
+                    if rule.dataset in ctx.bounds else "FALSE"
+                )
                 failures.append(f'({evaluable} AND COALESCE(run."__run", 0) < {run.min})')
-                expected_parts.append(f"{run.min} consecutive month(s) of: {run.cond}")
+                expected_parts.append(f"{run.min} consecutive {ctx.grain}(s) of: {run.cond}")
             where.append(f"({' OR '.join(failures)})")
             expected = f"{rule.state} {rule.from_} -> {rule.to}: {'; '.join(expected_parts)}"
 
         report = [*key, period_name]
         sql = f"SELECT {columns('cur', report)} {joins} WHERE {' AND '.join(where)}"
-        return CompiledRule(sql, report, expected)
+        return CompiledRule(sql, report, expected, [rule.dataset])

@@ -38,7 +38,8 @@ class ReconciliationValidator(ContextValidator):
         self, rule: ReconciliationRule, ctx: RuleContext, sides: dict[str, ReconciliationSide], expect: str,
     ) -> CompiledRule:
         """Aggregate each side by the `by` keys, then assert `expect` for every
-        key present on any side. A side with no rows for a key counts as 0
+        key present on any side. Each periodic side counts the rows of its
+        batch and its rows without a period (a NULL period is a key of its own). A side with no rows for a key counts as 0
         (SUM, COUNT) or NULL (MIN, MAX), unless `missing: violation`."""
         ctes: list[str] = []
         names: dict[str | tuple[str, str], str] = {c: f"k.{quote(c)}" for c in rule.by}
@@ -56,7 +57,8 @@ class ReconciliationValidator(ContextValidator):
             group_by = f" GROUP BY {', '.join(f't.{quote(c)}' for c in rule.by)}" if rule.by else ""
             ctes.append(
                 f"{cte} AS (SELECT {', '.join(selected)}, TRUE AS \"__present\" FROM {table} t "
-                f"WHERE {guard(side.where, scope)} AND {ctx.effective(rule, period)}{group_by})"
+                f"WHERE {ctx.in_batch(side.dataset, 't', keep_missing=True)} AND {guard(side.where, scope)} "
+                f"AND {ctx.effective(rule, period)}{group_by})"
             )
             on = " AND ".join(f"k.{quote(c)} IS NOT DISTINCT FROM {cte}.{quote(c)}" for c in rule.by) or "TRUE"
             joins.append(f"LEFT JOIN {cte} ON {on}")
@@ -71,7 +73,7 @@ class ReconciliationValidator(ContextValidator):
             keys = 'SELECT 1 AS "__all"'
         ctes.append(f'"__keys" AS ({keys})')
 
-        failed = violated(expect, Scope(names=names), _tolerance(rule))
+        failed = violated(expect, Scope(names=names, grain=ctx.grain), _tolerance(rule))
         if rule.missing == "violation":
             failed = f"({failed} OR {' OR '.join(absent)})"
         sql = f"WITH {', '.join(ctes)} SELECT {columns('k', rule.by)} FROM \"__keys\" k {' '.join(joins)} WHERE {failed}"
@@ -82,7 +84,9 @@ class ReconciliationValidator(ContextValidator):
     def _exists(self, rule: ReconciliationRule, ctx: RuleContext) -> CompiledRule:
         """Every selected left row needs (exists) or must not have (not_exists)
         a right row with equal `on` keys that satisfies `match_where`. The
-        match condition is tested inside the sub-query, not afterwards."""
+        match condition is tested inside the sub-query, not afterwards. The
+        left rows are those of the batch (and those without a period); the
+        right rows are the whole right dataset, history included."""
         lside, rside = need(rule.left, "left"), need(rule.right, "right")
         left, right = ctx.table(lside.dataset), ctx.table(rside.dataset)
         ctx.require_columns(lside.dataset, rule.on)
@@ -98,7 +102,8 @@ class ReconciliationValidator(ContextValidator):
         wanted = "NOT EXISTS" if rule.kind == "exists" else "EXISTS"
         sql = (
             f"SELECT {columns('l', keys)} FROM {left} l "
-            f"WHERE {guard(lside.where, ctx.scope('left', left=(lside.dataset, 'l')))} "
+            f"WHERE {ctx.in_batch(lside.dataset, 'l', keep_missing=True)} "
+            f"AND {guard(lside.where, ctx.scope('left', left=(lside.dataset, 'l')))} "
             f"AND {ctx.effective(rule, period)} AND {ctx.not_overridden(rule, lside.dataset, 'l')} "
             f"AND {wanted} ({match})"
         )
@@ -110,14 +115,16 @@ class ReconciliationValidator(ContextValidator):
     def _lookup(self, rule: ReconciliationRule, ctx: RuleContext) -> CompiledRule:
         """For each selected left row, compute the measures of every lookup
         from its matching rows, then assert `expect` on the row. Lookups are
-        independent: one cannot use the result of another."""
+        independent: one cannot use the result of another. As for exists, the
+        left rows are those of the batch and the lookups read every row."""
         lside, expect = need(rule.left, "left"), need(rule.expect, "expect")
         left = ctx.table(lside.dataset)
         left_scope = ctx.scope("left", left=(lside.dataset, "l"))
         period = ctx.period_ref(lside.dataset, "l")
         ctes = [
             f'"__left" AS (SELECT l.*, ROW_NUMBER() OVER () AS "__row" FROM {left} l '
-            f"WHERE {guard(lside.where, left_scope)} AND {ctx.effective(rule, period)} "
+            f"WHERE {ctx.in_batch(lside.dataset, 'l', keep_missing=True)} "
+            f"AND {guard(lside.where, left_scope)} AND {ctx.effective(rule, period)} "
             f"AND {ctx.not_overridden(rule, lside.dataset, 'l')})"
         ]
         joins: list[str] = []

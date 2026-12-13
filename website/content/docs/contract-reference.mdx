@@ -99,7 +99,7 @@ These sections are optional; contracts that omit them continue to work unchanged
 | Key | Purpose |
 |---|---|
 | `datasets` | Auxiliary datasets referenced by alias (`gl`, `repayment`, ...) for cross-table rules. The primary `dataset` is always aliased as `snapshot`. |
-| `periods` | Reporting-month column and per-dataset entity keys, required by temporal and transition rules. |
+| `periods` | Reporting-period column, its `grain` (`day`, `week`, `month` (default), `quarter`, `year`) and per-dataset entity keys, required by temporal and transition rules. |
 | `row_rules` | SQL-backed row-level assertions (`where` + `expect`) with consistent NULL handling and rounding. |
 | `aggregate_rules` | Totals, counts, min/max assertions, and key uniqueness checks over grouped rows. |
 | `reconciliation_rules` | Cross-dataset comparisons and lookups: `equal`, `compare`, `exists`, `not_exists`, `lookup`. |

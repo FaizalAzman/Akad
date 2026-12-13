@@ -11,11 +11,12 @@ from __future__ import annotations
 import datetime as dt
 import decimal
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from akad.models.contract import MeasureSpec, RuleMeta
 from akad.models.result import ClauseResult, ClauseStatus
+from akad.rules import grain as grains
 from akad.rules.context import ENV_RULE_TIMEOUT, RuleContext, RuleEvaluationError
 from akad.rules.expr import Scope, guard, quote
 
@@ -34,6 +35,9 @@ class CompiledRule:
     sql:         str        # SELECT returning one row per violating key
     key_columns: list[str]  # the columns of that SELECT, in reporting order
     expected:    str        # what the rule asserts, for the result
+    # the datasets whose rows without a period the rule skips (it groups them
+    # by period); the result says how many rows that was
+    skips_unperiodised: list[str] = field(default_factory=list)
 
 
 def columns(sql_alias: str, names: list[str]) -> str:
@@ -63,23 +67,23 @@ def zero_if_missing(measure: MeasureSpec, sql: str) -> str:
 
 def month_index(period_sql: str) -> str:
     """Months as consecutive integers, so that a gap shows as a jump."""
-    return f"(year({period_sql}) * 12 + month({period_sql}))"
+    return grains.sql_index(period_sql, "month")
 
 
 def previous_month(period_sql: str) -> str:
-    return f"({period_sql} - INTERVAL 1 MONTH)"
+    return grains.sql_shift(period_sql, "month", -1)
 
 
-def run_lengths(table: str, key: list[str], period: str, cond_sql: str) -> str:
+def run_lengths(table: str, key: list[str], period: str, cond_sql: str, grain: str = "month") -> str:
     """Sub-query: the rows where *cond_sql* holds, each with ``__run``, the
-    number of consecutive months ending at that row in which it has held for
-    the same entity ("islands": month index minus row number is constant
-    inside a run). A missing month breaks a run.
+    number of consecutive periods of *grain* ending at that row in which it
+    has held for the same entity ("islands": period index minus row number is
+    constant inside a run). A missing period breaks a run.
 
-    Months are ranked with DENSE_RANK, so a month that has duplicated rows for
-    an entity counts once: duplicates neither shorten nor lengthen a run."""
+    Periods are ranked with DENSE_RANK, so a period that has duplicated rows
+    for an entity counts once: duplicates neither shorten nor lengthen a run."""
     by = ", ".join(quote(k) for k in key)
-    month = month_index("t." + quote(period))
+    month = grains.sql_index("t." + quote(period), grain)
     return (
         f'SELECT *, DENSE_RANK() OVER (PARTITION BY {by}, "__island" ORDER BY "__month") AS "__run" FROM ('
         f'SELECT *, "__month" - DENSE_RANK() OVER (PARTITION BY {by} ORDER BY "__month") AS "__island" FROM ('
@@ -87,11 +91,9 @@ def run_lengths(table: str, key: list[str], period: str, cond_sql: str) -> str:
     )
 
 
-def _json_safe(value: Any, is_period: bool) -> Any:
-    if isinstance(value, dt.datetime):
-        return value.strftime("%Y-%m") if is_period else value.isoformat()
-    if isinstance(value, dt.date):
-        return value.strftime("%Y-%m") if is_period else value.isoformat()
+def _json_safe(value: Any, is_period: bool, grain: str = "month") -> Any:
+    if isinstance(value, dt.date):  # dt.datetime included
+        return grains.format_period(value, grain) if is_period else value.isoformat()
     if isinstance(value, decimal.Decimal):
         return str(value)
     return value
@@ -158,7 +160,7 @@ def run_rule(
     # reported as {"violated": True} (see columns()).
     reported = compiled.key_columns or ["violated"]
     keys = [
-        {n: _json_safe(v, n == period) for n, v in zip(names, row, strict=True) if n in reported}
+        {n: _json_safe(v, n == period, ctx.grain) for n, v in zip(names, row, strict=True) if n in reported}
         for row in rows
     ]
     clauses = ", ".join(s.clause for s in rule.sources if s.clause)
@@ -169,4 +171,7 @@ def run_rule(
         observed=f"{total} violating key(s)",
         fail_message=f'Rule "{rule.name}" violated by {total} key(s){suffix}',
     )
+    note = ctx.skipped_note(compiled.skips_unperiodised)
+    if note is not None:
+        result.message = f"{result.message}; {note}" if result.message else f'Rule "{rule.name}": {note}'
     return attach_rule(result, rule, keys)

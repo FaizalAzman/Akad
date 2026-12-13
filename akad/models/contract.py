@@ -570,11 +570,13 @@ class TransitionRule(RuleMeta):
 
 
 class PeriodsSpec(_ContractModel):
-    """Which column holds the reporting month, and the entity key of each
-    dataset that has one. The months of a run are given at run time."""
+    """Which column holds the reporting period, how long a period is
+    (``grain``: a day, an ISO week starting on Monday, a calendar month,
+    quarter or year), and the entity key of each dataset that has one. The
+    periods of a run are given at run time."""
 
     column: str = "period"
-    grain:  Literal["month", "day", "week", "year"] = "month"
+    grain:  Literal["day", "week", "month", "quarter", "year"] = "month"
     keys:   dict[str, list[str]] = {}
 
     @model_validator(mode="after")
