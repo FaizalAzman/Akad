@@ -103,7 +103,7 @@ From Python, write the same files with `akad.report.write_results_dir(result, "r
 
 ## Redaction
 
-With redaction on (`--redact`, or `AKAD_REDACT_VALUES=1`), `akad validate` writes the redacted result into every file: the report, `<run_id>.json` and `junit.xml` carry no values read from the data, as its printed output does. See [Redaction](./sdk-reference.mdx#redaction) for what is masked.
+With redaction on (`--redact`, `--redact-mode all|classified`, or `AKAD_REDACT_VALUES`), `akad validate` writes the redacted result into every file: the report, `<run_id>.json` and `junit.xml` carry no values the mode masks, as its printed output does. Under `classified` that is the values of `pii` and `confidential` columns. See [Redaction](./sdk-reference.mdx#redaction) for what is masked.
 
 `to_html()`, `to_markdown()` and `to_junit_xml()` render the result they are called on. `validate()` returns the full result, so redact it first when the file leaves the process:
 
@@ -111,6 +111,7 @@ With redaction on (`--redact`, or `AKAD_REDACT_VALUES=1`), `akad validate` write
 from akad import redact_result
 
 redact_result(result).to_html(validator.contract)
+redact_result(result, mode="classified", contract=validator.contract).to_html(validator.contract)
 ```
 
 The dataset location comes from the contract, with credentials masked, and is shown either way. Locations of further datasets are not shown.

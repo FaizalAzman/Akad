@@ -10,7 +10,9 @@ guarantee also satisfied the old, looser one). Raising a maximum, lowering a
 minimum, removing a check, moving a gate or a check's ``on_fail`` from
 ``fail`` to ``warn``, and letting a check tolerate more violating rows
 (``max_violations``, ``max_violation_percentage``) are all loosening, so all
-are BREAKING. Any change to the definition of an aggregate,
+are BREAKING. A column's ``classification`` is a handling guarantee:
+lowering it (``pii`` to ``public``) or removing it is BREAKING, raising or
+adding it NON_BREAKING. Any change to the definition of an aggregate,
 reconciliation, temporal or transition rule, or to the periods, is
 conservatively breaking, because strictness cannot be judged statically.
 
@@ -272,6 +274,29 @@ class _Compatibility(_Leaf):
         )
 
 
+_CLASSIFICATION_RANK = {None: 0, "public": 1, "confidential": 2, "pii": 3}
+
+
+@dataclass(frozen=True)
+class _Classification(_Leaf):
+    """A column's ``classification``: a promise to consumers about how its
+    values must be handled. Unset < ``public`` < ``confidential`` < ``pii``:
+    a stricter level tightens the promise; a looser one, or removing it,
+    loosens it (a consumer may now treat sensitive values as shareable)."""
+
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        loosened = _CLASSIFICATION_RANK[new] < _CLASSIFICATION_RANK[old]
+        if new is None:
+            message = f"classification removed (was {old!r})"
+        elif old is None:
+            message = f"classified {new!r}"
+        else:
+            message = f"classification changed from {old!r} to {new!r}"
+        if loosened:
+            message += ": values are handled less strictly"
+        return DiffEntry(_BREAKING if loosened else _NON_BREAKING, path, message)
+
+
 # ─── Container policies: where the walk goes deeper ──────────────────────────
 
 _Summary = Callable[[str, Any, Any, list[DiffEntry]], list[DiffEntry]]
@@ -472,6 +497,7 @@ _POLICY: dict[str, _Policy] = {
     "schema.columns.*.allowed_values": _AllowedValues(),
     "schema.columns.*.timezone_aware": _Requirement(),
     "schema.columns.*.on_fail":        _OnFail(inherits_schema=True),
+    "schema.columns.*.classification": _Classification(),
     **_prefixed("schema.columns.*", _LIMITS),
 
     "freshness":                         _Section(),

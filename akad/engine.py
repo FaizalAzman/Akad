@@ -142,8 +142,9 @@ def _finish(result: ValidationResult, run: Run) -> ValidationResult:
 def _error_result(contract: DataContract, location: str, now: datetime, message: str) -> ValidationResult:
     # The text after Akad's prefix is usually an exception message, which can
     # quote paths, SQL or cell values: with redaction on, only the prefix is
-    # logged ("Failed to read dataset: [REDACTED]").
-    safe_message = redact_error_message(message)
+    # logged ("Failed to read dataset: [REDACTED]"). Under redact: classified
+    # it cannot be tied to a column, so it is masked when any is classified.
+    safe_message = redact_error_message(message, contract)
     log.error(
         "Validation error run_id=%s contract=%s version=%s message=%s",
         _run_id(),

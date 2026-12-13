@@ -179,6 +179,13 @@ def violation_limits(spec: Any) -> dict[str, int | float]:
     return {f: getattr(spec, f) for f in _LIMIT_FIELDS if getattr(spec, f, None) is not None}
 
 
+Classification = Literal["public", "confidential", "pii"]
+"""How sensitive a column's values are. ``pii`` and ``confidential`` columns
+are masked under ``redact: classified`` (see :mod:`akad.secrets`) and get no
+sample values from ``akad infer``; ``public`` columns, like unclassified
+ones, are shown."""
+
+
 class ColumnSpec(_OmitUnsetExtras):
     """One column of the schema.
 
@@ -186,9 +193,11 @@ class ColumnSpec(_OmitUnsetExtras):
     allowed values); unset, the column follows ``schema.on_fail``.
     ``max_violations`` / ``max_violation_percentage`` let up to that many rows
     (or that share of all rows) hold a value outside ``allowed_values``.
+    ``classification`` says how sensitive the column's values are (see
+    :data:`Classification`); unset, the column is unclassified.
     """
 
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone_aware", "on_fail", *_LIMIT_FIELDS)
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("timezone_aware", "on_fail", "classification", *_LIMIT_FIELDS)
 
     name:           str
     type:           ColumnType
@@ -199,6 +208,7 @@ class ColumnSpec(_OmitUnsetExtras):
     on_fail:        OnFail | None = None
     max_violations:           int | None = Field(None, ge=0)
     max_violation_percentage: float | None = Field(None, ge=0, le=100, allow_inf_nan=False)
+    classification: Classification | None = None
 
     @model_validator(mode="after")
     def _check_limits(self) -> ColumnSpec:

@@ -89,6 +89,9 @@ schema:
       type: string            # string | integer | long | float | boolean | date | timestamp | decimal | array | struct
       nullable: false
       allowed_values: [SALE, REFUND]
+    - name: customer_email
+      type: string
+      classification: pii     # optional: pii | confidential | public (see Classification below)
 
 freshness:
   max_age_hours: 25
@@ -124,6 +127,16 @@ Notes on the `schema` checks:
 
 - `timezone_aware: true` (or `false`) on a `timestamp` column accepts pandas `datetime64[ns, tz]` columns and Arrow-backed ones (`timestamp[us, tz=UTC][pyarrow]`) alike. An Arrow `date32` column is a `date`, not a `timestamp`.
 - A column name that appears more than once in the dataset fails `schema.duplicate_columns` (one clause per name), even in a contract without a `schema` section. Every other check reads the first column of that name, so the duplicate does not hide other breaches.
+
+### Classification
+
+`classification` (optional, since 3.4.0) says how sensitive a column's values are: `pii` (personal data), `confidential`, or `public`. Unset, the column is unclassified. It checks nothing in the data; it tells Akad and consumers how the values must be handled:
+
+- Redaction mode `classified` (`--redact-mode classified`, `redact_values="classified"`, `AKAD_REDACT_VALUES=classified`) masks values of `pii` and `confidential` columns only, and keeps other values for diagnosis. See [Redaction](./sdk-reference.mdx#redaction).
+- `akad infer --classify email=pii` writes the classification and leaves out the column's sample values. Akad never classifies a column by itself.
+- `akad diff` reports a lower classification (`pii` to `public`) or a removed one as breaking, a higher or added one as non-breaking.
+
+Classification is by column name, ignoring case: a rule over another dataset of the contract that has a column of the same name is treated as using the classified column.
 
 By default, a failing business rule reports only the number of violating rows. Add `key` (one or more row-identifying columns) to include the offending rows under `violating_keys`:
 

@@ -109,6 +109,18 @@ def _field_names(name: str, value: Any) -> set[str]:
     raise _UnknownFieldError(name)
 
 
+def rule_names(rule: BaseModel) -> set[str] | None:
+    """Every column name a SQL rule can refer to, in any dataset it uses
+    (with measure names and the like, so it may hold more), or None if that
+    cannot be told (an expression that does not parse, an unknown field)."""
+    names: set[str] = set()
+    try:
+        _rule_names(rule, names, set())
+    except (_UnknownFieldError, ExpressionError):
+        return None
+    return names
+
+
 def rule_columns(contract: DataContract) -> dict[str, set[str] | None]:
     """The datasets the SQL rules use, each with the columns they can refer
     to (None: every column). Each set holds the period column and the

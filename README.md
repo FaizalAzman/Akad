@@ -69,6 +69,8 @@ Pass `on_breach_callback` to `DataContractValidator` to integrate with your orch
 
 Set `AKAD_REDACT_VALUES=1` (or `redact_values=True`, or `akad validate --redact`) to keep values read from the data out of everything that leaves the process: `akad validate` output, Akad's logs, `DataContractError.result` and the result passed to `on_breach_callback`. The result returned by `validate()` stays complete for the caller; pass it through `akad.secrets.redact_result()` before sending it on. With redaction on, a run-level error is logged as Akad's own prefix only (`Failed to read dataset: [REDACTED]`).
 
+To keep values that are not sensitive for diagnosis, classify columns in the contract (`classification: pii`, `confidential` or `public`) and use `AKAD_REDACT_VALUES=classified` (or `redact_values="classified"`, or `--redact-mode classified`): only values of `pii` and `confidential` columns are masked, plus anything Akad cannot tie to a column. `akad infer --classify email=pii` writes no sample values for such columns, and `akad diff` reports a lowered classification as breaking.
+
 ### Security
 
 Contracts written by other teams can run on a worker that holds your credentials, so the operator sets a security policy that no contract can change: which `${ENV_VAR}`s a connection string may use (`AKAD_ALLOWED_ENV_VARS`, none by default), which locations it may read (`AKAD_ALLOWED_LOCATIONS`), and whether it may set URI, SQL connection or Iceberg catalog options. Pass `policy=SecurityPolicy(...)` to set it in code. See [Security model](https://faizalazman.github.io/Akad/docs/security/).

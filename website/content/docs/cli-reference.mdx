@@ -7,10 +7,12 @@ description: "validate, compat, check, diff, infer, trace and schema: options an
 akad [--version] [--log-level debug|info|warning|error|critical] COMMAND ...
 
 akad infer     --name NAME      [--format parquet|sql]  [--location PATH | [--connection-string URL] [--connection-env-var VAR] --table-name NAME]  [--output PATH]
+               [--classify COLUMN=pii|confidential|public ...]
 akad diff      --old PATH --new PATH  [--output text|json]  [--strict | --no-strict]
 akad check     --contract PATH  [--strict | --no-strict]
 akad compat    --contract PATH  [--output text|json]  [--skip-nullability]  [--strict | --no-strict]
-akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]  [--redact | --no-redact]
+akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]
+               [--redact | --no-redact]  [--redact-mode all|classified|none]
                [--on-breach warn|fail]  [--on-error warn|fail]  [--strict | --no-strict]  [--fail-on-skipped]
                [--report PATH]  [--report-format html|md]  [--results-dir DIR]
                [--failed-rows DIR]  [--failed-rows-format parquet|csv]  [--failed-rows-include-values]
@@ -154,11 +156,14 @@ Only row-level checks name rows, whatever their status: rows that broke a `WARN`
 
 | Option | Meaning |
 |---|---|
-| `--redact` | Mask values read from the data in the output and in the `--report` and `--results-dir` files: observed values, violating keys, failure messages that repeat a value, and exception text. The `--failed-rows` files hold row numbers only, unless `--failed-rows-include-values` is given. |
-| `--no-redact` | Print full values even when `AKAD_REDACT_VALUES` is set. |
-| _(neither)_ | Redact when `AKAD_REDACT_VALUES` is `1`, `true` or `yes`. |
+| `--redact-mode all` (or `--redact`) | Mask values read from the data in the output and in the `--report` and `--results-dir` files: observed values, violating keys, failure messages that repeat a value, and exception text. The `--failed-rows` files hold row numbers only, unless `--failed-rows-include-values` is given. |
+| `--redact-mode classified` | Mask, in the same way, only what may come from columns the contract classifies `pii` or `confidential` (see [Classification](./contract-reference.mdx#classification)); values of other columns stay for diagnosis. The `--failed-rows` files leave out `pii` and `confidential` columns, unless `--failed-rows-include-values` is given. |
+| `--redact-mode none` (or `--no-redact`) | Print full values even when `AKAD_REDACT_VALUES` is set. |
+| _(none of these)_ | Follow `AKAD_REDACT_VALUES`: `all`, `classified` or `none`; `1`, `true`, `yes` or `on` mean `all`; `0`, `false`, `no`, `off` or unset mean `none`. Any other value means `all`, so a typo cannot turn redaction off. |
 
-CLI output usually ends up in CI and scheduler logs, so set `AKAD_REDACT_VALUES=1` on workers that handle sensitive data. The exit code does not change. A redacted failure still names the clause, column and expected value:
+`--redact` and `--no-redact` are kept as short forms; giving one with a `--redact-mode` that contradicts it exits `2`.
+
+CLI output usually ends up in CI and scheduler logs, so set `AKAD_REDACT_VALUES=1` (or `classified`) on workers that handle sensitive data. The exit code does not change. A redacted failure still names the clause, column and expected value:
 
 ```bash
 AKAD_REDACT_VALUES=1 akad validate -c contracts/sales.yaml
@@ -168,6 +173,8 @@ AKAD_REDACT_VALUES=1 akad validate -c contracts/sales.yaml
 #   - [business_rule] [positive_amount] business_rule on "positive_amount" failed: expected violating_rows=0, assertion=amount > 0 (observed values redacted)
 #       keys: (sale_id=[REDACTED])
 ```
+
+Under `classified` the same failures read in full when `amount` and `sale_id` are not classified; a clause on a `pii` column, or a rule that uses one in its expression or key, reads as above.
 
 See [Redaction](./sdk-reference.mdx#redaction) for what is masked in the SDK, and [Result format](./result-format.mdx#redaction) for what happens to `observed` in each clause.
 
@@ -261,6 +268,13 @@ akad infer --name daily_sales --format sql --connection-env-var WAREHOUSE_DSN \
 
 `akad validate` then needs `WAREHOUSE_DSN` set and allowed: `AKAD_ALLOWED_ENV_VARS=WAREHOUSE_DSN`. See [Security model](./security.mdx). `akad infer` itself is not limited by the security policy, because you typed the location or connection string yourself.
 
+`--classify COLUMN=LEVEL` (repeatable) writes a [classification](./contract-reference.mdx#classification) on the column: `pii`, `confidential` or `public`. A `pii` or `confidential` column gets no sample values in the contract: no `allowed_values` and no `min_value` / `max_value` (its null and duplicate shares stay). `akad infer` never classifies a column by itself; columns you do not name stay unclassified. A malformed option or a column the dataset does not have exits `2`.
+
+```bash
+akad infer --name customers --location data/customers.parquet \
+  --classify email=pii --classify salary=confidential --output contracts/customers.yaml
+```
+
 Treat the output as a **starting point, not a finished contract**. Every inferred rule reflects what the data happened to look like when profiled, not necessarily what it should enforce:
 
 - `allowed_values` is inferred only for string columns with repeating values under a cardinality cap—and only from values present in the sample. A rare-but-valid value absent during profiling will trigger a breach later.
@@ -303,6 +317,8 @@ Every field of the contract is compared. Each line names the changed field by it
 | `allowed_values` loses a value only | Non-breaking | Narrower set of values; existing consumers already handle them |
 | Column `timezone_aware` removed, or flipped between `true` and `false` | Breaking | Values the old contract rejected are now accepted |
 | Column `timezone_aware` added | Non-breaking | Stronger guarantee |
+| Column `classification` lowered (`pii` → `confidential` → `public`) or removed | Breaking | Consumers may now treat sensitive values as shareable |
+| Column `classification` added or raised | Non-breaking | Stricter handling guarantee |
 | `min_rows` decreased, or removed | Breaking | Weaker lower bound; consumers expecting at least N rows may fail |
 | `max_rows` increased, or removed | Breaking | Weaker upper bound; consumers with fixed-size assumptions may break |
 | `max_drop_percentage` / `max_spike_percentage` increased, or removed | Breaking | Larger day-to-day swings in row count now pass |

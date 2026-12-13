@@ -191,7 +191,7 @@ Akad's own tests validate results against it, and fail if the committed file dif
 
 With redaction on (`--redact`, `redact_values=True` or `AKAD_REDACT_VALUES=1`), `akad validate -o json` prints `redact_result(result).to_dict()`: same shape, values read from the data masked. The result returned by `validate()` is not redacted; pass it through `akad.redact_result` before sending it anywhere. See [Redaction](./sdk-reference.mdx#redaction).
 
-What redaction does to each clause:
+What redaction does to each clause masked (under `--redact-mode classified`, only the clauses that may show a value of a `pii` or `confidential` column, plus the values of such columns in `violating_keys`; see [Redaction](./sdk-reference.mdx#redaction)):
 
 - `FAIL`, `WARN` and `ERROR`: `observed` becomes the string `"[REDACTED]"`. The message of a failed clause is rebuilt from the contract (`quality.min_value on "amount" failed: expected min=0.0 (observed values redacted)`; a `WARN` clause says `failed (on_fail: warn)`); an errored clause's message drops the exception text.
 - `PASS` and `SKIPPED`: `observed` keeps its keys. Counts, shares, dtypes and Akad's own reasons stay (`present`, `dtype`, `nulls`, `count`, `total`, `percentage`, `rows`, `previous_rows`, `current_rows`, `earlier_rows`, `violating_keys`, `violating_rows`, `total_rows`, `reason`); every other value that is not empty becomes `"[REDACTED]"`: a column's minimum or maximum, a freshness age and timestamp, a period, an unexpected value. A message that would repeat such a value is rebuilt (`volume.max_drop_percentage skipped: no earlier rows (details redacted)`). A custom validator's `observed` is masked whole, since Akad cannot know what its keys hold.
