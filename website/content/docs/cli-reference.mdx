@@ -12,6 +12,7 @@ akad check     --contract PATH  [--strict | --no-strict]
 akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]  [--redact | --no-redact]
                [--on-breach warn|fail]  [--on-error warn|fail]  [--strict | --no-strict]  [--fail-on-skipped]
                [--report PATH]  [--report-format html|md]  [--results-dir DIR]
+               [--failed-rows DIR]  [--failed-rows-format parquet|csv]  [--failed-rows-include-values]
 akad trace     --contract PATH  [--format csv|md]  [--output PATH]  [--strict | --no-strict]
 akad schema    [--output PATH]
 ```
@@ -131,11 +132,26 @@ akad validate -c contracts/financing_book.yaml --results-dir results/ --report-f
 
 The exit code does not change, and the files are written for breaches and errors too. A `--report` path with another extension and no `--report-format`, or `--report-format` with neither `--report` nor `--results-dir`, exits `2` before the run. A file that cannot be written exits `2` (`Error: cannot write PATH: ...`). With redaction on, every file carries the redacted result. See [Reports](./reports.mdx) for the content of each file.
 
+## `akad validate`: failed rows
+
+| Option | Meaning |
+|---|---|
+| `--failed-rows DIR` | Write the rows that failed row-level clauses into `DIR/<run_id>/`, creating it: one file per failing clause (`001-<clause>.parquet`) and `manifest.json`. Each file holds `_akad_row` (the 1-based row number), `_akad_clause` and `_akad_rule_id`, then the row's columns. With redaction on, only those three columns are written. |
+| `--failed-rows-format parquet\|csv` | The file format. Default `parquet`. |
+| `--failed-rows-include-values` | Write the rows' columns even with redaction on (an explicit opt-in). |
+
+```bash
+akad validate -c contracts/financing_book.yaml --failed-rows failed/
+AKAD_REDACT_VALUES=1 akad validate -c contracts/financing_book.yaml --failed-rows failed/ --failed-rows-format csv
+```
+
+Only row-level checks name rows: nullability, allowed values, wrong-typed values in an object column, quality bounds and failing null or duplicate thresholds, business rules, row rules and `unique` aggregate rules on the primary dataset. The manifest lists the other failing clauses under `not_listed`. `--failed-rows-format` or `--failed-rows-include-values` without `--failed-rows` exits `2` before the run, and so does nothing else: the exit code is the same as without these options. A directory that cannot be written exits `2` (`Error: cannot write failed rows to DIR: ...`). See [Failed rows](./failed-rows.mdx).
+
 ## `akad validate`: redaction
 
 | Option | Meaning |
 |---|---|
-| `--redact` | Mask values read from the data in the output and in the `--report` and `--results-dir` files: observed values, violating keys, failure messages that repeat a value, and exception text. |
+| `--redact` | Mask values read from the data in the output and in the `--report` and `--results-dir` files: observed values, violating keys, failure messages that repeat a value, and exception text. The `--failed-rows` files hold row numbers only, unless `--failed-rows-include-values` is given. |
 | `--no-redact` | Print full values even when `AKAD_REDACT_VALUES` is set. |
 | _(neither)_ | Redact when `AKAD_REDACT_VALUES` is `1`, `true` or `yes`. |
 

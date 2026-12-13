@@ -152,6 +152,8 @@ Every command exits `0` on success, `1` on a breach or a breaking change, and `2
 
 `--report evidence.html` (or `.md`) writes a self-contained evidence report of the run: contract metadata, every clause with its expected and observed values, regulatory source and evidence status, and every rule's severity, override column and effective dates. `--results-dir results/` writes `<run_id>.json` and `junit.xml` (one test case per clause) for CI. From Python: `result.to_html(contract)`, `result.to_markdown(contract)`, `result.to_junit_xml()`. With redaction on, the files carry the redacted result. See [Reports](https://faizalazman.github.io/Akad/docs/reports/).
 
+`--failed-rows failed/` writes the rows that failed each row-level clause (nullability, allowed values, quality bounds, business rules, row rules, `unique` rules) to one Parquet file per clause (`--failed-rows-format csv` for CSV), plus a `manifest.json`. With redaction on, the files hold only row numbers and clause names unless `--failed-rows-include-values` is given. From Python, `valid, invalid, result = validator.split(df)` splits a frame into the rows to load and the rows to quarantine. See [Failed rows](https://faizalazman.github.io/Akad/docs/failed-rows/).
+
 ```python
 from akad import DataContractValidator
 

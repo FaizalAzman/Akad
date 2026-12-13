@@ -5,6 +5,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from akad import failed_rows
 from akad.models.contract import BusinessRule, DataContract, violation_limits
 from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
 from akad.rules.business_expr import BusinessExpressionEvaluator
@@ -186,6 +187,7 @@ class BusinessRuleValidator(Validator):
             ), rule)
             if rule.key:
                 result.violating_keys = _violating_keys(df, violated, rule.key, max_keys)
+            failed_rows.record_failing(result, violated)
             results.extend(apply_on_fail([result], rule.on_fail))
 
         return results

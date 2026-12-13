@@ -176,4 +176,4 @@ An alias inside the value it refers to (`a: &a [*a]`) is refused too. Nesting an
 
 - A contract can make its own rules pass, or fail.
 - Apart from the contract file limits above, Akad does not limit memory or time. A contract can ask for an expensive rule or a large dataset.
-- Values read from the data appear in results unless redaction is on.
+- Values read from the data appear in results unless redaction is on. Failed-row files (`--failed-rows`, `failed_rows_dir`) hold whole rows unless redaction is on, and under redaction only when `--failed-rows-include-values` asks for them; see [Failed rows](./failed-rows.mdx#redaction).
