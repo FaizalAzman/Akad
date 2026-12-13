@@ -739,3 +739,15 @@ class TestDiffer:
         new = {"row_rules": [{"name": "r", "expect": "a > 0", "max_violations": 3}]}
         assert _diff(old, new)["row_rules.r"] == (DiffSeverity.BREAKING, "definition changed: max_violations")
         assert _diff(new, old)["row_rules.r"] == (DiffSeverity.NON_BREAKING, "changed: max_violations")
+
+
+def test_report_shows_warn():
+    from akad.report import to_html, to_junit_xml
+
+    c = _contract(business_rules=[{"name": "b", "expression": "a > 0", "on_fail": "warn"}])
+    result = _run(pd.DataFrame({"a": [-1]}), c)
+    page = to_html(result, c)
+    assert '<span class="status s-warn">WARN</span>' in page
+    assert "hard, on_fail warn" in page
+    junit = to_junit_xml(result)
+    assert 'failures="0"' in junit and "Status WARN" in junit

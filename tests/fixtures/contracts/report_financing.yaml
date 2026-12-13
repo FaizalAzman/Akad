@@ -29,6 +29,9 @@ volume:
 quality:
   - column: profit_rate
     min_value: 0
+  - column: profit_rate
+    max_value: 100
+    on_fail: warn
 business_rules:
   - name: rate_cap
     description: Profit rate at most 15 percent unless waived

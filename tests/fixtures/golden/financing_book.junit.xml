@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuites name="akad" tests="11" failures="3" errors="1" skipped="1" time="1.234">
-  <testsuite name="financing_book" tests="11" failures="3" errors="1" skipped="1" time="1.234" timestamp="2026-12-13T09:30:00">
+<testsuites name="akad" tests="12" failures="3" errors="1" skipped="1" time="1.234">
+  <testsuite name="financing_book" tests="12" failures="3" errors="1" skipped="1" time="1.234" timestamp="2026-12-13T09:30:00">
     <properties>
       <property name="akad.run_id" value="0123456789abcdef0123456789abcdef" />
       <property name="akad.contract_name" value="financing_book" />
@@ -22,6 +22,11 @@ Observed: unexpected=["&lt;script&gt;alert('x')&lt;/script&gt;"]; count=1</failu
       <skipped message="volume.max_drop_percentage not checked: the contract has no 'periods' section; add periods.column (and periods.grain) to name the column that holds each row's period" />
     </testcase>
     <testcase classname="akad.financing_book" name="quality.min_value(profit_rate)" time="0" />
+    <testcase classname="akad.financing_book" name="quality.max_value(profit_rate)" time="0">
+      <system-out>Status WARN: Column "profit_rate" max value 120.0 exceeds 100.0
+Expected: max=100.0
+Observed: max=120.0</system-out>
+    </testcase>
     <testcase classname="akad.financing_book" name="business_rule(rate_cap)" time="0">
       <failure message="Business rule &quot;rate_cap&quot; violated by 1 row(s) — Profit rate at most 15 percent unless waived" type="FAIL">Expected: violating_rows=0; assertion=profit_rate &lt;= 15
 Observed: violating_rows=1
