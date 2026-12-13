@@ -22,12 +22,14 @@ class AkadError(Exception):
 
 class ContractLoadError(AkadError, ValueError):
     """A contract file could not be loaded: it is missing or unreadable, is not
-    valid YAML, or does not validate (also unknown keys under ``strict=True``).
+    valid YAML, is empty or not a mapping, has an unsupported ``apiVersion``,
+    has unknown keys (unless loaded with ``strict=False``) or does not validate.
 
     The original exception (``FileNotFoundError``, ``yaml.YAMLError``,
-    ``pydantic.ValidationError`` ...) is the ``__cause__``. The message names
-    the contract path and, except for a missing file, repeats the original
-    message. *path* is the contract path.
+    ``pydantic.ValidationError`` ...) is the ``__cause__``. The message has
+    one line per problem, ``<contract path>: <key path>: <what is wrong>``
+    (YAML syntax errors give the line and column instead of a key path).
+    *path* is the contract path.
 
     Subclasses :class:`ValueError`, so ``except ValueError`` around
     ``load_contract`` keeps working. ``except ValidationError`` or

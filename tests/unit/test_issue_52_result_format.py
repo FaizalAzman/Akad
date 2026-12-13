@@ -425,7 +425,7 @@ class TestAkadError:
 
     def test_validation_error(self, tmp_path):
         path = self._write(tmp_path, "apiVersion: datacontract/v1\nkind: DataContract\n")
-        with pytest.raises(ContractLoadError, match="is invalid") as info:
+        with pytest.raises(ContractLoadError, match="metadata: required key is missing") as info:
             load_contract(path)
         assert isinstance(info.value.__cause__, ValidationError)
         assert str(path) in str(info.value)

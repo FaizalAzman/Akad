@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/FaizalAzman/Akad/main/schemas/datacontract-v1.json
 # A financing book checked against credit-quality rules. One rule of every
 # kind from docs/rule-types.md. The clause references follow the generic
 # banking examples of that page; replace them with your own sources.

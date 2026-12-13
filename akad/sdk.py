@@ -33,6 +33,9 @@ class DataContractValidator:
     holds the data; pass it through :func:`akad.secrets.redact_result` before
     printing or sending it anywhere.
 
+    *strict* (default ``True``) makes unknown contract keys, usually typos,
+    an error when loading from *contract_path*; ``False`` only warns about them.
+
     *policy* is the operator's :class:`~akad.policy.SecurityPolicy`: which
     environment variables, locations and connection options the contract may
     use. By default it is read from ``AKAD_*`` environment variables when
@@ -50,7 +53,7 @@ class DataContractValidator:
         on_breach: Literal["warn", "fail"] | None = None,
         on_error: Literal["warn", "fail"] | None = None,
         fail_on_skipped: bool = False,
-        strict: bool = False,
+        strict: bool = True,
         redact_values: bool | None = None,
         on_breach_callback: Callable[[DataContract, ValidationResult], None] | None = None,
         policy: SecurityPolicy | None = None,

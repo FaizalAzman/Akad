@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 import re
+import sys
 import warnings
 from enum import StrEnum
+from pathlib import Path
 from typing import Any, ClassVar, Literal
 
+import pydantic
 from pydantic import (
     BaseModel,
     Field,
     SerializerFunctionWrapHandler,
+    ValidationInfo,
     field_validator,
     model_serializer,
     model_validator,
@@ -22,39 +27,86 @@ from akad.rules.expr import check_expression
 class UnknownContractKeyWarning(UserWarning):
     """A contract has a key Akad doesn't recognise, usually a typo such as
     `freshnes:` or `max_null_percentag:`. The key is ignored, so whatever
-    rule it was meant to declare is not enforced. Unknown keys will be an
-    error in the next major version; `akad check --strict` fails on them now.
+    rule it was meant to declare is not enforced.
+
+    Since 3.3.0, :func:`akad.load_contract` (and so
+    ``DataContractValidator(contract_path=...)`` and the CLI) raises an error
+    on unknown keys instead. This warning is emitted only when the error is
+    turned off with ``strict=False``, and when a :class:`DataContract` is
+    built directly from a Python dict (``DataContract.model_validate``).
     """
 
 
 _LEGACY_REMOVED_KEYS = frozenset({"catalog_uri", "namespace", "slack_webhook", "notifications"})
 
+# Validation context key. "ignore" skips the unknown-key warning:
+# akad.contract_loader reports unknown keys itself, with their full path.
+UNKNOWN_KEYS_CONTEXT = "akad_unknown_keys"
+
+# Akad's and pydantic's package directories: frames there are not user code.
+_INTERNAL_DIRS = tuple(
+    os.path.normcase(str(package_dir)) + os.sep
+    for package_dir in (Path(__file__).absolute().parents[1], Path(pydantic.__file__).absolute().parent)
+)
+
+
+def external_stacklevel() -> int:
+    """The ``stacklevel`` for :func:`warnings.warn` that points at the first
+    frame outside Akad and pydantic, i.e. at the user's code. Call it from
+    the function that calls ``warnings.warn``."""
+    frame = sys._getframe(1)
+    level = 1
+    while frame.f_back is not None and os.path.normcase(frame.f_code.co_filename).startswith(_INTERNAL_DIRS):
+        frame = frame.f_back
+        level += 1
+    return level
+
 
 class _ContractModel(BaseModel):
     """Base for every contract section: warns about keys it doesn't define."""
 
+    @classmethod
+    def _known_keys(cls) -> set[str]:
+        """The keys this section accepts: field names and their YAML aliases."""
+        return set(cls.model_fields) | {f.alias for f in cls.model_fields.values() if f.alias}
+
+    @classmethod
+    def _expected_keys(cls) -> list[str]:
+        """The keys this section accepts, as a contract spells them."""
+        return sorted(f.alias or name for name, f in cls.model_fields.items())
+
+    @classmethod
+    def _normalise_keys(cls, data: dict[Any, Any]) -> dict[Any, Any]:
+        # YAML 1.1 reads a bare `on:` key as the boolean true. Rules use
+        # `on` for join keys, so give the key its name back.
+        if True in data and "on" in cls._known_keys() and "on" not in data:
+            return {("on" if k is True else k): v for k, v in data.items()}
+        return data
+
+    @classmethod
+    def _unknown_keys(cls, data: dict[Any, Any]) -> list[str]:
+        """The keys of *data* this section does not define. Legacy removed
+        fields stored as null in old registry entries are not counted; any
+        other unknown key is, even when its value is null."""
+        known = cls._known_keys()
+        return sorted(
+            str(k) for k, v in data.items()
+            if k not in known and not (v is None and str(k) in _LEGACY_REMOVED_KEYS)
+        )
+
     @model_validator(mode="before")
     @classmethod
-    def _warn_on_unknown_keys(cls, data: Any) -> Any:
+    def _warn_on_unknown_keys(cls, data: Any, info: ValidationInfo) -> Any:
         if isinstance(data, dict):
-            known = set(cls.model_fields) | {f.alias for f in cls.model_fields.values() if f.alias}
-            # YAML 1.1 reads a bare `on:` key as the boolean true. Rules use
-            # `on` for join keys, so give the key its name back.
-            if True in data and "on" in known and "on" not in data:
-                data = {("on" if k is True else k): v for k, v in data.items()}
-            # Legacy removed fields stored as null in old registry entries stay silent;
-            # any other unknown key warns even when its value is null.
-            unknown = sorted(
-                str(k) for k, v in data.items()
-                if k not in known and not (v is None and str(k) in _LEGACY_REMOVED_KEYS)
-            )
-            if unknown:
+            data = cls._normalise_keys(data)
+            context = info.context if isinstance(info.context, dict) else {}
+            unknown = cls._unknown_keys(data)
+            if unknown and context.get(UNKNOWN_KEYS_CONTEXT) != "ignore":
                 warnings.warn(
                     f"{cls.__name__}: unknown key(s) {unknown} are ignored, so any rule they "
-                    f"declare is not enforced. Expected one of: "
-                    f"{sorted(f.alias or name for name, f in cls.model_fields.items())}",
+                    f"declare is not enforced. Expected one of: {cls._expected_keys()}",
                     UnknownContractKeyWarning,
-                    stacklevel=2,
+                    stacklevel=external_stacklevel(),
                 )
         return data
 

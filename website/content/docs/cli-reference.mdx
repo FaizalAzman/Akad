@@ -1,6 +1,6 @@
 ---
 title: "CLI Reference"
-description: "validate, check, diff, infer and trace: options and exit codes."
+description: "validate, check, diff, infer, trace and schema: options and exit codes."
 ---
 
 ```
@@ -12,15 +12,17 @@ akad check     --contract PATH  [--strict | --no-strict]
 akad validate  --contract PATH  [--output text|json]  [--periods RANGE]  [--max-keys N]  [--redact | --no-redact]
                [--on-breach warn|fail]  [--on-error warn|fail]  [--strict | --no-strict]  [--fail-on-skipped]
 akad trace     --contract PATH  [--format csv|md]  [--output PATH]  [--strict | --no-strict]
+akad schema    [--output PATH]
 ```
 
 | Command | Purpose | CI-friendly |
 |---|---|---|
 | `akad infer` | Profile an existing dataset and scaffold a starter contract YAML | — |
 | `akad diff` | Compare two contract YAML files and classify breaking vs. non-breaking changes | Yes — fail the build on a breaking change |
-| `akad check` | Parse and validate contract YAML syntax without reading data. Warns on unknown keys; `--strict` fails on them | Yes — run with `--strict` to catch typos before they hit a pipeline |
+| `akad check` | Parse and validate contract YAML syntax without reading data. An invalid contract is reported with one line per problem (`<file>: <key path>: <what is wrong>`). Unknown keys (usually typos) are errors since 3.3.0; `--no-strict` turns them into warnings | Yes — catch typos before they hit a pipeline |
 | `akad validate` | Validate a dataset against a contract | Yes — fail the build on a breach or error |
 | `akad trace` | Export a contract's clause-to-rule traceability matrix as CSV or Markdown. Needs no data | Yes — export alongside the contract |
+| `akad schema` | Print the JSON Schema of the contract format, for editors and CI schema checks | Yes — check contracts with any JSON Schema validator |
 
 ## Exit codes
 
@@ -30,23 +32,24 @@ Every command uses the same table:
 |---|---|
 | `0` | Success: the contract is valid (`check`), the dataset is compliant (`validate`), no breaking change (`diff`), the file was written (`infer`, `trace`). |
 | `1` | The check found a problem: a breach (`validate`) or at least one breaking change (`diff`). |
-| `2` | Invalid input or could not evaluate: a missing or invalid contract (also unknown keys under `--strict`), an unreadable dataset, an errored clause (`validate`), an output file that cannot be written, or a bad option value (`-o xml`). |
+| `2` | Invalid input or could not evaluate: a missing or invalid contract (also unknown keys, unless `--no-strict`), an unreadable dataset, an errored clause (`validate`), an output file that cannot be written, or a bad option value (`-o xml`). |
 
 Per command:
 
 | Command | `0` | `1` | `2` |
 |---|---|---|---|
 | `akad validate` | `COMPLIANT` | `BREACH`, also when some clauses errored | `ERROR`, or the contract could not be loaded |
-| `akad check` | contract valid (unknown keys print warnings) | — | contract missing or invalid, or unknown keys under `--strict` |
+| `akad check` | contract valid (with `--no-strict`, unknown keys print warnings) | — | contract missing or invalid, or unknown keys unless `--no-strict` |
 | `akad diff` | no breaking change | a breaking change | a contract missing or invalid |
 | `akad infer` | contract written | — | missing options, unreadable dataset, output file not writable |
 | `akad trace` | matrix written | — | contract missing or invalid, output file not writable |
+| `akad schema` | schema printed or written | — | output file not writable |
 
 Errors go to stderr as one `Error: ...` line, with no traceback. Warnings go to stderr as `Warning: ...`.
 
 `akad validate`: a run with both failed and errored clauses is a breach and exits `1`; the output lists the errored clauses too. The contract's `on_breach` and `on_error` do not change the exit code. The `--on-breach` and `--on-error` flags do, see below.
 
-Earlier releases differed: `akad check` exited `1` for a missing or invalid contract and for unknown keys under `--strict` (now `2`) and printed `FAIL`/`WARN` (now `Error:`/`Warning:`); `akad infer` printed a traceback when the output file could not be written.
+Earlier releases differed: unknown keys only printed warnings unless `--strict` was given (errors by default since 3.3.0); `akad check` exited `1` for a missing or invalid contract and for unknown keys under `--strict` (now `2`) and printed `FAIL`/`WARN` (now `Error:`/`Warning:`); `akad infer` printed a traceback when the output file could not be written.
 
 ## Global options
 
@@ -63,7 +66,7 @@ Put these before the command: `akad --log-level info validate -c contract.yaml`.
 |---|---|
 | `--on-breach warn\|fail` | Overrides the contract's `on_breach`. `warn`: a breach is printed and exits `0`. `fail`, or no flag: a breach exits `1`, whatever the contract says. |
 | `--on-error warn\|fail` | Overrides the contract's `on_error`. `warn`: an evaluation error (status `ERROR`, or errored clauses) is printed and exits `0`. `fail`, or no flag: it exits `2`. With `--on-breach warn` alone, a run with failed and errored clauses exits `2`. |
-| `--strict` / `--no-strict` | `--strict`: unknown contract keys (usually typos such as `freshnes:`) are an error, exit `2`. `--no-strict`: they print a warning. Neither: the loader's default (`load_contract(strict=...)`). Also on `check`, `diff` and `trace`. |
+| `--strict` / `--no-strict` | `--strict`: unknown contract keys (usually typos such as `freshnes:`) are an error, exit `2`. `--no-strict`: they print a warning, naming the file and the key path, and the key is ignored. Neither: same as `--strict` (the default since 3.3.0). Also on `check`, `diff` and `trace`. |
 | `--fail-on-skipped` | A `SKIPPED` clause (for example a business rule on an empty dataset) makes the result a breach, exit `1`. |
 
 ```bash
@@ -135,6 +138,17 @@ akad trace -c contracts/example_financing_book.yaml -f md -o trace.md # Markdown
 Output columns: `clause, doc, ref, status, rule, rule_type, severity, effective_from, effective_to`. See [Rules across rows, tables and months](./rule-types.mdx#akad-trace) for sample output. Exits `2` on an unknown format, an invalid contract or an output file that cannot be written.
 
 Compliance staff often open the CSV in a spreadsheet. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading `'` (`'=HYPERLINK(...)`), so the spreadsheet shows it as text instead of running it as a formula. The Markdown output is not changed.
+
+## `akad schema`: the contract JSON Schema
+
+Prints the JSON Schema of the contract format (`apiVersion: datacontract/v1`) for this version of Akad, the same as [`schemas/datacontract-v1.json`](https://github.com/FaizalAzman/Akad/blob/main/schemas/datacontract-v1.json). It reads no files.
+
+```bash
+akad schema                          # JSON to stdout
+akad schema -o datacontract-v1.json  # write it to a file
+```
+
+Point an editor at it with `# yaml-language-server: $schema=<path or URL>` as the first line of a contract, or check contracts in CI with a JSON Schema validator. The schema checks keys, types and allowed values; `akad check` also checks rule expressions, unique rule names and dataset formats. See [Editor support](./contract-reference.mdx#editor-support-the-json-schema). Exits `2` when the output file cannot be written.
 
 ## `akad infer` — scaffold a starter contract
 
