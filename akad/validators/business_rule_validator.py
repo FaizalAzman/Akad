@@ -233,7 +233,11 @@ class BusinessRuleValidator(Validator):
         df: pd.DataFrame,
         contract: DataContract,
         _reader_last_modified: float | None,
+        *,
+        max_keys: int = 20,
     ) -> list[ClauseResult]:
+        """*max_keys* caps the violating keys listed for a rule with a ``key``
+        (0 = no cap), as for the rule sections."""
         results: list[ClauseResult] = []
         if df.empty:
             return results
@@ -241,6 +245,9 @@ class BusinessRuleValidator(Validator):
         evaluator = _SafeBusinessExprEvaluator(df)
         for rule in contract.business_rules:
             try:
+                missing = [c for c in rule.key or [] if c not in df.columns]
+                if missing:
+                    raise ValueError(f"key column(s) {missing} not found in dataset")
                 mask = evaluator.evaluate(rule.expression)
                 satisfied = mask.fillna(False).astype(bool)
                 exempt = _exempt_rows(df, rule, contract)
@@ -259,13 +266,47 @@ class BusinessRuleValidator(Validator):
 
             violations = int((~satisfied).sum())
             suffix = f" — {rule.description}" if rule.description else ""
-            results.append(_with_source(ClauseResult.check(
+            result = _with_source(ClauseResult.check(
                 "business_rule", rule.name, violations == 0,
                 expected="0 violating rows", observed=f"{violations} violating row(s)",
                 fail_message=f'Business rule "{rule.name}" violated by {violations} row(s){suffix}',
-            ), rule))
+            ), rule)
+            if rule.key:
+                result.violating_keys = _violating_keys(df, ~satisfied, rule.key, max_keys)
+            results.append(result)
 
         return results
+
+
+def _json_value(value: Any) -> Any:
+    """A key value as JSON: numpy scalars unwrapped, missing values as None,
+    timestamps and dates as ISO text, anything else not JSON-native as str."""
+    if value is None or (not isinstance(value, (list, dict)) and pd.isna(value)):
+        return None
+    if hasattr(value, "item") and not isinstance(value, (str, bytes)):
+        value = value.item()
+    if isinstance(value, (bool, int, float, str)):
+        return value
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value)
+
+
+def _violating_keys(df: pd.DataFrame, violated: pd.Series, key: list[str], max_keys: int) -> list[dict[str, Any]]:
+    """The distinct key values of the violating rows, sorted, at most
+    *max_keys* of them (0 = all). Sorting falls back to the text of the
+    values when a key column mixes types."""
+    rows = df.loc[violated, key].drop_duplicates()
+    try:
+        rows = rows.sort_values(key, na_position="last", kind="mergesort")
+    except TypeError:
+        rows = rows.sort_values(key, key=lambda s: s.astype(str), na_position="last", kind="mergesort")
+    if max_keys > 0:
+        rows = rows.head(max_keys)
+    return [
+        {column: _json_value(value) for column, value in zip(key, row, strict=True)}
+        for row in rows.itertuples(index=False, name=None)
+    ]
 
 
 def _with_source(result: ClauseResult, rule: BusinessRule) -> ClauseResult:
