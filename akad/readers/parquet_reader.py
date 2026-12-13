@@ -8,12 +8,29 @@ import pyarrow.fs as pafs
 import pyarrow.parquet as pq
 
 from akad.models.contract import DatasetSpec
+from akad.policy import current_policy, location_secrets, safe_location, scrub
 from akad.readers.base import DataReader, DataReadError
 
 
 def _fs_from_uri(uri: str) -> tuple[pafs.FileSystem, str]:
     fs, rel_path = pafs.FileSystem.from_uri(uri)
     return fs, str(rel_path)
+
+
+def _checked_location(spec: DatasetSpec) -> str:
+    """The spec's location, after the operator's security policy has allowed it."""
+    if spec.location is None:
+        raise DataReadError("Parquet dataset spec is missing 'location'")
+    current_policy().check_location(spec.location)
+    return spec.location
+
+
+def _describe(location: str, exc: Exception) -> tuple[str, str]:
+    """Location and exception text for an error message, with URI credentials
+    and option values replaced by ``[REDACTED]``."""
+    shown = safe_location(location)
+    detail = str(exc).replace(location, shown) if "://" in location else str(exc)
+    return shown, scrub(detail, location_secrets(location))
 
 
 class ParquetReader(DataReader):
@@ -25,13 +42,12 @@ class ParquetReader(DataReader):
         filters: list | None = None,
     ) -> pa.Table:
         """Read a Parquet file/dataset into a PyArrow Table with optional column pruning and filters."""
-        if spec.location is None:
-            raise DataReadError("Parquet dataset spec is missing 'location'")
+        location = _checked_location(spec)
         try:
             fs = None
-            target = spec.location
-            if "://" in spec.location:
-                fs, target = _fs_from_uri(spec.location)
+            target = location
+            if "://" in location:
+                fs, target = _fs_from_uri(location)
 
             selected_cols = columns
             if selected_cols is not None:
@@ -53,7 +69,8 @@ class ParquetReader(DataReader):
                 kwargs["filesystem"] = fs
             return pq.read_table(target, **kwargs)
         except Exception as exc:
-            raise DataReadError(f"Cannot read Parquet at '{spec.location}': {exc}") from exc
+            shown, detail = _describe(location, exc)
+            raise DataReadError(f"Cannot read Parquet at '{shown}': {detail}") from None
 
     def read(
         self,
@@ -66,24 +83,23 @@ class ParquetReader(DataReader):
 
     def read_metadata_row_count(self, spec: DatasetSpec) -> int:
         """Read total row count from Parquet footer metadata without loading column data."""
-        if spec.location is None:
-            raise DataReadError("Parquet dataset spec is missing 'location'")
+        location = _checked_location(spec)
         try:
-            return int(pq.ParquetFile(spec.location).metadata.num_rows)
+            return int(pq.ParquetFile(location).metadata.num_rows)
         except Exception as exc:
-            raise DataReadError(f"Cannot read Parquet metadata at '{spec.location}': {exc}") from exc
+            shown, detail = _describe(location, exc)
+            raise DataReadError(f"Cannot read Parquet metadata at '{shown}': {detail}") from None
 
     def get_last_modified(self, spec: DatasetSpec) -> float:
-        if spec.location is None:
-            raise DataReadError("Parquet dataset spec is missing 'location'")
-        path = Path(spec.location)
+        location = _checked_location(spec)
+        path = Path(location)
         if path.exists():
             if path.is_dir():
                 mtimes = [p.stat().st_mtime for p in path.rglob("*.parquet")]
                 return max(mtimes) if mtimes else path.stat().st_mtime
             return path.stat().st_mtime
         try:
-            fs, rel_path = _fs_from_uri(spec.location)
+            fs, rel_path = _fs_from_uri(location)
             info = fs.get_file_info(rel_path)
             if info.type == pafs.FileType.Directory:
                 entries = fs.get_file_info(pafs.FileSelector(rel_path, recursive=True))
@@ -96,7 +112,6 @@ class ParquetReader(DataReader):
             if info.mtime_ns is not None:
                 return float(info.mtime_ns) / 1e9
         except Exception as exc:
-            raise DataReadError(
-                f"Cannot determine last-modified time for '{spec.location}': {exc}"
-            ) from exc
-        raise DataReadError(f"Cannot determine last-modified time for '{spec.location}'")
+            shown, detail = _describe(location, exc)
+            raise DataReadError(f"Cannot determine last-modified time for '{shown}': {detail}") from None
+        raise DataReadError(f"Cannot determine last-modified time for '{safe_location(location)}'")

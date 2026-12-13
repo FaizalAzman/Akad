@@ -11,6 +11,7 @@ import pyarrow as pa
 from akad import metrics
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
+from akad.policy import SecurityPolicy, safe_location, use_policy
 from akad.readers.registry import get_reader
 from akad.rules.context import RuleContext, RuleLimits, parse_periods, to_month_start
 from akad.secrets import redact_error_message
@@ -138,6 +139,7 @@ def validate(
     max_keys: int = 20,
     fail_on_skipped: bool = False,
     rule_limits: RuleLimits | None = None,
+    policy: SecurityPolicy | None = None,
 ) -> ValidationResult:
     """Run all validators against the dataset described in *contract*.
 
@@ -150,12 +152,26 @@ def validate(
     *rule_limits* caps the memory, threads and time of the SQL rules; fields
     left ``None`` are read from ``AKAD_DUCKDB_MEMORY_LIMIT``,
     ``AKAD_DUCKDB_THREADS`` and ``AKAD_RULE_TIMEOUT_SECONDS``.
+    *policy* is the operator's :class:`~akad.policy.SecurityPolicy` for the
+    readers; by default it is read from ``AKAD_*`` environment variables.
 
     Applies neither ``on_breach`` nor ``on_error`` and never raises for a
     breach or an error: use :class:`akad.DataContractValidator` for gating.
     """
+    with use_policy(policy if policy is not None else SecurityPolicy.from_env()):
+        return _validate(contract, extra_validators, periods, max_keys, fail_on_skipped, rule_limits)
+
+
+def _validate(
+    contract: DataContract,
+    extra_validators: list | None,
+    periods: Periods,
+    max_keys: int,
+    fail_on_skipped: bool,
+    rule_limits: RuleLimits | None,
+) -> ValidationResult:
     now = datetime.now(UTC)
-    location = str(contract.dataset.location or contract.dataset.table_name or "")
+    location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
 
     reader_cls = get_reader(contract.dataset.format)
     if not reader_cls:
@@ -227,7 +243,7 @@ def validate_dataframe(
     breach or an error: use :class:`akad.DataContractValidator` for gating.
     """
     now = _now or datetime.now(UTC)
-    location = str(contract.dataset.location or contract.dataset.table_name or "")
+    location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
     df = _to_dataframe(df)
     normalized_datasets = {k: _to_dataframe(v) for k, v in (datasets or {}).items()}
 

@@ -4,8 +4,9 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 
 from akad.models.contract import DatasetSpec
+from akad.policy import SecurityPolicyError, current_policy, scrub
 from akad.readers.base import DataReader, DataReadError
-from akad.secrets import resolve_env_vars
+from akad.secrets import interpolate_env_vars
 
 
 def _split_table_name(table_name: str) -> tuple[str | None, str]:
@@ -20,21 +21,40 @@ def _quote_qualified_table(preparer: object, table_name: str) -> str:
     return ".".join(quote(part) for part in table_name.split("."))
 
 
+def _resolve_connection(connection_string: str) -> tuple[str, list[str]]:
+    """Interpolate ``${VAR}`` placeholders and apply the security policy.
+
+    Returns the connection string and the strings to keep out of error
+    messages: the raw and resolved connection strings and every substituted value.
+    """
+    policy = current_policy()
+    try:
+        conn_str, used = interpolate_env_vars(connection_string, policy)
+    except SecurityPolicyError:
+        raise
+    except ValueError as exc:
+        raise DataReadError(str(exc)) from exc
+    policy.check_connection_url(conn_str)
+    return conn_str, [conn_str, connection_string, *used]
+
+
 class SQLReader(DataReader):
     def read(self, spec: DatasetSpec) -> pd.DataFrame:
         if spec.connection_string is None:
             raise DataReadError("SQL dataset spec is missing 'connection_string'")
         if spec.table_name is None:
             raise DataReadError("SQL dataset spec is missing 'table_name'")
+        conn_str, secrets = _resolve_connection(spec.connection_string)
         engine = None
         try:
-            conn_str = resolve_env_vars(spec.connection_string)
             engine = create_engine(conn_str)
             schema, table = _split_table_name(spec.table_name)
             with engine.connect() as conn:
                 return pd.read_sql_table(table, conn, schema=schema)
         except Exception as exc:
-            raise DataReadError(f"Cannot read SQL table '{spec.table_name}': {exc}") from exc
+            raise DataReadError(
+                f"Cannot read SQL table '{spec.table_name}': {scrub(str(exc), secrets)}"
+            ) from None
         finally:
             if engine is not None:
                 engine.dispose()
@@ -48,10 +68,7 @@ class SQLReader(DataReader):
             raise DataReadError("SQL dataset spec is missing 'table_name'")
         partition_column, table_name = spec.partition_column, spec.table_name
 
-        try:
-            conn_str = resolve_env_vars(spec.connection_string)
-        except ValueError as exc:
-            raise DataReadError(str(exc)) from exc
+        conn_str, _ = _resolve_connection(spec.connection_string)
         engine = create_engine(conn_str)
         try:
             with engine.connect() as conn:

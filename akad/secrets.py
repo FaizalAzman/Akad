@@ -9,16 +9,43 @@ from contextvars import ContextVar
 from dataclasses import replace
 
 from akad.models.result import ClauseResult, ClauseStatus, ValidationResult
+from akad.policy import SecurityPolicy, current_policy
 
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
-def resolve_env_vars(value: str) -> str:
+def resolve_env_vars(
+    value: str,
+    policy: SecurityPolicy | None = None,
+    *,
+    field_name: str = "dataset.connection_string",
+) -> str:
     """Substitute ``${VAR_NAME}`` placeholders from ``os.environ``.
 
-    Raises :exc:`ValueError` if any referenced environment variable is unset.
+    Only names the operator's security policy allows are substituted
+    (*policy*, by default :func:`akad.policy.current_policy`).
+
+    Raises :exc:`akad.policy.SecurityPolicyError` naming any variable the
+    policy does not allow, and :exc:`ValueError` if an allowed variable is unset.
     """
+    return interpolate_env_vars(value, policy, field_name=field_name)[0]
+
+
+def interpolate_env_vars(
+    value: str,
+    policy: SecurityPolicy | None = None,
+    *,
+    field_name: str = "dataset.connection_string",
+) -> tuple[str, list[str]]:
+    """Like :func:`resolve_env_vars`, and also return the substituted values,
+    so a caller can :func:`akad.policy.scrub` them from error messages."""
+    names = [m.group(1) for m in _ENV_VAR_PATTERN.finditer(value)]
+    # Refused names are reported before unset ones, so a contract cannot
+    # probe which variables exist on the worker.
+    (policy or current_policy()).check_env_vars(names, field_name)
+
     missing: list[str] = []
+    used: list[str] = []
 
     def _replace(match: re.Match[str]) -> str:
         var = match.group(1)
@@ -26,12 +53,13 @@ def resolve_env_vars(value: str) -> str:
         if val is None:
             missing.append(var)
             return match.group(0)
+        used.append(val)
         return val
 
     resolved = _ENV_VAR_PATTERN.sub(_replace, value)
     if missing:
         raise ValueError(f"Unset environment variable(s) referenced in contract: {', '.join(missing)}")
-    return resolved
+    return resolved, used
 
 
 # Set by DataContractValidator for the length of a run, so that code which

@@ -9,6 +9,7 @@ from akad.differ import DiffEntry, DiffSeverity, diff_contracts
 from akad.engine import validate, validate_dataframe
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
+from akad.policy import SecurityPolicy, SecurityPolicyError
 from akad.readers.base import DataReader, DataReadError
 from akad.readers.registry import get_reader, register_reader, registered_formats, unregister_reader
 from akad.sdk import (
@@ -31,6 +32,8 @@ __all__ = [
     "DiffEntry",
     "DiffSeverity",
     "OverallStatus",
+    "SecurityPolicy",
+    "SecurityPolicyError",
     "ValidationResult",
     "__version__",
     "diff_contracts",

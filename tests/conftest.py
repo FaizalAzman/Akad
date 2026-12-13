@@ -95,6 +95,24 @@ def make_transactions_df(
     return df
 
 
+# ─── Security policy isolation ───────────────────────────────────────────────
+
+_POLICY_ENV_VARS = (
+    "AKAD_ALLOWED_ENV_VARS",
+    "AKAD_ALLOWED_LOCATIONS",
+    "AKAD_ALLOW_URI_OPTIONS",
+    "AKAD_ALLOWED_CONNECTION_PARAMS",
+    "AKAD_ALLOW_ICEBERG_CATALOG_OVERRIDES",
+)
+
+
+@pytest.fixture(autouse=True)
+def _default_security_policy(monkeypatch):
+    """Run every test under the default policy, whatever the shell sets."""
+    for name in _POLICY_ENV_VARS:
+        monkeypatch.delenv(name, raising=False)
+
+
 # ─── Parquet file fixture ─────────────────────────────────────────────────────
 
 @pytest.fixture()

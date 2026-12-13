@@ -137,7 +137,11 @@ def generate_contract(
     version: str = "0.1.0",
     max_allowed_values_cardinality: int = DEFAULT_MAX_ALLOWED_VALUES_CARDINALITY,
 ) -> DataContract:
-    """Profile *df* and assemble a full, validated starter DataContract."""
+    """Profile *df* and assemble a full, validated starter DataContract.
+
+    *connection_string* is written into the contract as given, so pass a
+    ``${VAR}`` placeholder (as `akad infer` does), never a literal DSN.
+    """
     profile = profile_dataframe(df, max_allowed_values_cardinality=max_allowed_values_cardinality)
 
     dataset: dict[str, Any] = {"format": dataset_format}

@@ -11,6 +11,7 @@ from akad import engine as eng
 from akad.contract_loader import load_contract
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
+from akad.policy import SecurityPolicy
 from akad.secrets import redact_result, redaction_scope, should_redact
 
 log = logging.getLogger(__name__)
@@ -31,6 +32,11 @@ class DataContractValidator:
     :meth:`validate_dataframe` stays unredacted, because the caller already
     holds the data; pass it through :func:`akad.secrets.redact_result` before
     printing or sending it anywhere.
+
+    *policy* is the operator's :class:`~akad.policy.SecurityPolicy`: which
+    environment variables, locations and connection options the contract may
+    use. By default it is read from ``AKAD_*`` environment variables when
+    :meth:`validate` runs.
     """
 
     def __init__(
@@ -47,6 +53,7 @@ class DataContractValidator:
         strict: bool = False,
         redact_values: bool | None = None,
         on_breach_callback: Callable[[DataContract, ValidationResult], None] | None = None,
+        policy: SecurityPolicy | None = None,
     ):
         if contract_path is not None and contract is not None:
             raise ValueError("Provide either contract_path or contract, not both.")
@@ -65,6 +72,7 @@ class DataContractValidator:
         self.fail_on_skipped    = fail_on_skipped
         self._redact_values     = redact_values
         self._on_breach_callback = on_breach_callback
+        self.policy             = policy
 
     @property
     def _redacting(self) -> bool:
@@ -81,7 +89,7 @@ class DataContractValidator:
         t0 = time.perf_counter()
         with redaction_scope(self._redacting):
             if self.periods is None and self.max_keys == 20 and not self.fail_on_skipped:
-                result = eng.validate(self.contract, self.extra_validators)
+                result = eng.validate(self.contract, self.extra_validators, policy=self.policy)
             else:
                 result = eng.validate(
                     self.contract,
@@ -89,6 +97,7 @@ class DataContractValidator:
                     periods=self.periods,
                     max_keys=self.max_keys,
                     fail_on_skipped=self.fail_on_skipped,
+                    policy=self.policy,
                 )
             return self._finalize(result, t0)
 

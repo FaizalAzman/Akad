@@ -29,7 +29,7 @@ dataset:
 
   # SQL datasets:
   # format: sql
-  # connection_string: postgresql://user:pass@host:5432/db
+  # connection_string: ${WAREHOUSE_DSN}   # needs AKAD_ALLOWED_ENV_VARS=WAREHOUSE_DSN on the worker
   # table_name: daily_sales
 
 on_breach: warn               # warn | fail
@@ -75,6 +75,20 @@ By default, a failing business rule reports only the number of violating rows. A
 ```
 
 Returned keys are deduplicated, sorted, and capped at 20 per rule (configure via `max_keys=` on `DataContractValidator`, or pass `0` for all). Redaction masks these values just like any other violating key. If a specified key column is missing from the dataset, the rule reports `ERROR`. Without `key`, the rule reports only the violation count.
+
+## `dataset`: where the data is
+
+| Key | Formats | Meaning |
+|---|---|---|
+| `format` | all | `parquet`, `sql`, `iceberg`, or a format registered with `akad.register_reader()` |
+| `location` | parquet | Local path or URI (`s3://`, `gs://`, `hdfs://`, ...) of a file or directory |
+| `connection_string` | sql | SQLAlchemy URL. `${NAME}` placeholders are replaced from environment variables the operator allows |
+| `table_name` | sql, iceberg | Table to read; `schema.table` for SQL, `namespace.table` for Iceberg |
+| `partition_column` | sql | Column whose maximum gives the dataset's freshness |
+| `catalog_name` | iceberg | Catalog defined by the operator in `.pyiceberg.yaml` or `PYICEBERG_CATALOG__*` (default `default`) |
+| `catalog_properties` | iceberg | Extra properties for `pyiceberg.catalog.load_catalog()`. Connection and credential keys need the operator's permission |
+
+The operator's security policy limits what these keys can reach: which environment variables a connection string can use, which locations a contract can read, and which URI, connection and catalog options it can set. See [Security model](./security.mdx).
 
 ## Rules across rows, tables and months
 
