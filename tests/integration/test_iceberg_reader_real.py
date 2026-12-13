@@ -11,6 +11,7 @@ import pyarrow as pa
 import pytest
 
 from akad.models.contract import DatasetSpec
+from akad.policy import SecurityPolicyError
 from akad.readers.iceberg_reader import IcebergReader
 
 pytest.importorskip("pyiceberg")
@@ -23,6 +24,9 @@ def iceberg_spec(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> DatasetSpec
     # Relative paths: pyiceberg before 0.12 reads the "C:" of an absolute
     # Windows path (or file:///C:/ URI) as a URI scheme and refuses it.
     monkeypatch.chdir(tmp_path)
+    # The contract below sets the catalog's uri and warehouse itself, which the
+    # default security policy refuses (#41); this operator allows it.
+    monkeypatch.setenv("AKAD_ALLOW_ICEBERG_CATALOG_OVERRIDES", "1")
     (tmp_path / "warehouse").mkdir()
     props = {"type": "sql", "uri": "sqlite:///catalog.db", "warehouse": "warehouse"}
     catalog = SqlCatalog("local", **{k: v for k, v in props.items() if k != "type"})
@@ -52,3 +56,11 @@ def test_column_projection_on_a_real_iceberg_table(iceberg_spec: DatasetSpec) ->
 def test_last_modified_comes_from_the_current_snapshot(iceberg_spec: DatasetSpec) -> None:
     ts = IcebergReader().get_last_modified(iceberg_spec)
     assert ts > 1_600_000_000  # a real epoch timestamp in seconds, not milliseconds
+
+
+def test_default_policy_refuses_contract_catalog_settings(
+    iceberg_spec: DatasetSpec, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AKAD_ALLOW_ICEBERG_CATALOG_OVERRIDES")
+    with pytest.raises(SecurityPolicyError, match="uri, warehouse"):
+        IcebergReader().read(iceberg_spec)
