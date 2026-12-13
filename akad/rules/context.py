@@ -1,8 +1,11 @@
 """The datasets of one validation run.
 
-A :class:`RuleContext` maps each dataset alias to a DataFrame and registers
-the frames as views in an in-process DuckDB connection, so that a compiled
-rule can join, group and look back across them.
+A :class:`RuleContext` maps each dataset alias to a pandas DataFrame or a
+PyArrow Table and registers them as views in an in-process DuckDB connection,
+so that a compiled rule can join, group and look back across them. DuckDB
+scans a registered Arrow table in place, without a copy. Either kind gives
+the same results: in an Arrow table a floating-point NaN is read as NULL, as
+DuckDB reads NaN in a DataFrame.
 
 Periods. A dataset that has the contract's period column is *periodic*. Its
 period column may hold ``'2024-06'`` strings, dates, timestamps, pandas
@@ -47,14 +50,21 @@ import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import TracebackType
-from typing import Any
+from typing import Any, TypeAlias
 
+import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as _pc
 
 from akad.errors import AkadError
 from akad.models.contract import PRIMARY_ALIAS, DataContract, RuleMeta
+from akad.readers.base import arrow_to_pandas
 from akad.rules import grain as grains
 from akad.rules.expr import ExpressionError, Scope, quote
+
+# pyarrow.compute builds its functions at import time, so type checkers cannot see them.
+pc: Any = _pc
 
 
 class RuleEvaluationError(AkadError):
@@ -112,7 +122,7 @@ _NUMERIC_TYPES = (
 _INTERNAL_ROW_COL = "__akad_row"
 
 
-def _find_case_collisions(columns: list[str]) -> list[tuple[str, str]]:
+def find_case_collisions(columns: list[str]) -> list[tuple[str, str]]:
     seen: dict[str, str] = {}
     collisions: list[tuple[str, str]] = []
     for col in columns:
@@ -124,23 +134,29 @@ def _find_case_collisions(columns: list[str]) -> list[tuple[str, str]]:
     return collisions
 
 
+#: A dataset of the rule context: a pandas DataFrame or a PyArrow Table.
+Frame: TypeAlias = pd.DataFrame | pa.Table
+
+
 @dataclass
 class _Prepared:
-    frame:      pd.DataFrame | None = None
+    frame:      Frame | None = None
     error:      str | None = None        # the frame cannot be used at all
     unreadable: str | None = None        # some period values cannot be read
     missing:    int = 0                  # rows without a period
 
 
 def _prepare_frame(
-    frame: pd.DataFrame,
+    frame: Frame,
     column: str | None,
     grain: str,
     window: tuple[dt.date, dt.date] | None,
 ) -> _Prepared:
     """Number the rows and normalise the period column. With *window*, keep
     only the rows of those periods and the rows without a period."""
-    collisions = _find_case_collisions([str(c) for c in frame.columns])
+    if isinstance(frame, pa.Table):
+        return _prepare_table(frame, column, grain, window)
+    collisions = find_case_collisions([str(c) for c in frame.columns])
     if collisions:
         pairs = ", ".join(f"{a!r}/{b!r}" for a, b in collisions)
         return _Prepared(error=f"case-insensitive column name collision: {pairs}")
@@ -163,6 +179,73 @@ def _prepare_frame(
         result.missing = int(prepared[column].isna().sum())
     result.frame = prepared
     return result
+
+
+def period_timestamps(periods: pd.Series) -> pa.Array:
+    """Normalised periods (``datetime64[ns]``, NaT for none) as an Arrow
+    ``timestamp[ns]`` array with nulls, the type DuckDB gives the same
+    column of a DataFrame."""
+    return pa.array(periods.to_numpy(dtype="datetime64[ns]"), type=pa.timestamp("ns"), from_pandas=True)
+
+
+def nan_as_null(table: pa.Table) -> pa.Table:
+    """*table* with NaN in its floating-point columns replaced by null.
+
+    DuckDB reads NaN in a pandas column as NULL but keeps it as NaN in an
+    Arrow column; this makes an Arrow table read like the same DataFrame.
+    Only a column that holds a NaN is rewritten."""
+    for i, field_ in enumerate(table.schema):
+        if not pa.types.is_floating(field_.type):
+            continue
+        values = table.column(i)
+        nan = pc.is_nan(values)
+        if pc.any(nan).as_py():
+            table = table.set_column(i, field_, pc.if_else(nan, pa.scalar(None, field_.type), values))
+    return table
+
+
+def _prepare_table(
+    table: pa.Table,
+    column: str | None,
+    grain: str,
+    window: tuple[dt.date, dt.date] | None,
+) -> _Prepared:
+    """:func:`_prepare_frame` for an Arrow table. Columns are shared with
+    *table*, not copied, except the period column, a column with NaN and,
+    when *window* drops rows, the rows kept."""
+    names = [str(c) for c in table.column_names]
+    collisions = find_case_collisions(names)
+    if collisions:
+        pairs = ", ".join(f"{a!r}/{b!r}" for a, b in collisions)
+        return _Prepared(error=f"case-insensitive column name collision: {pairs}")
+    table = nan_as_null(table)
+    numbers = pa.array(np.arange(1, table.num_rows + 1, dtype=np.int64))
+    if _INTERNAL_ROW_COL in names:
+        table = table.set_column(names.index(_INTERNAL_ROW_COL), _INTERNAL_ROW_COL, numbers)
+    else:
+        table = table.append_column(_INTERNAL_ROW_COL, numbers)
+    result = _Prepared()
+    if column is not None and column in names:
+        values = arrow_to_pandas(table.select([column]))[column]
+        try:
+            periods, unreadable = grains.normalise(values, grain)
+        except Exception as exc:
+            return _Prepared(error=f"cannot read column {column!r} as {grain}s: {exc}")
+        if unreadable.any():
+            result.unreadable = grains.unreadable_message(values, unreadable, grain, column)
+        del values
+        table = table.set_column(names.index(column), column, period_timestamps(periods))
+        if window is not None:
+            keep = (periods >= pd.Timestamp(window[0])) & (periods <= pd.Timestamp(window[1])) | periods.isna()
+            if not keep.all():  # no copy when the window holds every row
+                table = table.filter(pa.array(keep.to_numpy(dtype=bool)))
+        result.missing = table.column(column).null_count
+    result.frame = table
+    return result
+
+
+def _column_names(frame: Frame) -> list[str]:
+    return [str(c) for c in (frame.column_names if isinstance(frame, pa.Table) else frame.columns)]
 
 
 #: Environment variables read by :meth:`RuleLimits.from_env`.
@@ -334,7 +417,7 @@ class RuleContext:
     """Everything a compiled rule needs to run."""
 
     contract:      DataContract
-    frames:        dict[str, pd.DataFrame]
+    frames:        dict[str, Frame]
     con:           Any = None                       # duckdb connection
     # The periods given at run time; without them, the earliest and latest
     # period of any periodic dataset. Rules use bounds[alias] instead.
@@ -360,7 +443,7 @@ class RuleContext:
     def build(
         cls,
         contract: DataContract,
-        frames: dict[str, pd.DataFrame],
+        frames: dict[str, Frame],
         *,
         periods: str | tuple[Any, Any] | None = None,
         max_keys: int = 20,
@@ -369,6 +452,9 @@ class RuleContext:
         period_errors: dict[str, str] | None = None,
     ) -> RuleContext:
         """Normalise the period columns, fix the batch and register the views.
+
+        Each frame is a pandas DataFrame or a PyArrow Table (registered
+        without a copy).
 
         *limits* caps the DuckDB session; fields left ``None`` are read from
         the environment (see :class:`RuleLimits`). *period_errors* names the
@@ -412,7 +498,7 @@ class RuleContext:
     def _add_frame(
         self,
         alias: str,
-        frame: pd.DataFrame,
+        frame: Frame,
         batch: tuple[dt.date, dt.date] | None,
         window: tuple[dt.date, dt.date] | None,
     ) -> None:
@@ -425,13 +511,20 @@ class RuleContext:
         self.frames[alias] = prepared.frame
         if prepared.unreadable is not None:
             self.period_errors.setdefault(alias, prepared.unreadable)
-        if column is None or column not in prepared.frame.columns:
+        if column is None or column not in _column_names(prepared.frame):
             return
         self.rows_without_period[alias] = prepared.missing
-        periods_of = prepared.frame[column]
         if batch is not None:
             self.bounds[alias] = batch
-        elif periods_of.notna().any():
+            return
+        if isinstance(prepared.frame, pa.Table):
+            extremes = pc.min_max(prepared.frame.column(column))
+            low, high = extremes["min"].as_py(), extremes["max"].as_py()
+            if low is not None:
+                self.bounds[alias] = (pd.Timestamp(low).date(), pd.Timestamp(high).date())
+            return
+        periods_of = prepared.frame[column]
+        if periods_of.notna().any():
             self.bounds[alias] = (periods_of.min().date(), periods_of.max().date())
 
     def watchdog(self) -> RuleWatchdog:
@@ -478,7 +571,7 @@ class RuleContext:
 
     def columns(self, alias: str) -> frozenset[str]:
         self.table(alias)
-        return frozenset(str(c) for c in self.frames[alias].columns if str(c) != _INTERNAL_ROW_COL)
+        return frozenset(c for c in _column_names(self.frames[alias]) if c != _INTERNAL_ROW_COL)
 
     def require_columns(self, alias: str, names: list[str]) -> None:
         missing = [n for n in names if n not in self.columns(alias)]
@@ -577,8 +670,16 @@ class RuleContext:
         cache = (alias, tuple(key))
         if cache not in self._null_keys:
             frame = self.frames.get(alias)
-            present = [c for c in key if frame is not None and c in frame.columns]
-            self._null_keys[cache] = int(frame[present].isna().any(axis=1).sum()) if frame is not None and present else 0
+            present = [c for c in key if frame is not None and c in _column_names(frame)]
+            if frame is None or not present:
+                self._null_keys[cache] = 0
+            elif isinstance(frame, pa.Table):
+                missing = pc.is_null(frame.column(present[0]))
+                for name in present[1:]:
+                    missing = pc.or_(missing, pc.is_null(frame.column(name)))
+                self._null_keys[cache] = int(pc.sum(missing).as_py() or 0)
+            else:
+                self._null_keys[cache] = int(frame[present].isna().any(axis=1).sum())
         return self._null_keys[cache]
 
     def null_key_note(self, keys: list[tuple[str, list[str]]]) -> str | None:
@@ -633,7 +734,19 @@ class RuleContext:
 
 
 __all__ = [
-    "ENV_MEMORY_LIMIT", "ENV_RULE_TIMEOUT", "ENV_THREADS",
-    "ExpressionError", "RuleContext", "RuleEvaluationError", "RuleLimits", "RuleWatchdog",
-    "connect_duckdb", "month_start", "parse_periods", "to_month_start",
+    "ENV_MEMORY_LIMIT",
+    "ENV_RULE_TIMEOUT",
+    "ENV_THREADS",
+    "ExpressionError",
+    "Frame",
+    "RuleContext",
+    "RuleEvaluationError",
+    "RuleLimits",
+    "RuleWatchdog",
+    "connect_duckdb",
+    "month_start",
+    "nan_as_null",
+    "parse_periods",
+    "period_timestamps",
+    "to_month_start",
 ]

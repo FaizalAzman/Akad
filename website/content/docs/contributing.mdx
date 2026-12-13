@@ -85,7 +85,8 @@ akad/
 │   ├── readers/            # ParquetReader (local/S3), SQLReader, IcebergReader, pluggable registry
 │   ├── rules/              # Whitelist AST expression compiler & DuckDB rule context
 │   ├── validators/         # Schema, Freshness, Volume, Quality, Business, Row, Aggregate, Reconciliation, Temporal, Transition
-│   ├── engine.py           # Orchestrates readers + validators + column pruning
+│   ├── engine.py           # Orchestrates readers + validators
+│   ├── read_plan.py        # What a run reads: columns per dataset, the period filter
 │   ├── sdk.py              # DataContractValidator — main public API
 │   ├── profiler.py         # akad infer — dataset profiling, starter contract generation
 │   ├── differ.py           # akad diff — breaking change detection

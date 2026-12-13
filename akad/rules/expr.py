@@ -463,3 +463,27 @@ def violated(text: str, scope: Scope, tolerance: Tolerance | None = None) -> str
 def check_expression(text: str) -> None:
     """Check *text* against the grammar without resolving any name."""
     to_sql(text, _AnyScope())
+
+
+def expression_names(text: str) -> set[str]:
+    """Every column name *text* can refer to: bare names, the column part of
+    ``prefix.column`` and the names given to ``col()``. Function names and
+    prefixes are not included; a bare name may also be a measure. Raises
+    :class:`ExpressionError` if the text does not parse."""
+    names: set[str] = set()
+    stack: list[ast.AST] = [_parse(text)]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name) and node.func.id == "col":
+                names.update(a.value for a in node.args[-1:] if isinstance(a, ast.Constant) and isinstance(a.value, str))
+                continue
+            stack.extend(node.args)
+            continue
+        if isinstance(node, ast.Attribute):
+            names.add(node.attr)
+            continue
+        if isinstance(node, ast.Name):
+            names.add(node.id)
+        stack.extend(ast.iter_child_nodes(node))
+    return names

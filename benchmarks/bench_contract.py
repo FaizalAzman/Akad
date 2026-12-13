@@ -3,6 +3,7 @@
     uv run python benchmarks/bench_contract.py                      # full contract, 1M rows
     uv run python benchmarks/bench_contract.py --rows 10000000 --reps 1
     uv run python benchmarks/bench_contract.py --contract schema --mode arrow
+    uv run python benchmarks/bench_contract.py --periods 2024-12             # one month of 12
 
 The data is a 21-column financing book (strings, nullable integers, floats,
 booleans, decimal128, date32 and a UTC timestamp) over 12 monthly periods,
@@ -17,8 +18,11 @@ SQL rule (the rules of ``contracts/example_financing_book.yaml``). Contracts
 with SQL rules need the ``rules`` extra (DuckDB).
 
 ``--mode path`` calls ``akad.engine.validate()``, which reads the Parquet files
-itself; ``--mode arrow`` reads them into PyArrow tables first and calls
-``validate_dataframe()``, which times only the validation.
+itself (only the columns the contract uses, and with ``--periods`` only the
+rows of those periods); ``--mode arrow`` reads them into PyArrow tables first
+and calls ``validate_dataframe()``, which times only the validation.
+``--periods`` (for example ``2024-12`` or ``2024-11..2024-12``) is passed to
+either call as ``periods=``.
 
 Each measurement runs in a fresh process, so the peak memory (the peak
 resident set size, from ``psutil`` if installed, else ``resource`` on Linux and
@@ -379,7 +383,7 @@ def _windows_peak_working_set_mib() -> float | None:
     return counters.PeakWorkingSetSize / 2**20
 
 
-def measure(contract_path: Path, mode: str, reps: int) -> dict:
+def measure(contract_path: Path, mode: str, reps: int, periods: str | None = None) -> dict:
     from akad import engine
     from akad.contract_loader import load_contract
     from akad.readers.parquet_reader import ParquetReader
@@ -392,13 +396,13 @@ def measure(contract_path: Path, mode: str, reps: int) -> dict:
     for _ in range(reps):
         if mode == "path":
             started = time.perf_counter()
-            result = engine.validate(contract)
+            result = engine.validate(contract, periods=periods)
         else:
             reader = ParquetReader()
             primary = reader.read_arrow(contract.dataset)
             further = {alias: reader.read_arrow(spec) for alias, spec in contract.datasets.items()}
             started = time.perf_counter()
-            result = engine.validate_dataframe(primary, contract, datasets=further)
+            result = engine.validate_dataframe(primary, contract, datasets=further, periods=periods)
         times.append(time.perf_counter() - started)
         status = result.overall_status.value
         if result.overall_status.value == "ERROR" or any(c.status.value == "ERROR" for c in result.clause_results):
@@ -414,13 +418,14 @@ def main() -> None:
     parser.add_argument("--mode", choices=["path", "arrow"], default="path")
     parser.add_argument("--reps", type=int, default=3, help="timed runs; the median is reported (default 3)")
     parser.add_argument("--seed", type=int, default=20261213)
+    parser.add_argument("--periods", help="periods to check, e.g. 2024-12 (default: every period)")
     parser.add_argument("--data-dir", type=Path, help="keep the data here and reuse it on the next run")
     parser.add_argument("--json", action="store_true", help="print one JSON line instead of a table")
     parser.add_argument("--measure", type=Path, help=argparse.SUPPRESS)  # internal: child process
     args = parser.parse_args()
 
     if args.measure is not None:
-        print(json.dumps(measure(args.measure, args.mode, args.reps)))
+        print(json.dumps(measure(args.measure, args.mode, args.reps, args.periods)))
         return
 
     with tempfile.TemporaryDirectory(prefix="akad-bench-") as tmp:
@@ -431,7 +436,7 @@ def main() -> None:
                                  encoding="utf-8")
         child = subprocess.run(  # noqa: S603  (runs this script again with the interpreter running it)
             [sys.executable, str(Path(__file__).resolve()), "--measure", str(contract_path),
-             "--mode", args.mode, "--reps", str(args.reps)],
+             "--mode", args.mode, "--reps", str(args.reps), *(["--periods", args.periods] if args.periods else [])],
             capture_output=True, text=True, check=False, env={**os.environ, "PYTHONWARNINGS": "ignore"},
         )
     if child.returncode != 0:
@@ -439,7 +444,7 @@ def main() -> None:
     measured = json.loads(child.stdout.strip().splitlines()[-1])
     median = statistics.median(measured["times"])
     report = {
-        "contract": args.contract, "rows": args.rows, "mode": args.mode, "reps": args.reps,
+        "contract": args.contract, "rows": args.rows, "mode": args.mode, "periods": args.periods, "reps": args.reps,
         "median_s": round(median, 3), "min_s": round(min(measured["times"]), 3),
         "rows_per_s": round(args.rows / median), "peak_rss_mib": measured["peak_rss_mib"] and
         round(measured["peak_rss_mib"]), "status": measured["status"],

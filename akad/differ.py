@@ -309,6 +309,7 @@ _DATASET_FIELDS: dict[str, _Policy] = {
     "partition_column":   _ALWAYS,
     "catalog_name":       _ALWAYS,
     "catalog_properties": _Fixed(_BREAKING, show_values=False),
+    "where":              _ALWAYS,
 }
 
 # Fields every rule type has (RuleMeta). Only the documentation is non-breaking.

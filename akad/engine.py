@@ -14,11 +14,25 @@ import pyarrow as pa
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
+from akad.read_plan import (
+    needs_values,
+    period_filter,
+    read_plan,
+    row_level_columns,
+    volume_needs_all_rows,
+)
 from akad.readers.base import arrow_to_pandas
+from akad.readers.parquet_reader import ParquetReader
 from akad.readers.registry import get_reader
 from akad.rules import grain as grains
-from akad.rules.business_expr import referenced_columns
-from akad.rules.context import RuleContext, RuleLimits, parse_periods
+from akad.rules.context import (
+    Frame,
+    RuleContext,
+    RuleLimits,
+    find_case_collisions,
+    parse_periods,
+    period_timestamps,
+)
 from akad.run import Run, log_fields
 from akad.secrets import redact_error_message
 from akad.validators.aggregate_validator import AggregateValidator
@@ -58,11 +72,10 @@ Periods = str | tuple[Any, Any] | None
 TabularInput: TypeAlias = pd.DataFrame | pa.Table | pa.RecordBatch
 
 
-def _to_dataframe(data: TabularInput, columns: list[str] | None = None) -> pd.DataFrame:
+def _to_dataframe(data: TabularInput, columns: list[str] | set[str] | None = None) -> pd.DataFrame:
     """*data* as a DataFrame. Arrow input is converted once; with *columns*
-    (see :func:`required_columns`) only those columns are converted, as the
-    Parquet reader prunes them on read, so the rest of the table is never
-    copied into pandas."""
+    (see :func:`akad.read_plan.row_level_columns`) only those columns are
+    converted, so the rest of the table is never copied into pandas."""
     if isinstance(data, pd.DataFrame):
         return data
     if isinstance(data, pa.RecordBatch):
@@ -138,37 +151,97 @@ def _read_error(exc: Exception) -> str:
     return f"{prefix}: {exc}"
 
 
-def _business_rule_columns(expression: str) -> set[str] | None:
-    """The columns a business rule reads (function names such as ``abs`` or
-    ``coalesce`` are not columns), or None if the expression does not parse."""
-    return referenced_columns(expression)
-
-
 def required_columns(contract: DataContract, extra_validators: list | None = None) -> list[str] | None:
-    """Return the minimal column set needed to validate *contract*, or None if all columns are needed."""
-    if extra_validators or contract.context_rules:
-        return None
-    if contract.schema_ and contract.schema_.enforce_no_extra_columns:
-        return None
+    """The columns of the primary dataset needed to validate *contract*, or
+    None if all columns are needed.
 
-    cols: set[str] = set()
-    if contract.schema_:
-        cols.update(c.name for c in contract.schema_.columns)
-    if contract.freshness and contract.freshness.check_column:
-        cols.add(contract.freshness.check_column)
-    if contract.periods:
-        cols.add(contract.periods.column)
-    cols.update(q.column for q in contract.quality)
-    for br in contract.business_rules:
-        if br.override_column:
-            cols.add(br.override_column)
-        cols.update(br.key or [])
-        expr_cols = _business_rule_columns(br.expression)
-        if expr_cols is None:
-            return None
-        cols.update(expr_cols)
+    These are the columns of the row-level checks (schema, freshness,
+    periods, quality, business rules) and every column the SQL rules on the
+    primary dataset can refer to (see :func:`akad.read_plan.read_plan`). The
+    list may name columns the dataset does not have; readers skip them.
+    """
+    columns = read_plan(contract, extra_validators).primary
+    return None if columns is None else sorted(columns)
 
-    return sorted(cols) if cols else None
+
+@dataclass
+class _PrimaryRead:
+    data:   pa.Table | pd.DataFrame
+    # every row's period, read before the period filter: what the volume
+    # checks count when they look beyond the batch
+    volume: pd.DataFrame | None = None
+
+
+def _repeated_or_colliding(names: list[str]) -> bool:
+    return len(set(names)) != len(names) or bool(find_case_collisions(names))
+
+
+def _read_parquet_primary(
+    reader: ParquetReader,
+    contract: DataContract,
+    columns: set[str] | None,
+    periods: Periods,
+) -> _PrimaryRead:
+    """Read the primary Parquet dataset as Arrow: only *columns*, and with
+    *periods* only the rows of the window (see :func:`akad.read_plan.period_filter`)."""
+    spec = contract.dataset
+    dataset = reader.open_dataset(spec)
+    names = list(dataset.schema.names)
+    if contract.context_rules and _repeated_or_colliding(names):
+        # The rule context reports a repeated or case-colliding column name
+        # as an error of the dataset: read every column, as it always has.
+        return _PrimaryRead(reader.read_arrow(spec, dataset=dataset))
+    selected = None if columns is None else sorted(columns)
+    expression = None
+    volume: pd.DataFrame | None = None
+    window = _read_window(contract, periods)
+    if window is not None and contract.periods is not None and names.count(contract.periods.column) == 1:
+        column, grain = contract.periods.column, contract.periods.grain
+        type_ = dataset.schema.field(column).type
+        values = None
+        if needs_values(type_):
+            values = reader.read_arrow(spec, columns=[column], dataset=dataset)
+        expression = period_filter(column, type_, grain, window, None if values is None else values.column(0))
+        if expression is not None and volume_needs_all_rows(contract):
+            if values is None:
+                values = reader.read_arrow(spec, columns=[column], dataset=dataset)
+            volume = arrow_to_pandas(values)
+        del values
+    return _PrimaryRead(reader.read_arrow(spec, columns=selected, filters=expression, dataset=dataset), volume)
+
+
+def _read_window(contract: DataContract, periods: Periods) -> tuple[date, date] | None:
+    """The periods of the primary dataset a run with *periods* uses: the
+    batch, and the period before it when the contract has SQL rules (the
+    rule context keeps it for the look-back of temporal and transition rules
+    and for rules that read the primary dataset as a whole). None without
+    periods, or if they cannot be read (validation then reports the error)."""
+    if periods is None or contract.periods is None:
+        return None
+    try:
+        batch = parse_periods(periods, contract.periods.grain)
+    except ValueError:
+        return None
+    if batch is None:
+        return None
+    if not contract.context_rules:
+        return batch
+    return grains.shift_date(batch[0], contract.periods.grain, -1), batch[1]
+
+
+def _read_dataset(spec: Any, columns: set[str] | None) -> TabularInput:
+    """One further dataset: as Arrow, with only *columns*, from Parquet;
+    from any other reader as it reads it."""
+    reader_cls = get_reader(spec.format)
+    if reader_cls is None:
+        raise ValueError(f"Unsupported dataset format: {spec.format}")
+    reader = reader_cls()
+    if isinstance(reader, ParquetReader):
+        dataset = reader.open_dataset(spec)
+        if columns is not None and _repeated_or_colliding(list(dataset.schema.names)):
+            columns = None  # the rule context reports the clash, on every column
+        return reader.read_arrow(spec, columns=None if columns is None else sorted(columns), dataset=dataset)
+    return reader.read(spec)
 
 
 def validate(
@@ -225,17 +298,13 @@ def _validate(
         return _error_result(contract, location, now, f"Unsupported dataset format: {contract.dataset.format}")
 
     reader = reader_cls()
-    pruned_cols = required_columns(contract, extra_validators)
+    plan = read_plan(contract, extra_validators)
 
     try:
-        if pruned_cols is not None and contract.dataset.format == "parquet":
-            from akad.readers.parquet_reader import ParquetReader
-            if isinstance(reader, ParquetReader):
-                df = reader.read(contract.dataset, columns=pruned_cols)
-            else:
-                df = reader.read(contract.dataset)
+        if isinstance(reader, ParquetReader):
+            primary = _read_parquet_primary(reader, contract, plan.primary, periods)
         else:
-            df = reader.read(contract.dataset)
+            primary = _PrimaryRead(reader.read(contract.dataset))
     except Exception as exc:
         return _error_result(contract, location, now, _read_error(exc))
 
@@ -244,24 +313,24 @@ def _validate(
     except Exception:
         last_modified = None
 
-    # Further datasets are read only if a rule can use them. One that cannot
-    # be read does not stop the run: the rules that need it report ERROR.
-    datasets: dict[str, pd.DataFrame] = {}
+    # A further dataset is read only if a rule uses it, and only the columns
+    # the rules can refer to. One that cannot be read does not stop the run:
+    # the rules that need it report ERROR.
+    datasets: dict[str, TabularInput] = {}
     load_errors: dict[str, str] = {}
-    if contract.context_rules:
-        for alias, spec in contract.datasets.items():
-            other_cls = get_reader(spec.format)
-            try:
-                if other_cls is None:
-                    raise ValueError(f"Unsupported dataset format: {spec.format}")
-                datasets[alias] = other_cls().read(spec)
-            except Exception as exc:
-                load_errors[alias] = str(exc)
+    for alias, columns in plan.datasets.items():
+        try:
+            datasets[alias] = _read_dataset(contract.datasets[alias], columns)
+        except Exception as exc:
+            load_errors[alias] = str(exc)
 
+    data, volume = primary.data, primary.volume
+    del primary
     return validate_dataframe(
-        df, contract, extra_validators, last_modified, _now=now,
+        data, contract, extra_validators, last_modified, _now=now,
         datasets=datasets, periods=periods, max_keys=max_keys,
         _load_errors=load_errors, fail_on_skipped=fail_on_skipped, rule_limits=rule_limits, _run=run,
+        _volume_frame=volume,
     )
 
 
@@ -279,6 +348,7 @@ def validate_dataframe(
     fail_on_skipped: bool = False,
     rule_limits: RuleLimits | None = None,
     _run: Run | None = None,
+    _volume_frame: pd.DataFrame | None = None,
 ) -> ValidationResult:
     """Run all validators against a pre-loaded DataFrame or PyArrow Table/RecordBatch.
 
@@ -286,6 +356,11 @@ def validate_dataframe(
     the table directly, no storage access needed. *datasets* supplies the frames of
     the contract's further ``datasets`` by alias; *df* is the primary one ("snapshot").
     *rule_limits* caps the SQL rules' DuckDB session, as in :func:`validate`.
+
+    PyArrow input is not converted whole: the row-level checks get a pandas
+    copy of the columns they read, and the SQL rules run on the Arrow data
+    itself (DuckDB scans it in place). The results are the same as for the
+    same data in pandas.
 
     The result carries a new ``run_id``, ``validated_at`` (the start of the
     run) and ``duration_ms``; Akad's log records of the run carry the same
@@ -299,9 +374,40 @@ def validate_dataframe(
         result = _validate_frame(
             df, contract, extra_validators, reader_last_modified, _now or run.started_at,
             datasets=datasets, periods=periods, max_keys=max_keys, _load_errors=_load_errors,
-            fail_on_skipped=fail_on_skipped, rule_limits=rule_limits,
+            fail_on_skipped=fail_on_skipped, rule_limits=rule_limits, volume_frame=_volume_frame,
         )
     return _finish(result, run)
+
+
+def _split_input(
+    data: TabularInput, contract: DataContract, extra_validators: list | None,
+) -> tuple[pa.Table | None, pd.DataFrame]:
+    """(Arrow table for the SQL rules or None, pandas frame for the row-level
+    checks). Arrow input to a contract with SQL rules stays Arrow for them,
+    and only the columns of the row-level checks are converted to pandas;
+    otherwise the SQL rules read the pandas frame, as before."""
+    table = _arrow_table(data) if contract.context_rules else None
+    row_columns = row_level_columns(contract, extra_validators)
+    if table is not None and row_columns is not None:
+        return table, _to_dataframe(table, row_columns)
+    return None, _to_dataframe(data, required_columns(contract, extra_validators))
+
+
+def _arrow_table(data: TabularInput) -> pa.Table | None:
+    """*data* as an Arrow table, or None if it is a DataFrame or repeats a
+    column name (such a table is converted to pandas whole, as before)."""
+    if isinstance(data, pa.RecordBatch):
+        data = pa.Table.from_batches([data])
+    if not isinstance(data, pa.Table):
+        return None
+    names = data.column_names
+    return data if len(set(names)) == len(names) else None
+
+
+def _context_dataset(data: TabularInput) -> Frame:
+    """A further dataset for the rule context: Arrow input stays Arrow."""
+    table = _arrow_table(data)
+    return table if table is not None else _to_dataframe(data)
 
 
 def _validate_frame(
@@ -317,16 +423,20 @@ def _validate_frame(
     _load_errors: dict[str, str] | None = None,
     fail_on_skipped: bool = False,
     rule_limits: RuleLimits | None = None,
+    volume_frame: pd.DataFrame | None = None,
 ) -> ValidationResult:
-    """The body of :func:`validate_dataframe`, run inside its :class:`Run`."""
+    """The body of :func:`validate_dataframe`, run inside its :class:`Run`.
+
+    *volume_frame* holds every row's period when the reader filtered the
+    primary dataset by period; the volume checks count it instead of *df*."""
     now = _now or datetime.now(UTC)
     location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
-    df = _to_dataframe(df, required_columns(contract, extra_validators))
+    table, df = _split_input(df, contract, extra_validators)
     # A repeated column name is a FAIL of its own; every check then reads the
     # first column of that name instead of failing on an ambiguous lookup.
     duplicate_results = duplicate_column_results(df)
     df = first_occurrences(df)
-    normalized_datasets = {k: _to_dataframe(v) for k, v in (datasets or {}).items()}
+    normalized_datasets = {k: _context_dataset(v) for k, v in (datasets or {}).items()}
 
     full_df = df
     try:
@@ -334,6 +444,7 @@ def _validate_frame(
     except Exception as exc:
         return _error_result(contract, location, now, f"Cannot apply periods {periods!r}: {exc}")
     df = selected.rows
+    volume_df = full_df if volume_frame is None else volume_frame
 
     all_validators = _DEFAULT_VALIDATORS + (extra_validators or [])
     all_clause_results: list[ClauseResult] = list(duplicate_results)
@@ -342,41 +453,21 @@ def _validate_frame(
             unreadable_periods_clause(PRIMARY_ALIAS, contract.periods.column, selected.period_error)
         )
 
-    for v in all_validators:
-        try:
-            target_df = (
-                full_df
-                if isinstance(v, VolumeValidator)
-                and contract.volume is not None
-                and contract.volume.scope == "full"
-                else df
-            )
-            if isinstance(v, BusinessRuleValidator):
-                results = v.validate(target_df, contract, reader_last_modified, max_keys=max_keys)
-            elif isinstance(v, VolumeValidator):
-                # The trend compares the batch's last period with the one
-                # before it, which may lie outside the batch.
-                results = v.validate(
-                    target_df, contract, reader_last_modified, full_df=full_df, batch=selected.batch,
-                )
-            else:
-                results = v.validate(target_df, contract, reader_last_modified)
-            all_clause_results.extend(results)
-        except Exception as exc:
-            all_clause_results.append(ClauseResult(
-                clause_type=type(v).__name__,
-                clause_target=None,
-                status=ClauseStatus.ERROR,
-                expected={},
-                observed={"error": "validator raised exception"},
-                message=str(exc),
-            ))
+    all_clause_results.extend(_run_row_validators(
+        all_validators, df, volume_df, contract, reader_last_modified, max_keys, selected.batch,
+    ))
 
+    row_count = len(df)
     if contract.context_rules:
+        context: Frame = selected.context_frame if table is None else _arrow_context(table, contract, selected)
+        period_error = selected.period_error
+        # The row-level checks are done: drop their pandas frames before the
+        # SQL rules run, so the data is not held twice.
+        del df, full_df, volume_df, selected, table
         all_clause_results.extend(
             _run_context_validators(
-                selected.context_frame, contract, normalized_datasets, periods, max_keys, _load_errors or {},
-                rule_limits, selected.period_error,
+                context, contract, normalized_datasets, periods, max_keys, _load_errors or {},
+                rule_limits, period_error,
             )
         )
 
@@ -399,11 +490,11 @@ def _validate_frame(
         contract.metadata.name,
         contract.metadata.version,
         overall.value,
-        len(df),
+        row_count,
         failed,
         errored,
         extra=_log_extra(
-            contract, status=overall.value, row_count=len(df),
+            contract, status=overall.value, row_count=row_count,
             clause_counts={s.value: sum(1 for r in all_clause_results if r.status == s) for s in ClauseStatus},
         ),
     )
@@ -415,8 +506,49 @@ def _validate_frame(
         validated_at=now,
         overall_status=overall,
         clause_results=all_clause_results,
-        row_count=len(df),
+        row_count=row_count,
     )
+
+
+def _run_row_validators(
+    validators: list,
+    df: pd.DataFrame,
+    volume_df: pd.DataFrame,
+    contract: DataContract,
+    reader_last_modified: float | None,
+    max_keys: int,
+    batch: tuple[date, date] | None,
+) -> list[ClauseResult]:
+    """Run the row-level validators on the batch *df*; the volume checks
+    count *volume_df* where they look beyond the batch."""
+    results: list[ClauseResult] = []
+    for v in validators:
+        try:
+            target_df = (
+                volume_df
+                if isinstance(v, VolumeValidator)
+                and contract.volume is not None
+                and contract.volume.scope == "full"
+                else df
+            )
+            if isinstance(v, BusinessRuleValidator):
+                results.extend(v.validate(target_df, contract, reader_last_modified, max_keys=max_keys))
+            elif isinstance(v, VolumeValidator):
+                # The trend compares the batch's last period with the one
+                # before it, which may lie outside the batch.
+                results.extend(v.validate(target_df, contract, reader_last_modified, full_df=volume_df, batch=batch))
+            else:
+                results.extend(v.validate(target_df, contract, reader_last_modified))
+        except Exception as exc:
+            results.append(ClauseResult(
+                clause_type=type(v).__name__,
+                clause_target=None,
+                status=ClauseStatus.ERROR,
+                expected={},
+                observed={"error": "validator raised exception"},
+                message=str(exc),
+            ))
+    return results
 
 
 @dataclass
@@ -425,6 +557,16 @@ class _Selection:
     context_frame: pd.DataFrame        # the primary frame for the SQL rules
     period_error:  str | None = None   # why some period values cannot be read
     batch:         tuple[date, date] | None = None   # the first and last period checked
+    periods:       pd.Series | None = None   # every row's period start, if the period column was read
+
+
+def _arrow_context(table: pa.Table, contract: DataContract, selected: _Selection) -> pa.Table:
+    """The primary Arrow table for the SQL rules, with the period column
+    already read by :func:`_select_batch` (so it is parsed once)."""
+    if selected.periods is None or contract.periods is None:
+        return table
+    column = contract.periods.column
+    return table.set_column(table.column_names.index(column), column, period_timestamps(selected.periods))
 
 
 def unreadable_periods_clause(alias: str, column: str, detail: str) -> ClauseResult:
@@ -470,16 +612,16 @@ def _select_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) ->
     context_frame = df.copy(deep=False)
     context_frame[column] = normalised
     if batch is None:
-        return _Selection(df, context_frame, detail)
+        return _Selection(df, context_frame, detail, periods=normalised)
     keep = (normalised >= pd.Timestamp(batch[0])) & (normalised <= pd.Timestamp(batch[1])) | normalised.isna()
     # No copy when the batch holds every row.
-    return _Selection(df if keep.all() else df[keep], context_frame, detail, batch)
+    return _Selection(df if keep.all() else df[keep], context_frame, detail, batch, normalised)
 
 
 def _run_context_validators(
-    df: pd.DataFrame,
+    df: Frame,
     contract: DataContract,
-    datasets: dict[str, pd.DataFrame],
+    datasets: dict[str, Frame],
     periods: Periods,
     max_keys: int,
     load_errors: dict[str, str],

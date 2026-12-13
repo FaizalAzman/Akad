@@ -463,6 +463,18 @@
           ],
           "default": null,
           "title": "Table Name"
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Where"
         }
       },
       "required": [

@@ -67,7 +67,7 @@ Adoption is tracked (see §6) but does not decide whether an active phase gets b
 | B5 | **The registry has no authentication.** Anyone who can reach it can publish or overwrite contracts and post fake results. | `registry/` | Blocks any shared or production deployment. |
 
 ### Structural gaps
-- **Scale.** `ParquetReader` reads the whole file and `SQLReader` calls `read_sql_table` on the whole table (`akad/readers/*.py`). Anything above a few GB will run out of memory, and the approach moves data to the check instead of the check to the data.
+- **Scale.** Akad reads only the columns and datasets a contract uses, pushes `--periods` down to the Parquet scan and runs the SQL rules on DuckDB over Arrow, and a SQL dataset can be narrowed with `where`. The data is still loaded into memory, though: a batch above a few GB needs that much RAM, and the approach moves data to the check instead of the check to the data.
 - **Half-built model fields.** `consumers` (`ConsumerSpec`) and `catalog_uri`, `catalog_type`, `namespace` exist in the model but nothing uses them.
 - **Static thresholds only.** Validation history is stored but never used as a baseline, for example "row count dropped 40% compared with the trailing 7 days".
 - **No row-level evidence.** A failure reports a count, not the offending keys, and there is no sample or quarantine output.

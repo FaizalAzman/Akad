@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
-from sqlalchemy import create_engine, text
+from sqlalchemy import TIMESTAMP, Date, DateTime, MetaData, Table, create_engine, select, text
 
 from akad.models.contract import DatasetSpec
 from akad.policy import SecurityPolicyError, current_policy, scrub
 from akad.readers.base import DataReader, DataReadError
+from akad.readers.sql_filter import compile_where
+from akad.rules.expr import ExpressionError
 from akad.secrets import interpolate_env_vars
 
 
@@ -50,6 +54,39 @@ def _keep_nullable_integers(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _parse_dates(df: pd.DataFrame, table: Table) -> pd.DataFrame:
+    """Read the date and timestamp columns of *table* as ``pd.read_sql_table``
+    does (it converts them by their SQL type; a query result is not), so a
+    filtered read gives the same dtypes as a whole-table read."""
+    out = df
+    for column in table.columns:
+        name = str(column.name)
+        if name not in out.columns or not isinstance(column.type, DateTime | Date):
+            continue
+        utc = isinstance(column.type, TIMESTAMP) and bool(column.type.timezone)
+        values = out[name]
+        if out is df:
+            out = df.copy()
+        if pd.api.types.is_float_dtype(values.dtype) or pd.api.types.is_integer_dtype(values.dtype):
+            out[name] = pd.to_datetime(values, errors="coerce", unit="s", utc=utc)
+        elif isinstance(values.dtype, pd.DatetimeTZDtype):
+            out[name] = pd.to_datetime(values, utc=True)
+        else:
+            out[name] = pd.to_datetime(values, errors="coerce", utc=utc)
+    return out
+
+
+def _read_filtered(conn: Any, table_name: str, schema: str | None, where: str) -> pd.DataFrame:
+    """The rows of the table where *where* holds (see :mod:`akad.readers.sql_filter`)."""
+    table = Table(table_name, MetaData(), schema=schema, autoload_with=conn)
+    try:
+        condition = compile_where(where, table)
+    except ExpressionError as exc:
+        raise DataReadError(f"where: {exc}") from None
+    df = pd.read_sql_query(select(table).where(condition), conn, dtype_backend="numpy_nullable")
+    return _parse_dates(df, table)
+
+
 def _resolve_connection(connection_string: str) -> tuple[str, list[str]]:
     """Interpolate ``${VAR}`` placeholders and apply the security policy.
 
@@ -72,7 +109,11 @@ class SQLReader(DataReader):
     def read(self, spec: DatasetSpec) -> pd.DataFrame:
         """Read the table into pandas. Integer and boolean columns become
         nullable dtypes (``Int64``, ``boolean``) as in the Parquet reader, so a
-        NULL never turns an integer column into floats."""
+        NULL never turns an integer column into floats.
+
+        With ``where`` on the spec, only the rows it selects are read: the
+        filter is compiled to a parameterised ``WHERE`` clause over the
+        reflected table (see :mod:`akad.readers.sql_filter`)."""
         if spec.connection_string is None:
             raise DataReadError("SQL dataset spec is missing 'connection_string'")
         if spec.table_name is None:
@@ -83,7 +124,10 @@ class SQLReader(DataReader):
             engine = create_engine(conn_str)
             schema, table = _split_table_name(spec.table_name)
             with engine.connect() as conn:
-                df = pd.read_sql_table(table, conn, schema=schema, dtype_backend="numpy_nullable")
+                if spec.where is None:
+                    df = pd.read_sql_table(table, conn, schema=schema, dtype_backend="numpy_nullable")
+                else:
+                    df = _read_filtered(conn, table, schema, spec.where)
             return _keep_nullable_integers(df)
         except Exception as exc:
             raise DataReadError(

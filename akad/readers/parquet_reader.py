@@ -51,20 +51,35 @@ class ParquetReader(DataReader):
     """Reads one Parquet file, a directory of Parquet files, or a hive-partitioned
     directory, through ``pyarrow.dataset``."""
 
+    def open_dataset(self, spec: DatasetSpec) -> ds.Dataset:
+        """The ``pyarrow.dataset`` over the spec's location, after the security
+        policy has allowed it. Only the file list and footers are read."""
+        location = _checked_location(spec)
+        try:
+            return _open_dataset(location)
+        except Exception as exc:
+            shown, detail = _describe(location, exc)
+            raise DataReadError(f"Cannot read Parquet at '{shown}': {detail}") from None
+
     def read_arrow(
         self,
         spec: DatasetSpec,
         *,
         columns: list[str] | None = None,
-        filters: list | None = None,
+        filters: list | ds.Expression | None = None,
+        dataset: ds.Dataset | None = None,
     ) -> pa.Table:
         """Read the dataset into a PyArrow Table, with optional column pruning and
-        filters (pyarrow's DNF filter list, e.g. ``[("period", "=", "2024-06")]``).
+        filters: pyarrow's DNF filter list (e.g. ``[("period", "=", "2024-06")]``)
+        or a ``pyarrow.dataset`` expression. Both are applied while scanning, so
+        row groups and partitions that cannot match are skipped.
 
-        Partition columns count as columns of the dataset for both."""
+        Partition columns count as columns of the dataset for both. *dataset*
+        reuses a dataset from :meth:`open_dataset` for the same spec."""
         location = _checked_location(spec)
         try:
-            dataset = _open_dataset(location)
+            if dataset is None:
+                dataset = _open_dataset(location)
             selected_cols = columns
             if selected_cols is not None:
                 # Intersect with the dataset's schema (partition columns included)
@@ -76,7 +91,10 @@ class ParquetReader(DataReader):
                 if not selected_cols and names:
                     # Preserve accurate row count / non-empty frame even when all target columns are missing.
                     selected_cols = [names[0]]
-            expression = pq.filters_to_expression(filters) if filters else None
+            if isinstance(filters, ds.Expression):
+                expression = filters
+            else:
+                expression = pq.filters_to_expression(filters) if filters else None
             return dataset.to_table(columns=selected_cols, filter=expression)
         except Exception as exc:
             shown, detail = _describe(location, exc)
@@ -87,7 +105,7 @@ class ParquetReader(DataReader):
         spec: DatasetSpec,
         *,
         columns: list[str] | None = None,
-        filters: list | None = None,
+        filters: list | ds.Expression | None = None,
     ) -> pd.DataFrame:
         """Read the dataset into pandas. Integer and boolean columns become
         nullable dtypes (``Int64``, ``boolean``), so a null never turns an

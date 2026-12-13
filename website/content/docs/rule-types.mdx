@@ -35,7 +35,7 @@ Contracts without these sections behave identically to before. This guide assume
 
 ### Datasets
 
-`dataset` is the primary dataset, always referenced in rules under the alias **`snapshot`**. Use `datasets` to declare any auxiliary datasets, each using the same fields as `dataset`. Akad loads auxiliary datasets only when the contract includes any of the five SQL-backed rule sections. `snapshot` is a reserved alias.
+`dataset` is the primary dataset, always referenced in rules under the alias **`snapshot`**. Use `datasets` to declare any auxiliary datasets, each using the same fields as `dataset`. Akad reads an auxiliary dataset only if some rule uses it, and from Parquet only the columns the rules can name. `snapshot` is a reserved alias.
 
 ```yaml
 dataset: {format: parquet, location: data/snapshot/}      # alias "snapshot"
@@ -88,7 +88,7 @@ Each periodic dataset has its own *batch*: the periods given with `--periods`, o
 
 The right sides read the whole dataset so that an "on record" rule still finds a record from before the batch: a restructuring event from 2023 satisfies an `exists` rule for a facility checked in `--periods 2024-06`. A lookup that should only read the same month must say so, with `on: [facility_id, period]` or a `match_where` on the period.
 
-The primary dataset (`snapshot`) is kept only for the batch, the period before it and its rows without a period; the other datasets are kept whole. Datasets without a period column are never filtered by period.
+The primary dataset (`snapshot`) is kept only for the batch, the period before it and its rows without a period; the other datasets are kept whole. Datasets without a period column are never filtered by period. From Parquet, the primary dataset is filtered this way while it is read, so the other periods are never loaded (see [How Parquet data is read](./contract-reference.mdx#how-parquet-data-is-read)).
 
 **Rows without a period.** A row whose period is `NULL` (or empty text) is never dropped silently. The schema, quality and business rule checks, `row_rules` and the left side of `exists` / `lookup` check it as usual, with or without `--periods`, and `nullable: false` on the period column reports it. Temporal and transition rules cannot place it in time; they skip it and their result says so, for example `1 row(s) of 'snapshot' have no month (missing or unreadable) and were not checked by this rule`.
 
@@ -106,7 +106,7 @@ The five rule types execute as SQL on DuckDB in-process alongside your pipelineâ
 
 ### The DuckDB session
 
-Each run opens its own in-memory DuckDB connection, locked down so that a compiled rule can only read the datasets of the run:
+Each run opens its own in-memory DuckDB connection, locked down so that a compiled rule can only read the datasets of the run. Akad hands the datasets to DuckDB from Python (Arrow tables, scanned in place, or pandas DataFrames); DuckDB never opens a file itself:
 
 - no file, network or extension access (`enable_external_access`, `autoinstall_known_extensions` and `autoload_known_extensions` are off);
 - the session time zone is UTC, so `period_of`, `period_end`, `days_in_period` and `days_between` read a time-zone-aware timestamp in UTC whatever the machine's time zone. An event at `2024-06-30T20:00Z` belongs to June on every machine;
