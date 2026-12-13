@@ -58,13 +58,24 @@ Periods = str | tuple[Any, Any] | None
 TabularInput: TypeAlias = pd.DataFrame | pa.Table | pa.RecordBatch
 
 
-def _to_dataframe(data: TabularInput) -> pd.DataFrame:
+def _to_dataframe(data: TabularInput, columns: list[str] | None = None) -> pd.DataFrame:
+    """*data* as a DataFrame. Arrow input is converted once; with *columns*
+    (see :func:`required_columns`) only those columns are converted, as the
+    Parquet reader prunes them on read, so the rest of the table is never
+    copied into pandas."""
     if isinstance(data, pd.DataFrame):
         return data
-    if isinstance(data, pa.Table):
-        return arrow_to_pandas(data)
     if isinstance(data, pa.RecordBatch):
-        return arrow_to_pandas(pa.Table.from_batches([data]))
+        data = pa.Table.from_batches([data])
+    if isinstance(data, pa.Table):
+        names = data.column_names
+        if columns is not None and len(set(names)) == len(names):
+            wanted = set(columns)
+            # Keep the table's column order, and one column if none is wanted,
+            # so the row count survives. A repeated name is reported by the
+            # schema check, so such a table is converted whole.
+            data = data.select([n for n in names if n in wanted] or names[:1])
+        return arrow_to_pandas(data)
     raise TypeError(f"Expected pandas DataFrame, pyarrow Table, or RecordBatch, got {type(data).__name__}")
 
 
@@ -310,7 +321,7 @@ def _validate_frame(
     """The body of :func:`validate_dataframe`, run inside its :class:`Run`."""
     now = _now or datetime.now(UTC)
     location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
-    df = _to_dataframe(df)
+    df = _to_dataframe(df, required_columns(contract, extra_validators))
     # A repeated column name is a FAIL of its own; every check then reads the
     # first column of that name instead of failing on an ambiguous lookup.
     duplicate_results = duplicate_column_results(df)
@@ -461,7 +472,8 @@ def _select_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) ->
     if batch is None:
         return _Selection(df, context_frame, detail)
     keep = (normalised >= pd.Timestamp(batch[0])) & (normalised <= pd.Timestamp(batch[1])) | normalised.isna()
-    return _Selection(df[keep], context_frame, detail, batch)
+    # No copy when the batch holds every row.
+    return _Selection(df if keep.all() else df[keep], context_frame, detail, batch)
 
 
 def _run_context_validators(

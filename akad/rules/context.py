@@ -157,8 +157,9 @@ def _prepare_frame(
             result.unreadable = grains.unreadable_message(prepared[column], unreadable, grain, column)
         prepared[column] = periods
         if window is not None:
-            inside = (periods >= pd.Timestamp(window[0])) & (periods <= pd.Timestamp(window[1]))
-            prepared = prepared[inside | periods.isna()]
+            keep = (periods >= pd.Timestamp(window[0])) & (periods <= pd.Timestamp(window[1])) | periods.isna()
+            if not keep.all():  # no copy when the window holds every row
+                prepared = prepared[keep]
         result.missing = int(prepared[column].isna().sum())
     result.frame = prepared
     return result

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import heapq
+from collections.abc import Iterable
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -28,16 +31,29 @@ def is_integer_like(s: pd.Series) -> bool:
     return False
 
 
+# pandas' infer_dtype() labels that prove every non-null value of an object
+# column is an instance of the type: infer_dtype checks the values in C.
+_INFERRED_LABELS: dict[type, str] = {Decimal: "decimal", date: "date", str: "string"}
+
+
 def object_values_are(s: pd.Series, types: type | tuple[type, ...]) -> bool:
     """True for an object-dtype column whose every non-null value is an
     instance of *types*. This is how pandas holds Parquet decimal128 and date32
     columns after pyarrow's to_pandas() (as Python objects, not a native
-    dtype), and how a hand-built frame holds a boolean column with ``None``
-    in it. The Parquet reader gives integer and boolean columns nullable
-    dtypes, so those never reach this loop."""
+    dtype), how pandas 2 holds a string column, and how a hand-built frame
+    holds a boolean column with ``None`` in it.
+
+    No Python-level loop runs over the values: pandas' ``infer_dtype`` settles
+    the common case (all decimals, all dates, all strings) in C, and otherwise
+    the check runs once per distinct Python type of the non-null values."""
     if s.dtype != object:
         return False
-    return all(isinstance(v, types) for v in s.dropna())
+    values = s.to_numpy()
+    label = _INFERRED_LABELS.get(types) if isinstance(types, type) else None
+    if label is not None and pd.api.types.infer_dtype(values, skipna=True) == label:
+        return True
+    present = values[~pd.isna(values)]
+    return all(issubclass(t, types) for t in set(map(type, present)))
 
 
 def arrow_type(s: pd.Series) -> pa.DataType | None:
@@ -145,6 +161,42 @@ _TYPE_CHECKS = {
 }
 
 
+_INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
+
+
+def _isin_is_exact(s: pd.Series, allowed: list[Any]) -> bool:
+    """True if ``isin`` on *s* matches exactly what Python's ``in`` would: a
+    string column with string values, or an integer column with integer values
+    (bool and integers beyond int64 excluded, since pandas may coerce them)."""
+    if s.dtype != object and pd.api.types.is_string_dtype(s.dtype):
+        return all(isinstance(v, str) for v in allowed)
+    if pd.api.types.is_integer_dtype(s.dtype):
+        return all(
+            isinstance(v, int) and not isinstance(v, bool) and _INT64_MIN <= v <= _INT64_MAX for v in allowed
+        )
+    return False
+
+
+def unexpected_values(s: pd.Series, allowed: list[Any], limit: int = 10) -> list[Any]:
+    """Up to *limit* distinct non-null values of *s* that are not in *allowed*,
+    in ``str`` order (the ``schema.allowed_values`` check).
+
+    The column is hashed once (``unique``). The distinct values are then
+    tested with a vectorised ``isin`` where that compares exactly as Python's
+    ``in`` does, and with a set lookup otherwise."""
+    uniques = s.unique()
+    uniques = uniques[~pd.isna(uniques)]
+    invalid: Iterable[Any]
+    if _isin_is_exact(s, allowed):
+        inside = pd.Series(uniques, copy=False).isin(allowed).to_numpy(dtype=bool)
+        invalid = uniques[~inside]
+    else:
+        allowed_set = set(allowed)
+        invalid = [v for v in uniques if v not in allowed_set]
+    # nsmallest(k) equals sorted(...)[:k], without sorting every bad value.
+    return heapq.nsmallest(limit, invalid, key=str)
+
+
 def column_type_matches(s: pd.Series, col_type: ColumnType) -> bool:
     """True if *s* passes the ``schema.column_type`` check for *col_type*
     (a timestamp check with no ``timezone_aware`` setting)."""
@@ -207,11 +259,7 @@ class SchemaValidator(Validator):
                 ))
 
             if col.allowed_values is not None:
-                allowed_set = set(col.allowed_values)
-                invalid = sorted(
-                    (v for v in series.dropna().unique() if v not in allowed_set),
-                    key=str,
-                )[:10]
+                invalid = unexpected_values(series, col.allowed_values)
                 results.append(ClauseResult.check(
                     "schema.allowed_values", col.name, not invalid,
                     expected=f"values in {col.allowed_values}", observed=f"unexpected values: {invalid}",

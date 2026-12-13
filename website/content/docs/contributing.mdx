@@ -30,6 +30,18 @@ CI runs all three checks on every push and pull request, and all of them must pa
 
 If you change the contract model (`akad/models/contract.py`), regenerate its JSON Schema with `uv run python -m akad.schema` and commit both copies (`schemas/datacontract-v1.json` and `akad/schemas/datacontract-v1.json`); a test fails while they are stale. Changes to the contract format, the result format or the public API follow the [Stability and deprecation](./stability.mdx) policy.
 
+## Benchmarks
+
+`benchmarks/bench_contract.py` times a validation on seeded synthetic data: a 21-column financing book (strings, nullable integers, floats, booleans, a decimal, a date and a UTC timestamp) over 12 months, plus the four small tables the SQL rules join against. It is not part of the test suite and CI does not run it. Run it by hand before and after a change that may affect speed or memory:
+
+```bash
+uv run python benchmarks/bench_contract.py                         # full contract, 1M rows
+uv run python benchmarks/bench_contract.py --rows 10000000 --reps 1
+uv run python benchmarks/bench_contract.py --contract schema --mode arrow
+```
+
+It prints the median time, rows per second and peak memory of one validation, measured in a fresh process so the data generation does not count. `--contract` picks one section (`schema`, `quality`, `business_rules`, `freshness`, `volume`, `row_rules`, `sql_rules`) or `full`, which holds every section; contracts with SQL rules need the `rules` extra. `--mode arrow` reads the Parquet files into PyArrow tables first and times `validate_dataframe()` alone. `--data-dir` keeps the generated files for the next run. Use pandas 3 for numbers comparable with the ones in pull requests.
+
 ## Issues, branches and releases
 
 Every change starts with a GitHub issue, a dedicated branch (`fix/<n>-…`, `feat/<n>-…`, or `chore/<n>-…`), and a pull request that closes the issue. The pull request template asks for the problem, the changes, behaviour changes for users, the tests, and a ready-to-paste changelog entry.
@@ -73,6 +85,7 @@ akad/
 │   └── fixtures/           # Sample contract YAML & golden JSON files
 ├── contracts/              # Example contracts
 ├── schemas/                # Published JSON Schemas of the contract and result formats
+├── benchmarks/             # bench_contract.py: timing on seeded synthetic data (not run in CI)
 ├── website/                # This site: Next.js + Fumadocs, docs in website/content/docs
 ├── .github/workflows/      # CI (OS × Python matrix, lowest-direct, extras, lint, site build), site deploy, release
 ├── .github/dependabot.yml  # Weekly updates: GitHub Actions (pinned by SHA), Python (uv), website (npm)
