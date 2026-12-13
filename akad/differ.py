@@ -150,7 +150,15 @@ def _diff_freshness(old: DataContract, new: DataContract) -> list[DiffEntry]:
     old_age = old.freshness.max_age_hours if old.freshness else None
     new_age = new.freshness.max_age_hours if new.freshness else None
     e = _bound_diff("freshness.max_age_hours", old_age, new_age, higher_is_looser=True)
-    return [e] if e else []
+    entries = [e] if e else []
+    # `unit` decides which instant each check_column value means, so any
+    # change to it alters what is checked: conservatively breaking.
+    if old.freshness and new.freshness and old.freshness.unit != new.freshness.unit:
+        entries.append(DiffEntry(
+            DiffSeverity.BREAKING, "freshness.unit",
+            f"epoch unit changed from {old.freshness.unit} to {new.freshness.unit}",
+        ))
+    return entries
 
 
 _QUALITY_BOUND_FIELDS = (

@@ -1,11 +1,19 @@
 from __future__ import annotations
 
+import datetime as dt
 import time
 
+import numpy as np
 import pandas as pd
+import pytest
+from pydantic import ValidationError
 
 from akad.models.result import ClauseStatus
-from akad.validators.freshness_validator import FreshnessValidator
+from akad.validators.freshness_validator import (
+    FreshnessColumnError,
+    FreshnessValidator,
+    _parse_timestamps_utc,
+)
 from tests.conftest import make_contract
 
 
@@ -131,3 +139,210 @@ class TestFreshnessAuditFixes:
         with patch("akad.readers.parquet_reader._fs_from_uri", return_value=(fake_fs, "bucket/a.parquet")):
             ts = ParquetReader().get_last_modified(DatasetSpec(format="parquet", location="s3://bucket/a.parquet"))
         assert ts == 1_700_000_000.0
+
+
+# --- Issue #49: text formats, naive/aware mixes, epoch columns, DST -----------
+
+def _utc(text: str) -> pd.Timestamp:
+    return pd.Timestamp(text, tz="UTC")
+
+
+def _run(values, **spec) -> list:
+    df = pd.DataFrame({"ts": values})
+    contract = make_contract(freshness={"max_age_hours": 24, "check_column": "ts", **spec})
+    return FreshnessValidator().validate(df, contract, None)
+
+
+class TestMixedTextFormats:
+    def test_fresh_row_in_another_format_counts(self):
+        """Before #49 the second row became NaT and the check read 240h old."""
+        old = (pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=10)).strftime("%Y-%m-%d")
+        fresh = (pd.Timestamp.now(tz="UTC") - pd.Timedelta(hours=1)).strftime("%Y-%m-%d %H:%M:%S")
+        results = _run(pd.Series([old, fresh], dtype=object))
+        assert results[0].status == ClauseStatus.PASS
+        assert results[0].observed == "age = 1.0h"
+
+    def test_every_format_is_parsed(self):
+        s = pd.Series(["2024-01-01", "2024-06-01 10:00:00", "June 3, 2024 10:00", "garbage", None], dtype=object)
+        out = _parse_timestamps_utc(s, None)
+        assert out.tolist()[:3] == [_utc("2024-01-01"), _utc("2024-06-01 10:00"), _utc("2024-06-03 10:00")]
+        assert out.iloc[3:].isna().all()
+
+    def test_string_dtype_column(self):
+        s = pd.Series(["2024-01-01", "2024-01-02 10:00"], dtype="string")
+        assert _parse_timestamps_utc(s, None).tolist() == [_utc("2024-01-01"), _utc("2024-01-02 10:00")]
+
+    def test_duplicate_index_labels_keep_rows_aligned(self):
+        s = pd.Series(["2024-01-01", "2024-01-02 10:00", "x"], index=[7, 7, 7], dtype=object)
+        out = _parse_timestamps_utc(s, None)
+        assert list(out.index) == [7, 7, 7]
+        assert out.iloc[1] == _utc("2024-01-02 10:00")
+        assert pd.isna(out.iloc[2])
+
+    def test_unparseable_objects_are_skipped(self):
+        s = pd.Series([object(), {"a": 1}, "2024-01-02"], dtype=object)
+        assert _parse_timestamps_utc(s, None).dropna().tolist() == [_utc("2024-01-02")]
+
+    def test_empty_strings_and_nulls_only_is_error(self):
+        results = _run(pd.Series(["", None, ""], dtype=object))
+        assert results[0].status == ClauseStatus.ERROR
+        assert results[0].observed == "no parseable date values"
+
+
+class TestNaiveAwareMix:
+    def test_naive_and_aware_text_with_timezone(self):
+        """Before #49 this mix with a timezone gave ERROR "no parseable date values"."""
+        s = pd.Series(["2024-07-01 08:00:00", "2024-07-01T08:00:00+00:00"], dtype=object)
+        out = _parse_timestamps_utc(s, "Asia/Kuala_Lumpur")
+        assert out.tolist() == [_utc("2024-07-01 00:00"), _utc("2024-07-01 08:00")]
+
+    def test_aware_first_then_naive_text(self):
+        s = pd.Series(["2024-07-01T08:00:00+00:00", "2024-07-01 08:00:00"], dtype=object)
+        out = _parse_timestamps_utc(s, "Asia/Kuala_Lumpur")
+        assert out.tolist() == [_utc("2024-07-01 08:00"), _utc("2024-07-01 00:00")]
+
+    def test_naive_values_default_to_utc(self):
+        s = pd.Series(["2024-07-01 08:00:00", "2024-07-01T08:00:00+08:00"], dtype=object)
+        assert _parse_timestamps_utc(s, None).tolist() == [_utc("2024-07-01 08:00"), _utc("2024-07-01 00:00")]
+
+    def test_mixed_offsets(self):
+        s = pd.Series(["2024-12-01T10:00:00+08:00", "2024-12-01T10:00:00+00:00"], dtype=object)
+        assert _parse_timestamps_utc(s, None).tolist() == [_utc("2024-12-01 02:00"), _utc("2024-12-01 10:00")]
+
+    def test_python_datetime_objects_naive_and_aware(self):
+        s = pd.Series([
+            dt.datetime(2024, 7, 1, 8), dt.datetime(2024, 7, 1, 8, tzinfo=dt.UTC),
+        ], dtype=object)
+        out = _parse_timestamps_utc(s, "Asia/Kuala_Lumpur")
+        assert out.tolist() == [_utc("2024-07-01 00:00"), _utc("2024-07-01 08:00")]
+
+    def test_aware_datetime_column_ignores_timezone(self):
+        s = pd.Series(pd.to_datetime(["2024-07-01 08:00"]).tz_localize("UTC"))
+        assert _parse_timestamps_utc(s, "Asia/Kuala_Lumpur").tolist() == [_utc("2024-07-01 08:00")]
+
+    def test_pyarrow_backed_columns(self):
+        naive = pd.Series(pd.to_datetime(["2024-11-03 01:30"])).astype("timestamp[us][pyarrow]")
+        assert _parse_timestamps_utc(naive, "America/New_York").tolist() == [_utc("2024-11-03 06:30")]
+        text = pd.Series(["2024-01-01", "2024-01-02 10:00"], dtype="string[pyarrow]")
+        assert _parse_timestamps_utc(text, None).tolist() == [_utc("2024-01-01"), _utc("2024-01-02 10:00")]
+        epoch = pd.Series([1_700_000_000, None], dtype="int64[pyarrow]")
+        assert _parse_timestamps_utc(epoch, None, "s").iloc[0] == _utc("2023-11-14 22:13:20")
+
+    def test_non_date_columns_without_numbers_are_unparseable(self):
+        results = _run(pd.to_timedelta(["1h"]))
+        assert results[0].status == ClauseStatus.ERROR
+        assert results[0].observed == "no parseable date values"
+
+    def test_date_objects_are_local_midnight(self):
+        s = pd.Series([dt.date(2024, 7, 1)], dtype=object)
+        assert _parse_timestamps_utc(s, "Asia/Kuala_Lumpur").tolist() == [_utc("2024-06-30 16:00")]
+
+    def test_validator_passes_on_fresh_aware_row_next_to_naive(self):
+        fresh = (pd.Timestamp.now(tz="UTC") - pd.Timedelta(hours=1)).isoformat()
+        results = _run(pd.Series(["2024-11-03 01:30:00", fresh], dtype=object), timezone="America/New_York")
+        assert results[0].status == ClauseStatus.PASS
+
+
+class TestEpochColumns:
+    def test_integer_column_without_unit_is_error(self):
+        """Before #49 epoch seconds were read as nanoseconds: a 1970 date and a false breach."""
+        results = _run([int(time.time()) - 60])
+        assert results[0].status == ClauseStatus.ERROR
+        assert results[0].clause_target == "ts"
+        assert "freshness.unit" in results[0].message
+        assert "1970" not in results[0].observed
+
+    @pytest.mark.parametrize("values", [
+        [1.7e9, np.nan],
+        pd.array([1_700_000_000, None], dtype="Int64"),
+        pd.Series([1_700_000_000, "2024-01-01"], dtype=object),
+    ])
+    def test_other_numeric_columns_without_unit_are_error(self, values):
+        results = _run(values)
+        assert results[0].status == ClauseStatus.ERROR
+        assert "set freshness.unit to s, ms, us or ns" in results[0].message
+
+    @pytest.mark.parametrize("unit,factor", [("s", 1), ("ms", 10**3), ("us", 10**6), ("ns", 10**9)])
+    def test_unit_reads_epoch(self, unit, factor):
+        epoch_s = int(time.time()) - 2 * 3600
+        results = _run([epoch_s * factor, (epoch_s - 86400) * factor], unit=unit)
+        assert results[0].status == ClauseStatus.PASS
+        assert results[0].observed == "age = 2.0h"
+
+    def test_numeric_text_without_unit_is_error(self):
+        results = _run(pd.Series(["1700000000", "1700000060"], dtype=object))
+        assert results[0].status == ClauseStatus.ERROR
+        assert results[0].observed == "numeric text without freshness.unit"
+        assert "set freshness.unit" in results[0].message
+
+    def test_unit_ignores_timezone(self):
+        s = pd.Series([1_700_000_000])
+        assert _parse_timestamps_utc(s, "Asia/Kuala_Lumpur", "s").tolist() == [_utc("2023-11-14 22:13:20")]
+
+    def test_unit_with_float_nullable_and_numeric_text(self):
+        assert _parse_timestamps_utc(pd.Series([1.7e9, np.nan]), None, "s").iloc[0] == _utc("2023-11-14 22:13:20")
+        ints = pd.Series(pd.array([1_700_000_000_000, None], dtype="Int64"))
+        assert _parse_timestamps_utc(ints, None, "ms").iloc[0] == _utc("2023-11-14 22:13:20")
+        text = pd.Series(["1700000000", "n/a"], dtype=object)
+        out = _parse_timestamps_utc(text, None, "s")
+        assert out.iloc[0] == _utc("2023-11-14 22:13:20")
+        assert pd.isna(out.iloc[1])
+
+    def test_out_of_range_epoch_values_are_skipped(self):
+        out = _parse_timestamps_utc(pd.Series([10**15, 1_700_000_000]), None, "s")
+        assert pd.isna(out.iloc[0])
+        assert out.iloc[1] == _utc("2023-11-14 22:13:20")
+        results = _run([10**18], unit="s")
+        assert results[0].status == ClauseStatus.ERROR
+
+    def test_unit_on_datetime_column_is_error(self):
+        results = _run(pd.to_datetime(["2024-01-01"]), unit="s")
+        assert results[0].status == ClauseStatus.ERROR
+        assert "remove it" in results[0].message
+
+    def test_boolean_column_is_error(self):
+        results = _run([True, False])
+        assert results[0].status == ClauseStatus.ERROR
+        assert "boolean" in results[0].message
+
+    def test_error_carries_observed_and_message(self):
+        with pytest.raises(FreshnessColumnError) as exc:
+            _parse_timestamps_utc(pd.Series([1, 2]), None)
+        assert exc.value.observed == "numeric values without freshness.unit"
+        assert 'check_column "check_column"' in exc.value.message
+
+
+class TestDaylightSavingTime:
+    NY = "America/New_York"
+
+    def test_ambiguous_naive_datetime_is_kept_as_standard_time(self):
+        """Before #49 the repeated 01:30 became NaT and was dropped from max()."""
+        s = pd.Series(pd.to_datetime(["2024-11-03 01:30:00", "2024-11-02 00:00:00"]))
+        out = _parse_timestamps_utc(s, self.NY)
+        assert out.tolist() == [_utc("2024-11-03 06:30"), _utc("2024-11-02 04:00")]
+
+    def test_nonexistent_naive_datetime_shifts_forward(self):
+        s = pd.Series(pd.to_datetime(["2024-03-10 02:30:00"]))
+        assert _parse_timestamps_utc(s, self.NY).tolist() == [_utc("2024-03-10 07:00")]
+
+    def test_ambiguous_and_nonexistent_text_in_mixed_column(self):
+        s = pd.Series(["2024-11-03 01:30:00", "2024-03-10 02:30:00", "2024-01-01T00:00:00Z"], dtype=object)
+        out = _parse_timestamps_utc(s, self.NY)
+        assert out.tolist() == [_utc("2024-11-03 06:30"), _utc("2024-03-10 07:00"), _utc("2024-01-01")]
+        assert out.notna().all()
+
+
+class TestFreshnessSpecUnit:
+    def test_unit_rejects_unknown_value(self):
+        with pytest.raises(ValidationError):
+            make_contract(freshness={"max_age_hours": 1, "check_column": "ts", "unit": "minutes"})
+
+    def test_unit_needs_check_column(self):
+        with pytest.raises(ValidationError, match=r"freshness\.unit applies to check_column"):
+            make_contract(freshness={"max_age_hours": 1, "unit": "s"})
+
+    def test_unit_omitted_from_dump_when_unset(self):
+        contract = make_contract(freshness={"max_age_hours": 1, "check_column": "ts"})
+        assert "unit" not in contract.model_dump(by_alias=True)["freshness"]
+        contract = make_contract(freshness={"max_age_hours": 1, "check_column": "ts", "unit": "ms"})
+        assert contract.model_dump(by_alias=True)["freshness"]["unit"] == "ms"

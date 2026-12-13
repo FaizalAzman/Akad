@@ -280,3 +280,24 @@ class TestMultipleChanges:
         assert by_path["schema.columns.region"] == DiffSeverity.BREAKING
         assert by_path["schema.columns.notes"] == DiffSeverity.NON_BREAKING
         assert by_path["volume.min_rows"] == DiffSeverity.BREAKING
+
+
+class TestFreshnessUnit:
+    """Issue #49: changing the epoch unit changes what the check measures."""
+
+    def _diff(self, old_unit, new_unit):
+        old = make_contract(freshness={"max_age_hours": 24, "check_column": "ts", "unit": old_unit})
+        new = make_contract(freshness={"max_age_hours": 24, "check_column": "ts", "unit": new_unit})
+        return diff_contracts(old, new)
+
+    def test_unit_changed_is_breaking(self):
+        entry = _entry(self._diff("s", "ms"), "freshness.unit")
+        assert entry.severity == DiffSeverity.BREAKING
+        assert "from s to ms" in entry.message
+
+    def test_unit_added_or_removed_is_breaking(self):
+        assert _entry(self._diff(None, "s"), "freshness.unit").severity == DiffSeverity.BREAKING
+        assert _entry(self._diff("s", None), "freshness.unit").severity == DiffSeverity.BREAKING
+
+    def test_same_unit_produces_no_entry(self):
+        assert self._diff("s", "s") == []
