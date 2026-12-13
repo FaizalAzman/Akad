@@ -1,13 +1,28 @@
+"""The ``quality`` section: shares of nulls and repeats, value bounds and,
+since 3.4.0, row-level checks of each non-null value (``pattern``,
+``min_length``, ``max_length``, ``unique``, ``precision`` / ``scale``).
+
+The row-level checks are vectorised: text checks run ``pyarrow.compute``
+(RE2 regular expressions, lengths in Unicode code points), decimal checks
+run on Arrow decimals or NumPy arrays. :func:`quality_violation_masks` gives
+the violating rows of each row-level check as a boolean mask.
+"""
 from __future__ import annotations
 
+import heapq
 import math
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
 
 from akad.models.contract import DataContract, QualityRule, violation_limits
 from akad.models.result import ClauseResult, ClauseStatus, apply_on_fail
+from akad.rules.business_expr import round_doubles
+from akad.rules.regex import full_match
 from akad.validators.base import Validator
 from akad.validators.percent import (
     limit_observed,
@@ -18,6 +33,9 @@ from akad.validators.percent import (
     within_violation_limit,
 )
 from akad.validators.schema_validator import first_occurrences
+
+#: How many distinct violating values a row-level check lists in ``observed.unexpected``.
+SAMPLE_VALUES = 10
 
 
 class ColumnStats:
@@ -166,6 +184,7 @@ def _rule_results(df: pd.DataFrame, rule: QualityRule, stats: dict[str, ColumnSt
     if rule.max_value is not None:
         results.append(_check_bound(col, rule, rule.max_value, is_min=False))
 
+    results.extend(_row_checks(col, rule))
     return results
 
 
@@ -219,4 +238,237 @@ def _check_bound(col: ColumnStats, rule: QualityRule, bound: float, *, is_min: b
         clause_type, column, passed,
         expected={key: bound}, observed={key: obs},
         fail_message=f'Column "{column}" {verb} {obs} {relation} {bound}',
+    )
+
+
+# ─── row-level checks (3.4.0) ────────────────────────────────────────────────
+
+def _arrow_values(series: pd.Series) -> pa.Array:
+    """*series* as one Arrow array (NULLs kept, dictionaries decoded).
+    Raises TypeError if Arrow cannot read the values as one type."""
+    try:
+        array = pa.array(series, from_pandas=True)
+    except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
+        raise TypeError(f"the values of dtype {series.dtype} are not all of one type") from exc
+    if isinstance(array, pa.ChunkedArray):
+        array = array.combine_chunks()
+    if pa.types.is_dictionary(array.type):
+        array = array.dictionary_decode()
+    return array
+
+
+def _text_values(series: pd.Series, check: str) -> pa.Array:
+    """*series* as an Arrow text array. Raises TypeError for other values."""
+    array = _arrow_values(series)
+    if pa.types.is_null(array.type):
+        return array.cast(pa.string())
+    if pa.types.is_string(array.type) or pa.types.is_large_string(array.type):
+        return array
+    if hasattr(pa.types, "is_string_view") and pa.types.is_string_view(array.type):
+        return array.cast(pa.large_string())
+    raise TypeError(f"{check} applies to text columns; this column has dtype {series.dtype}")
+
+
+def _mask(flags: pa.Array) -> np.ndarray:
+    """A boolean Arrow array as a NumPy mask; NULL (a NULL value) is False."""
+    return np.asarray(pc.fill_null(flags, False).to_numpy(zero_copy_only=False), dtype=bool)
+
+
+def pattern_violations(series: pd.Series, pattern: str) -> np.ndarray:
+    """True for each non-null value of *series* that does not fully match
+    the RE2 *pattern*. Raises TypeError if *series* does not hold text."""
+    return _mask(pc.invert(full_match(_text_values(series, "pattern"), pattern)))
+
+
+def length_violations(series: pd.Series, bound: int, *, is_min: bool) -> np.ndarray:
+    """True for each non-null value shorter than *bound* (``is_min``) or
+    longer than it, counted in characters (Unicode code points, not bytes).
+    Raises TypeError if *series* does not hold text."""
+    lengths = pc.utf8_length(_text_values(series, "min_length" if is_min else "max_length"))
+    return _mask(pc.less(lengths, bound) if is_min else pc.greater(lengths, bound))
+
+
+def duplicate_rows(series: pd.Series) -> np.ndarray:
+    """True for each row whose non-null value occurs more than once in *series*
+    (every occurrence, the first included)."""
+    return np.asarray(series.duplicated(keep=False), dtype=bool) & ~np.asarray(series.isna(), dtype=bool)
+
+
+def _decimal_violations(array: pa.Array, precision: int | None, scale: int) -> pa.Array:
+    t = array.type
+    if scale < t.scale:
+        # Truncating towards zero never adds a digit, so the wider type cannot overflow.
+        wide_type = pa.decimal128(38, t.scale) if pa.types.is_decimal128(t) else pa.decimal256(76, t.scale)
+        wide = array.cast(wide_type)
+        bad = pc.not_equal(pc.round(wide, scale, round_mode="towards_zero"), wide)
+    else:
+        bad = pc.not_equal(array, array)   # nothing to round off: False (NULL for NULL)
+    if precision is not None and precision - scale < t.precision - t.scale:
+        from decimal import Decimal
+
+        limit = Decimal(10) ** (precision - scale)
+        bad = pc.or_(bad, pc.or_(
+            pc.greater_equal(array, pa.scalar(limit, t)), pc.less_equal(array, pa.scalar(-limit, t)),
+        ))
+    return bad
+
+
+def _integer_violations(array: pa.Array, precision: int | None, scale: int) -> pa.Array:
+    bad = pc.not_equal(array, array)   # whole numbers have no digits after the point
+    if precision is not None:
+        limit = 10 ** (precision - scale)
+        info = np.iinfo(array.type.to_pandas_dtype())
+        if limit <= info.max:
+            bad = pc.greater_equal(array, pa.scalar(limit, array.type))
+            if -limit >= info.min:
+                bad = pc.or_(bad, pc.less_equal(array, pa.scalar(-limit, array.type)))
+    return bad
+
+
+def _float_violations(array: pa.Array, precision: int | None, scale: int) -> np.ndarray:
+    values = array.cast(pa.float64()).to_numpy(zero_copy_only=False)   # NULL is NaN
+    present = ~np.isnan(values)
+    with np.errstate(all="ignore"):
+        # A float has the digits of the decimal it reads back from: the value
+        # rounded to `scale` places (as DuckDB's ROUND) must be the value itself.
+        ok = np.isfinite(values) & (round_doubles(values, scale) == values)
+        if precision is not None:
+            ok &= np.abs(values) < 10.0 ** (precision - scale)
+    return present & ~ok
+
+
+def precision_violations(series: pd.Series, precision: int | None, scale: int) -> np.ndarray:
+    """True for each non-null value that does not fit ``DECIMAL(precision, scale)``:
+    more than *scale* digits after the decimal point, or (with *precision*)
+    ``precision - scale`` digits or more before it. Decimal values are checked
+    exactly; a float has the digits of the shortest decimal that reads back
+    as it (``0.1`` has one); infinity never fits. Raises TypeError for a
+    column that does not hold numbers."""
+    array = _arrow_values(series)
+    t = array.type
+    if pa.types.is_null(t):
+        return np.zeros(len(series), dtype=bool)
+    if pa.types.is_decimal(t):
+        return _mask(_decimal_violations(array, precision, scale))
+    if pa.types.is_integer(t):
+        return _mask(_integer_violations(array, precision, scale))
+    if pa.types.is_floating(t):
+        return _float_violations(array, precision, scale)
+    raise TypeError(f"precision and scale apply to decimal, integer and float columns; this column has dtype {series.dtype}")
+
+
+def quality_violation_masks(series: pd.Series, rule: QualityRule) -> dict[str, np.ndarray]:
+    """The violating rows of each row-level check *rule* sets, by clause
+    type (``quality.pattern``, ``quality.min_length``, ``quality.max_length``,
+    ``quality.unique``, ``quality.precision``), as boolean masks in the
+    position order of *series* (*series* is the rule's column). NULL values
+    never violate. For ``quality.unique`` every occurrence of a repeated
+    value is marked. Raises TypeError if a check does not apply to the dtype."""
+    return {clause_type: compute() for clause_type, compute, _expected in _row_check_specs(series, rule)}
+
+
+_Spec = tuple[str, Callable[[], np.ndarray], dict[str, Any]]
+
+
+def _row_check_specs(series: pd.Series, rule: QualityRule) -> list[_Spec]:
+    specs: list[_Spec] = []
+    if rule.pattern is not None:
+        pattern = rule.pattern
+        specs.append(("quality.pattern", lambda: pattern_violations(series, pattern), {"pattern": pattern}))
+    if rule.min_length is not None:
+        low = rule.min_length
+        specs.append(("quality.min_length", lambda: length_violations(series, low, is_min=True), {"min_length": low}))
+    if rule.max_length is not None:
+        high = rule.max_length
+        specs.append(("quality.max_length", lambda: length_violations(series, high, is_min=False), {"max_length": high}))
+    if rule.unique:
+        specs.append(("quality.unique", lambda: duplicate_rows(series), {"unique": True}))
+    if rule.scale is not None:
+        precision, scale = rule.precision, rule.scale
+        specs.append((
+            "quality.precision", lambda: precision_violations(series, precision, scale),
+            {"precision": precision, "scale": scale},
+        ))
+    return specs
+
+
+def _samples(series: pd.Series, mask: np.ndarray) -> list[Any]:
+    """Up to :data:`SAMPLE_VALUES` distinct values of the rows of *mask*, in ``str`` order."""
+    if not mask.any():
+        return []
+    values = pd.unique(series[mask]).tolist()
+    return heapq.nsmallest(SAMPLE_VALUES, values, key=str)
+
+
+_FAIL_TEXT = {
+    "quality.pattern":    "do not match the pattern {pattern!r}",
+    "quality.min_length": "are shorter than {min_length} characters",
+    "quality.max_length": "are longer than {max_length} characters",
+    "quality.precision":  "do not fit {decimal}",
+}
+
+
+def _row_checks(col: ColumnStats, rule: QualityRule) -> list[ClauseResult]:
+    """The clauses of the row-level checks of *rule*. A violation limit
+    (``max_violations`` / ``max_violation_percentage``) applies to each check
+    but ``unique``, whose share of repeats ``max_duplicate_percentage`` limits."""
+    results: list[ClauseResult] = []
+    series, column = col.series, rule.column
+    limits = violation_limits(rule)
+    for clause_type, compute, own in _row_check_specs(series, rule):
+        if clause_type == "quality.unique":
+            results.append(_unique_result(col, column))
+            continue
+        expected = {**own, **limits}
+        if col.nulls == col.total:
+            results.append(ClauseResult(
+                clause_type=clause_type,
+                clause_target=column,
+                status=ClauseStatus.SKIPPED,
+                expected=expected,
+                observed={"reason": "all values are null"},
+                message=f'Column "{column}" has no non-null values to check {clause_type}',
+            ))
+            continue
+        try:
+            mask = compute()
+        except TypeError as exc:
+            results.append(ClauseResult(
+                clause_type=clause_type,
+                clause_target=column,
+                status=ClauseStatus.ERROR,
+                expected=expected,
+                observed={"error": str(exc)},
+                message=f'Column "{column}": {clause_type} could not be checked: {exc}',
+            ))
+            continue
+        count = int(mask.sum())
+        decimal = (
+            f"DECIMAL({own['precision']}, {own['scale']})" if own.get("precision") is not None
+            else f"{own.get('scale')} decimal places"
+        )
+        text = _FAIL_TEXT[clause_type].format(**own, decimal=decimal)
+        observed: dict[str, Any] = {"count": count, "total": col.total, "unexpected": _samples(series, mask)}
+        message = f'Column "{column}": {count} of {col.total} row(s) {text}'
+        if limits:
+            observed.update(limit_observed(count, col.total))
+            message += f", more than the {limit_text(rule.max_violations, rule.max_violation_percentage)} allowed"
+        results.append(ClauseResult.check(
+            clause_type, column,
+            within_violation_limit(count, col.total, rule.max_violations, rule.max_violation_percentage),
+            expected=expected, observed=observed, fail_message=message,
+        ))
+    return results
+
+
+def _unique_result(col: ColumnStats, column: str) -> ClauseResult:
+    """``unique: true``: no non-null value repeats. The count is that of
+    ``max_duplicate_percentage`` (rows that repeat an earlier value)."""
+    repeats = col.non_null_duplicates
+    samples = _samples(col.series, duplicate_rows(col.series)) if repeats else []
+    return ClauseResult.check(
+        "quality.unique", column, repeats == 0,
+        expected={"unique": True},
+        observed={"count": repeats, "total": col.total, "unexpected": samples},
+        fail_message=f'Column "{column}": {repeats} row(s) repeat a non-null value; expected unique values',
     )

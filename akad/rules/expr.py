@@ -20,7 +20,10 @@ Allowed:
   literals; ``+ - * /`` (division by zero gives NULL);
 - the functions ``period_of``, ``period_end``, ``days_in_period``,
   ``days_between``, ``add_months``, ``isnull``, ``notnull``, ``coalesce``,
-  ``min``, ``max`` and ``round``.
+  ``min``, ``max`` and ``round``;
+- the text functions ``matches``, ``length``, ``lower``, ``upper``, ``trim``,
+  ``starts_with`` and ``ends_with`` (see :mod:`akad.rules.text`; ``business_rules``
+  have them too, with the same results).
 
 ``period_of``, ``period_end`` and ``days_in_period`` follow the contract's
 ``periods.grain`` (the scope's ``grain``): at month grain ``period_of(d)`` is
@@ -57,6 +60,7 @@ from typing import Any
 
 from akad.errors import AkadError
 from akad.rules import grain as grains
+from akad.rules.text import TEXT_FUNCTIONS, TEXT_PREDICATES, TEXT_RESULTS, TRIM_CHARACTERS, check_text_call
 
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
@@ -94,7 +98,21 @@ _FUNCTIONS: dict[str, tuple[int, int | None, str]] = {
 
 # functions whose result is a truth value or a date: a comparison that has one
 # of them on either side is never rounded (see _Compiler._with_tolerance)
-_NON_NUMERIC_RESULT = frozenset({"isnull", "notnull", "period_of", "period_end", "add_months"})
+_NON_NUMERIC_RESULT = frozenset({
+    "isnull", "notnull", "period_of", "period_end", "add_months", *TEXT_PREDICATES, *TEXT_RESULTS,
+})
+
+# DuckDB SQL of the text functions (akad.rules.text); {0} is the text, {1}
+# the string literal. regexp_full_match is RE2, as pyarrow.compute is.
+_TEXT_SQL: dict[str, str] = {
+    "matches":     "regexp_full_match({0}, {1})",
+    "length":      "length({0})",
+    "lower":       "lower({0})",
+    "upper":       "upper({0})",
+    "trim":        "trim({0}, {trim})",
+    "starts_with": "starts_with({0}, {1})",
+    "ends_with":   "suffix({0}, {1})",
+}
 
 _GRAIN_FUNCTIONS: dict[str, Callable[[str, str], str]] = {
     "period_of": grains.sql_period_of,
@@ -354,8 +372,10 @@ class _Compiler:
     def _call(self, node: ast.Call) -> str:
         if isinstance(node.func, ast.Name) and node.func.id == "col":
             return self._col_call(node)
+        if isinstance(node.func, ast.Name) and node.func.id in TEXT_FUNCTIONS:
+            return self._text_call(node)
         if not isinstance(node.func, ast.Name) or node.func.id not in _FUNCTIONS:
-            allowed = ", ".join(sorted((*_FUNCTIONS, "col")))
+            allowed = ", ".join(sorted((*_FUNCTIONS, *TEXT_FUNCTIONS, "col")))
             raise ExpressionError(f"only these functions are allowed: {allowed}")
         if node.keywords:
             raise ExpressionError("keyword arguments are not allowed")
@@ -371,6 +391,19 @@ class _Compiler:
             return _GRAIN_FUNCTIONS[node.func.id](args[0], self.scope.grain)
         any_null = " OR ".join(f"{a} IS NULL" for a in args)
         return template.format(*args, args=", ".join(args), any_null=any_null)
+
+    def _text_call(self, node: ast.Call) -> str:
+        assert isinstance(node.func, ast.Name)  # noqa: S101 - checked by the caller
+        name = node.func.id
+        if node.keywords:
+            raise ExpressionError("keyword arguments are not allowed")
+        try:
+            argument = check_text_call(name, node.args)
+        except ValueError as exc:
+            raise ExpressionError(str(exc)) from exc
+        text = self.compile(node.args[0])
+        second = literal(argument) if argument is not None else ""
+        return _TEXT_SQL[name].format(text, second, trim=literal(TRIM_CHARACTERS))
 
     def _col_call(self, node: ast.Call) -> str:
         if node.keywords or len(node.args) not in (1, 2):

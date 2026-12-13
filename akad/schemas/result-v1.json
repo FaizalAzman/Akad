@@ -213,6 +213,11 @@
                   "quality.duplicate_percentage",
                   "quality.min_value",
                   "quality.max_value",
+                  "quality.pattern",
+                  "quality.min_length",
+                  "quality.max_length",
+                  "quality.unique",
+                  "quality.precision",
                   "volume.min_rows",
                   "volume.max_rows",
                   "volume.max_drop_percentage",
@@ -982,6 +987,302 @@
                           "type": "object",
                           "required": [
                             "max"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.pattern"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "pattern"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL",
+                        "WARN"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "count",
+                            "total",
+                            "unexpected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.min_length"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "min_length"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL",
+                        "WARN"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "count",
+                            "total",
+                            "unexpected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.max_length"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "max_length"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL",
+                        "WARN"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "count",
+                            "total",
+                            "unexpected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.unique"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "unique"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL",
+                        "WARN"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "count",
+                            "total",
+                            "unexpected"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "clause_type": {
+                "const": "quality.precision"
+              }
+            },
+            "required": [
+              "clause_type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "expected": {
+                "type": "object",
+                "required": [
+                  "precision",
+                  "scale"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "PASS",
+                        "FAIL",
+                        "WARN"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "status"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "observed": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/redacted"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "count",
+                            "total",
+                            "unexpected"
                           ]
                         }
                       ]
@@ -2070,6 +2371,10 @@
                   "schema.allowed_values",
                   "quality.min_value",
                   "quality.max_value",
+                  "quality.pattern",
+                  "quality.min_length",
+                  "quality.max_length",
+                  "quality.precision",
                   "business_rule",
                   "row_rule"
                 ]

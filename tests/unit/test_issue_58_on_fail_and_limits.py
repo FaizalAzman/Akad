@@ -127,7 +127,7 @@ class TestContractModel:
             _contract(**section)
 
     def test_a_limit_needs_a_check_that_counts_rows(self):
-        with pytest.raises(ValidationError, match="set min_value or max_value or remove max_violations"):
+        with pytest.raises(ValidationError, match="set one of min_value, max_value, pattern, min_length, max_length, scale or remove max_violations"):
             _contract(quality=[{"column": "a", "max_null_percentage": 5, "max_violations": 1}])
         with pytest.raises(ValidationError, match="set allowed_values or remove max_violation_percentage"):
             _contract(schema={"columns": [{"name": "a", "type": "string", "max_violation_percentage": 1}]})

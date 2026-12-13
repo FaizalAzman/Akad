@@ -270,13 +270,35 @@ volume:
   max_drop_percentage: 10     # June may have at most 10% fewer rows than May
 ```
 
-## `quality`: nulls, duplicates and bounds
+## `quality`: nulls, duplicates, bounds and value checks
 
-Each entry names a `column` and any of `max_null_percentage`, `max_duplicate_percentage` (repeats of non-null values, as a share of all rows), `min_value` and `max_value`.
+Each entry names a `column` and any of `max_null_percentage`, `max_duplicate_percentage` (repeats of non-null values, as a share of all rows), `min_value` and `max_value`, and (since 3.4.0) the row-level checks below. `quality` is the one place for checks on the values of a column; `schema` declares the columns, their types, nullability and `allowed_values`.
+
+| Key | Each non-null value must | Applies to |
+|---|---|---|
+| `pattern` | Match the regular expression as a whole (a full match: `[A-Z]{3}` does not accept `ABCD`) | Text columns |
+| `min_length`, `max_length` | Have at least / at most this many characters (Unicode code points, not bytes: `héllo` has 5) | Text columns |
+| `unique: true` | Not repeat another non-null value. NULLs are not compared, so this is `max_duplicate_percentage: 0` with its own clause and the repeated values listed | Any column |
+| `precision`, `scale` | Fit `DECIMAL(precision, scale)`: at most `scale` digits after the decimal point and fewer than `precision - scale` digits before it. `scale` alone limits the digits after the point only; `precision` needs `scale` (write `scale: 0` for whole numbers) | Decimal, integer and float columns |
+
+```yaml
+quality:
+  - column: account_no
+    pattern: '[A-Z]{2}-[0-9]{6}'   # single quotes in YAML keep backslashes as written
+    max_length: 9
+    unique: true
+  - column: amount
+    precision: 12
+    scale: 2
+```
+
+NULL values never violate these checks: `max_null_percentage` and `nullable` govern them. A failed check reports the number of violating rows and up to 10 distinct violating values (masked by redaction, see [Result format](./result-format.mdx)). A check that does not apply to the column's dtype (a `pattern` on numbers) reports `ERROR`; a column whose values are all null reports `SKIPPED`, except `unique`, which passes. Decimal values are checked exactly; a float has the digits of the shortest decimal that reads back as it (`0.1` has one digit after the point). The checks are vectorised (PyArrow and NumPy), with no per-row Python code.
+
+**Regular expressions.** `pattern` and the rule function `matches()` use RE2 syntax everywhere: PyArrow (business rules, `quality`) and DuckDB (`row_rules` and the other SQL sections) both run RE2, so a pattern means the same in each, and RE2's linear-time matching rules out catastrophic backtracking. RE2 has no look-around (`(?=...)`) and no backreferences (`\1`). The defaults are case-sensitive and `.` does not match a newline; inline flags change them (`(?i)abc`). `\d`, `\w` and `\s` are ASCII classes in RE2; use `\pL` for any letter. A pattern is compiled when the contract loads: one RE2 cannot compile, one longer than 1,000 characters, or one with a NUL character is refused with a contract load error naming the key.
 
 Percentage limits, here and in `volume`, are compared exactly, with the limit read as written: 7 nulls in 100 rows pass `max_null_percentage: 7`, and a drop from 100 to 93 rows passes `max_drop_percentage: 7`. The reported percentage is rounded for display only.
 
-An entry may also set `on_fail` and a violation limit for its `min_value` / `max_value` (see the next section). Both apply to every check of the entry; give a column two entries to set two levels.
+An entry may also set `on_fail` and a violation limit for its `min_value`, `max_value`, `pattern`, `min_length`, `max_length` and `precision` / `scale` checks (see the next section). Both apply to every check of the entry; give a column two entries to set two levels.
 
 ## `on_fail` and violation limits
 
@@ -331,10 +353,11 @@ Setting both on one check is an error. Without a limit, no violating row is allo
 |---|---|---|
 | A `schema` column with `allowed_values` | Non-null values outside the list | All rows |
 | A `quality` entry with `min_value` or `max_value` | Non-null values beyond the bound (each bound is its own clause) | All rows |
+| A `quality` entry with `pattern`, `min_length`, `max_length` or `scale` | Non-null values that fail the check (each check is its own clause; `unique` takes no limit, use `max_duplicate_percentage`) | All rows |
 | A `business_rules` entry | Rows whose expression is false or NULL | All rows checked (the batch with `--periods`) |
 | A `row_rules` entry | Rows that break `expect` (rows, not distinct keys) | The rows `where` selects in the batch |
 
-Rows exempted by `override_column` or outside `effective_from` / `effective_to` count as checked rows that pass. A limit on a check that counts nothing (`max_violations` on a column without `allowed_values`, or on a `quality` entry without bounds) is refused when the contract loads. Aggregate, reconciliation, temporal and transition rules count groups, entities or months, not rows, and do not accept the limits.
+Rows exempted by `override_column` or outside `effective_from` / `effective_to` count as checked rows that pass. A limit on a check that counts nothing (`max_violations` on a column without `allowed_values`, or on a `quality` entry with none of the checks above) is refused when the contract loads. Aggregate, reconciliation, temporal and transition rules count groups, entities or months, not rows, and do not accept the limits.
 
 ```yaml
 schema:

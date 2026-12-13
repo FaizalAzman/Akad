@@ -497,6 +497,19 @@ _POLICY: dict[str, _Policy] = {
     "quality.*.max_duplicate_percentage": _Bound(higher_is_looser=True),
     "quality.*.min_value":                _Bound(higher_is_looser=False),
     "quality.*.max_value":                _Bound(higher_is_looser=True),
+    # Whether one regular expression accepts more than another can't be
+    # judged statically: adding a pattern tightens, any other change is breaking.
+    "quality.*.pattern":                  _Requirement(),
+    "quality.*.min_length":               _Bound(higher_is_looser=False),
+    "quality.*.max_length":               _Bound(higher_is_looser=True),
+    "quality.*.unique":                   _Flag(
+        true_is_stricter=True, default=False,
+        loosened="no longer required to be unique", tightened="now required to be unique",
+    ),
+    "quality.*.precision":                _Bound(higher_is_looser=True),
+    # With precision set, a different scale trades digits before the point
+    # for digits after it, so every change of an existing scale is breaking.
+    "quality.*.scale":                    _Requirement(),
     "quality.*.on_fail":                  _OnFail(),
     **_prefixed("quality.*", _LIMITS),
 

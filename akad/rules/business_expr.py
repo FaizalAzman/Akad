@@ -19,7 +19,11 @@ against a whitelist before any data is touched:
 - ``+ - * / // %``; text cannot be used with ``*`` or ``%``;
 - the functions ``isnull``, ``isna``, ``notnull``, ``notna``, ``abs``,
   ``coalesce`` and ``col``, and the methods ``.isnull()``, ``.isna()``,
-  ``.notnull()``, ``.notna()``.
+  ``.notnull()``, ``.notna()``;
+- the text functions ``matches(x, 'regex')`` (a full match, RE2 syntax),
+  ``length``, ``lower``, ``upper``, ``trim``, ``starts_with(x, 'p')`` and
+  ``ends_with(x, 's')``, evaluated with ``pyarrow.compute`` so that they give
+  what the same functions give in ``row_rules`` (see :mod:`akad.rules.text`).
 
 The length and depth limits are those of the rule language
 (:data:`akad.rules.expr.MAX_EXPRESSION_LENGTH`,
@@ -32,7 +36,8 @@ pandas ``str`` dtype or ``ArrowDtype``). A missing value (``None``, ``NaN``,
 NULL when an operand is NULL; ``and``, ``or`` and ``not`` use three-valued
 (Kleene) logic; ``isnull``/``notnull`` are never NULL; ``coalesce`` gives its
 first non-NULL argument. Division by zero (``/``, ``//``, ``%``) is NULL, as
-in ``row_rules``. A row whose expression is NULL violates the rule.
+in ``row_rules``. The text functions give NULL for a NULL argument. A row
+whose expression is NULL violates the rule.
 
 Every value carries an explicit validity mask, so the result does not depend
 on how a dtype happens to compare a missing value.
@@ -63,8 +68,12 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.compute as pc
 
 from akad.rules.expr import ExpressionError, Tolerance, parse_expression
+from akad.rules.regex import full_match
+from akad.rules.text import TEXT_FUNCTIONS, TEXT_PREDICATES, TRIM_CHARACTERS, check_text_call
 
 _ARITHMETIC: dict[type[ast.operator], Callable[[Any, Any], Any]] = {
     ast.Add:      operator.add,
@@ -96,6 +105,7 @@ _NULL_TESTS: dict[str, bool] = {"isnull": True, "isna": True, "notnull": False, 
 _FUNCTIONS: dict[str, tuple[int, int | None]] = {
     "col": (1, 1), "abs": (1, 1), "coalesce": (2, None),
     **dict.fromkeys(_NULL_TESTS, (1, 1)),
+    **{name: (count, count) for name, count in TEXT_FUNCTIONS.items()},
 }
 
 
@@ -198,7 +208,16 @@ def _check_call(node: ast.Call) -> None:
         if not (isinstance(argument, ast.Constant) and isinstance(argument.value, str)):
             raise ExpressionError("col() needs one column name written as a string, for example col('loan amount')")
         return
-    for argument in node.args:
+    _check_arguments(name, node.args)
+
+
+def _check_arguments(name: str, args: list[ast.expr]) -> None:
+    if name in TEXT_FUNCTIONS:
+        try:
+            check_text_call(name, args)
+        except ValueError as exc:
+            raise ExpressionError(str(exc)) from exc
+    for argument in args:
         _check(argument)
 
 
@@ -708,12 +727,33 @@ class BusinessExpressionEvaluator:
             return self._column(node.args[0].value)  # type: ignore[attr-defined]
         if name in _NULL_TESTS:
             return self._null_test(_NULL_TESTS[name], self._eval(node.args[0]))
+        if name in TEXT_FUNCTIONS:
+            return self._text(name, node)
         args = [self._as_value(self._eval(a)) for a in node.args]
         if name == "abs":
             return self._abs(args[0])
         if name == "coalesce":
             return self._coalesce(args)
         raise ExpressionError(f"unsupported function {name}()")
+
+    def _text(self, name: str, node: ast.Call) -> Any:
+        """A text function (akad.rules.text), computed by pyarrow.compute on
+        the non-NULL values only: a NULL argument gives NULL."""
+        argument = node.args[1].value if len(node.args) > 1 else None  # type: ignore[attr-defined]
+        value = self._as_value(self._eval(node.args[0]))
+        if not isinstance(value, _Column):
+            if value is None:
+                return None
+            if not isinstance(value, str):
+                raise TypeError(f"{name}() needs text, got {_describe(value)}")
+            return _text_function(name, pa.array([value], pa.string()), argument)[0].as_py()
+        values = _text_values(name, self._restrict(value, value.valid), value)
+        result = _text_function(name, values, argument).to_numpy(zero_copy_only=False)
+        if name in TEXT_PREDICATES:
+            return self._truth_from(pd.Series(np.asarray(result, dtype=bool)), value.valid, dense=False)
+        if name == "length":
+            return _Column(pd.Series(np.asarray(result, dtype=np.int64)), value.valid, dense=False)
+        return _Column(pd.Series(result, dtype=object), value.valid, dense=False)
 
     def _abs(self, value: Any) -> Any:
         if isinstance(value, _Column):
@@ -762,3 +802,39 @@ class BusinessExpressionEvaluator:
         order = np.empty(len(rows), dtype=np.intp)
         order[slot] = np.arange(len(rows))
         return _Column(combined.take(order).reset_index(drop=True), valid, dense=False)
+
+
+def _text_values(name: str, values: pd.Series, column: _Column) -> pa.Array:
+    """The non-NULL values of a column as an Arrow text array. Raises
+    TypeError if they are not text."""
+    if len(values) == 0:
+        return pa.array([], pa.string())
+    try:
+        array = pa.array(values, from_pandas=True)
+    except (pa.ArrowInvalid, pa.ArrowTypeError) as exc:
+        raise TypeError(f"{name}() needs text, got {_describe(column)} holding other values") from exc
+    if isinstance(array, pa.ChunkedArray):
+        array = array.combine_chunks()
+    if not (pa.types.is_string(array.type) or pa.types.is_large_string(array.type)):
+        if not hasattr(pa.types, "is_string_view") or not pa.types.is_string_view(array.type):
+            raise TypeError(f"{name}() needs text, got {_describe(column)}")
+        array = array.cast(pa.large_string())
+    return array
+
+
+def _text_function(name: str, values: pa.Array, argument: str | None) -> pa.Array:
+    """*name* applied to Arrow text *values*; *argument* is its string literal."""
+    if name == "matches":
+        assert argument is not None  # noqa: S101 - checked with the grammar
+        return full_match(values, argument)
+    if name == "starts_with":
+        return pc.starts_with(values, pattern=argument)
+    if name == "ends_with":
+        return pc.ends_with(values, pattern=argument)
+    if name == "length":
+        return pc.utf8_length(values)
+    if name == "lower":
+        return pc.utf8_lower(values)
+    if name == "upper":
+        return pc.utf8_upper(values)
+    return pc.utf8_trim(values, characters=TRIM_CHARACTERS)
