@@ -387,6 +387,16 @@ def _parse(text: str) -> ast.expr:
     return tree
 
 
+def parse_expression(text: str) -> ast.expr:
+    """Parse *text* with the length and depth limits of this module.
+
+    Returns the expression's syntax tree without checking it against any
+    grammar. Raises :class:`ExpressionError`. ``business_rules`` use this to
+    share the limits of the rule language (see :mod:`akad.rules.business_expr`).
+    """
+    return _parse(text)
+
+
 def to_sql(text: str, scope: Scope, tolerance: Tolerance | None = None) -> str:
     """Compile *text* to a SQL expression. Raises :class:`ExpressionError`."""
     tree = _parse(text)
