@@ -36,7 +36,7 @@ result = validator.validate_dataframe(df)      # gated in-memory pandas DataFram
 | Exception | Raised when |
 |---|---|
 | `DataContractBreachError` | The dataset was evaluated and violated the contract (`BREACH`) |
-| `DataContractEvaluationError` | The contract couldn't be evaluated (`ERROR`): unreadable dataset, erroring rule or validator |
+| `DataContractEvaluationError` | The contract couldn't be evaluated: unreadable dataset, erroring rule or validator (`ERROR`, or a `BREACH` with errored clauses under `on_breach: warn`) |
 | `DataContractError` | Base class of both; catch it to handle either. `exc.result` holds the `ValidationResult` (the redacted copy when redaction is on) |
 
 The exception text names the clauses by type and target, so an orchestrator log (Airflow, Dagster, CI) shows the cause without extra code:
@@ -57,7 +57,16 @@ except DataContractError as exc:
     raise
 ```
 
-Under `on_breach: warn`, `DataContractBreachError` is not raised—check `result.overall_status` directly. (`DataContractEvaluationError` still raises on evaluation errors when `on_error="fail"`.)
+Under `on_breach: warn`, `DataContractBreachError` is not raised—check `result.overall_status` directly. `DataContractEvaluationError` still raises when `on_error="fail"` and the dataset could not be read or any clause errored, also when another clause failed and the status is `BREACH`; the message then names the failed clauses too. When `on_error` is not set it follows `on_breach`. What is raised for a result with an errored clause:
+
+| `on_breach` | `on_error` | Errored clause only (`ERROR`) | Errored and failed clauses (`BREACH`) |
+|---|---|---|---|
+| `fail` | `fail` | `DataContractEvaluationError` | `DataContractBreachError` (names the errored clauses) |
+| `fail` | `warn` | nothing | `DataContractBreachError` (names the errored clauses) |
+| `warn` | `fail` | `DataContractEvaluationError` | `DataContractEvaluationError` (names the failed clauses) |
+| `warn` | `warn` | nothing | nothing |
+
+The functions `akad.validate()` and `akad.validate_dataframe()` only return the result: they apply neither `on_breach` nor `on_error` and never raise these exceptions. Use `DataContractValidator` for gating.
 
 ## Redaction
 

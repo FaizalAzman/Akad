@@ -38,6 +38,6 @@ Generates the clause-to-rule regulatory traceability matrix (`akad trace --forma
 
 ## Design decisions worth knowing
 
-- **`on_breach` and `on_error`**: `on_breach: warn` reports breaches without halting the pipeline; `on_breach: fail` raises `DataContractBreachError`. Independently, `on_error: fail` raises `DataContractEvaluationError` when a dataset cannot be read or a rule errors.
+- **`on_breach` and `on_error`**: `on_breach: warn` reports breaches without halting the pipeline; `on_breach: fail` raises `DataContractBreachError`. Independently, `on_error: fail` raises `DataContractEvaluationError` when a dataset cannot be read or a rule errors, also when another rule failed and the overall status is `BREACH`. `on_breach` is checked first, so with both set to `fail` a breach raises `DataContractBreachError`, whose message also names the errored rules.
 - **Fail closed**: `NA` in business or row assertions counts as a violation, missing `periods` columns and unverifiable freshness return `ERROR`, and `fail_on_skipped=True` treats any `SKIPPED` clause as a breach.
 - **Git over a bespoke registry**: Storing contracts in Git or S3 with `akad check --strict` and `akad diff` gives you immutability, RBAC, PR review, and audit trails without operating a dedicated service.
