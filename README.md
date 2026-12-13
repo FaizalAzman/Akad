@@ -35,8 +35,8 @@ No separate server, database, or dashboard to deploy or maintain.
 | **Schema — column existence & types** | Column presence and strict types (`string`, `integer`, `long`, `float`, `boolean`, `date`, `timestamp` with optional `timezone_aware`, `decimal`, `array`, `struct`) |
 | **Schema — nullable & allowed values** | Non-nullable enforcement, typed `allowed_values`, and optional `enforce_no_extra_columns` |
 | **Freshness** | `max_age_hours` via file/S3 mtime or `max(check_column)` with future-skew protection, source `timezone` localization, mixed text formats, and epoch columns via `unit` |
-| **Volume** | `min_rows` / `max_rows` (`scope: full` or `filtered`) plus relative `max_drop_percentage` / `max_spike_percentage` trends |
-| **Quality** | `max_null_percentage`, null-excluding `max_duplicate_percentage`, and `min_value` / `max_value` bounds |
+| **Volume** | `min_rows` / `max_rows` (`scope: full` or `filtered`) plus relative `max_drop_percentage` / `max_spike_percentage` trends against the previous calendar period of the contract's grain |
+| **Quality** | `max_null_percentage`, null-excluding `max_duplicate_percentage` (percentage limits compared exactly, so a value equal to the limit passes), and `min_value` / `max_value` bounds |
 | **Business rules** | Row-level cross-column expressions evaluated on pandas via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), checked when the contract loads; `NULL` reads as in `row_rules` for every dtype (a `NULL` result is a violation); optional `key` lists the violating rows |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, `transition_rules` compiled to SQL on DuckDB |
 

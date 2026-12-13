@@ -118,6 +118,37 @@ freshness:
   unit: s                     # loaded_at_epoch holds Unix seconds
 ```
 
+## `volume`: how many rows
+
+| Key | Default | Meaning |
+|---|---|---|
+| `min_rows` / `max_rows` | none | Smallest and largest allowed row count |
+| `scope` | `full` | What `min_rows` / `max_rows` count when `--periods` is given: `full` counts the whole dataset, `filtered` only the rows of the periods checked |
+| `max_drop_percentage` | none | Largest allowed fall in row count from the previous period to the period checked, in percent |
+| `max_spike_percentage` | none | Largest allowed rise in row count, in percent |
+
+The trend limits need a `periods` section. Akad reads the period column with `periods.grain`, so `'2024-9'` and `'2024-09'` are the same month and come before `'2024-10'`. It compares one period with the immediately previous calendar period of that grain:
+
+- The period checked is the last period of `--periods` (`2024-06` for `--periods 2024-01..2024-06`), or the latest period in the data when no periods are given. Periods after it in the data are ignored.
+- Both counts come from the whole dataset, with either `scope`, so a one-period batch is still compared with the period before it.
+- A gap is never bridged. If the previous period has no rows but earlier periods do (April and June present, May missing), the data has lost a whole period: `max_drop_percentage` sees a 100% drop and `max_spike_percentage` an unbounded rise from 0 rows, and both `FAIL` unless the limit allows it.
+- If there are no rows at all before the period checked, there is nothing to compare with and both clauses are `SKIPPED` with the reason (`fail_on_skipped=True` in the SDK turns that into a breach).
+- A trend limit always gives a clause: `SKIPPED` without a `periods` section, `ERROR` when the period column is missing or holds values that cannot be read as the grain.
+
+```yaml
+periods:
+  column: period
+  grain: month
+volume:
+  max_drop_percentage: 10     # June may have at most 10% fewer rows than May
+```
+
+## `quality`: nulls, duplicates and bounds
+
+Each entry names a `column` and any of `max_null_percentage`, `max_duplicate_percentage` (repeats of non-null values, as a share of all rows), `min_value` and `max_value`.
+
+Percentage limits, here and in `volume`, are compared exactly, with the limit read as written: 7 nulls in 100 rows pass `max_null_percentage: 7`, and a drop from 100 to 93 rows passes `max_drop_percentage: 7`. The reported percentage is rounded for display only.
+
 ## Rules across rows, tables and months
 
 These sections are optional; contracts that omit them continue to work unchanged. For full syntax, worked examples, and limits, see [Rules across rows, tables and months](./rule-types.mdx).

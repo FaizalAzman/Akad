@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, TypeAlias
 
 import pandas as pd
@@ -265,6 +265,12 @@ def validate_dataframe(
             )
             if isinstance(v, BusinessRuleValidator):
                 results = v.validate(target_df, contract, reader_last_modified, max_keys=max_keys)
+            elif isinstance(v, VolumeValidator):
+                # The trend compares the batch's last period with the one
+                # before it, which may lie outside the batch.
+                results = v.validate(
+                    target_df, contract, reader_last_modified, full_df=full_df, batch=selected.batch,
+                )
             else:
                 results = v.validate(target_df, contract, reader_last_modified)
             all_clause_results.extend(results)
@@ -324,6 +330,7 @@ class _Selection:
     rows:          pd.DataFrame        # the rows the row-level validators check
     context_frame: pd.DataFrame        # the primary frame for the SQL rules
     period_error:  str | None = None   # why some period values cannot be read
+    batch:         tuple[date, date] | None = None   # the first and last period checked
 
 
 def unreadable_periods_clause(alias: str, column: str, detail: str) -> ClauseResult:
@@ -371,7 +378,7 @@ def _select_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) ->
     if batch is None:
         return _Selection(df, context_frame, detail)
     keep = (normalised >= pd.Timestamp(batch[0])) & (normalised <= pd.Timestamp(batch[1])) | normalised.isna()
-    return _Selection(df[keep], context_frame, detail)
+    return _Selection(df[keep], context_frame, detail, batch)
 
 
 def _run_context_validators(
