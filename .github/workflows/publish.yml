@@ -1,12 +1,55 @@
-name: Publish to PyPI
+name: Release
+
+# A release is a merged PR that bumps `version` in pyproject.toml and adds its
+# CHANGELOG.md section (tests/unit/test_release_consistency.py keeps the other
+# version strings in step). On each push to main this workflow checks whether
+# v<version> is tagged yet. If not, it tests, publishes to PyPI, then creates
+# the tag and the GitHub release from the changelog section. If it is, it
+# does nothing.
+#
+# PyPI Trusted Publishing is bound to this file name (publish.yml) and the
+# `pypi` environment: keep both when editing.
 
 on:
   push:
-    tags:
-      - "v*.*.*"
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags
+
+      - name: Is this version released yet?
+        id: version
+        run: |
+          VERSION=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "v$VERSION is already tagged: nothing to release."
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            python3 .github/scripts/changelog_section.py "$VERSION" > /dev/null
+            echo "Releasing v$VERSION."
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,14 +63,14 @@ jobs:
         run: uv sync
 
       - name: Run tests
-        run: uv run pytest
+        run: uv run pytest --cov-fail-under=85
 
   publish:
-    needs: test
+    needs: [plan, test]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
-      id-token: write  # required for PyPI Trusted Publishing — no secrets needed
+      id-token: write  # PyPI Trusted Publishing, no secrets needed
     steps:
       - uses: actions/checkout@v4
 
@@ -36,17 +79,27 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Verify tag matches pyproject.toml version
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          PROJECT_VERSION=$(grep -m1 '^version' pyproject.toml | sed -E 's/version *= *"(.*)"/\1/')
-          if [ "$TAG_VERSION" != "$PROJECT_VERSION" ]; then
-            echo "::error::Tag v$TAG_VERSION does not match pyproject.toml version $PROJECT_VERSION"
-            exit 1
-          fi
-
       - name: Build distribution
         run: uv build
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true  # a re-run after a failed tag step still succeeds
+
+  github-release:
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag and create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          python3 .github/scripts/changelog_section.py "$VERSION" > notes.md
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Akad $VERSION" \
+            --notes-file notes.md --latest

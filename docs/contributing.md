@@ -25,6 +25,19 @@ uv run mypy                  # type-check
 
 All three run automatically on every push/PR via CI — a PR won't merge cleanly if any of them fail. Please keep new functionality covered by tests — the project maintains ~95% coverage (enforced at >=85% in CI). Unit tests live in `tests/unit/` and should not touch real storage or the network (use `validate_dataframe()`). Integration tests in `tests/integration/` exercise real Parquet/SQLite/DuckDB runs.
 
+## Issues, branches and releases
+
+Each change starts as a GitHub issue and gets its own branch (`fix/<n>-…`, `feat/<n>-…`, `chore/<n>-…`) and a pull request that closes it.
+
+A pull request that changes the package also releases it. In the same PR:
+
+1. bump `version` in `pyproject.toml` and `__version__` in `akad/__init__.py` (patch for fixes, minor for features, major for breaking changes);
+2. run `uv lock` so `uv.lock` carries the new version;
+3. add a `## [x.y.z] - YYYY-MM-DD` section at the top of `CHANGELOG.md`;
+4. update the version in the README footer.
+
+`tests/unit/test_release_consistency.py` fails if any of these disagree. When the PR is merged, the `Release` workflow (`.github/workflows/publish.yml`) sees that `v<version>` is not tagged yet. It runs the tests, publishes to PyPI, then creates the tag and a GitHub release whose notes are the changelog section. Merges that don't bump the version (docs, CI) release nothing.
+
 ## Project structure
 
 ```
