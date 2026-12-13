@@ -10,7 +10,7 @@ from typing import Literal
 from akad import engine as eng
 from akad.contract_loader import load_contract
 from akad.models.contract import DataContract
-from akad.models.result import OverallStatus, ValidationResult
+from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.secrets import redact_result, should_redact
 
 log = logging.getLogger(__name__)
@@ -126,18 +126,49 @@ class DataContractValidator:
         name = self.contract.metadata.name
 
         if result.is_breach and effective_on_breach == "fail":
-            raise DataContractBreachError(
-                f'Contract "{name}" breached. {len(result.failed_clauses)} clause(s) failed.',
-                result=result,
-            )
+            raise DataContractBreachError(_breach_message(name, result), result=result)
         if result.overall_status == OverallStatus.ERROR and effective_on_error == "fail":
-            reason = result.error_message or f"{len(result.errored_clauses)} clause(s) errored"
+            # The run-level error can quote data, so it comes from the redacted
+            # copy when redaction is on. Clause names never carry data.
+            if outbound.error_message:
+                reason = outbound.error_message
+            else:
+                errored = result.errored_clauses
+                reason = f"{len(errored)} clause(s) errored: {_clause_names(errored)}"
             raise DataContractEvaluationError(
                 f'Contract "{name}" could not be evaluated: {reason}',
                 result=result,
             )
 
         return result
+
+
+_MAX_NAMED = 10
+
+
+def _clause_names(clauses: list[ClauseResult]) -> str:
+    """``quality.min_value(amount), business_rule(positive_amount)``: the clause
+    type and target, which come from the contract, never from the data."""
+    names = [f"{c.clause_type}({c.clause_target})" if c.clause_target else c.clause_type for c in clauses]
+    shown = ", ".join(names[:_MAX_NAMED])
+    if len(names) > _MAX_NAMED:
+        shown += f", and {len(names) - _MAX_NAMED} more"
+    return shown
+
+
+def _breach_message(name: str, result: ValidationResult) -> str:
+    failed = result.failed_clauses
+    message = f'Contract "{name}" breached. {len(failed)} clause(s) failed'
+    if failed:
+        message += f": {_clause_names(failed)}"
+    skipped = [c for c in result.clause_results if c.status == ClauseStatus.SKIPPED]
+    if skipped and not failed:
+        # A breach without failures comes from fail_on_skipped.
+        message += f"; {len(skipped)} clause(s) skipped with fail_on_skipped: {_clause_names(skipped)}"
+    errored = result.errored_clauses
+    if errored:
+        message += f"; {len(errored)} clause(s) errored: {_clause_names(errored)}"
+    return message + "."
 
 
 class DataContractError(Exception):

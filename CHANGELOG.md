@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/), versioning follows [Semantic Versioning](https://semver.org/).
 
+## [3.1.0] - 2026-12-13
+
+### Changed
+- **Gate exceptions name the clauses that caused them (#30).** `DataContractBreachError` used to say only `Contract "daily_sales_silver" breached. 4 clause(s) failed.`, which is all an orchestrator log shows. It now lists them by clause type and target: `... 4 clause(s) failed: schema.allowed_values(currency_code), quality.duplicate_percentage(sale_id), quality.min_value(amount), business_rule(positive_amount).` The text starts as before, so code that matches the old prefix keeps working.
+  - Errored clauses are listed too (`; 1 clause(s) errored: business_rule.error(broken)`), and so are skipped clauses when `fail_on_skipped=True` caused the breach.
+  - `DataContractEvaluationError` names the errored clauses. A run-level error is quoted as before, and with `redact_values=True` its exception detail is masked.
+  - Lists are capped at ten names ("and N more"). Clause names come from the contract, never from the data, so the text is safe to log with redaction on.
+
 ## [3.0.1] - 2026-12-13
 
 ### Fixed
