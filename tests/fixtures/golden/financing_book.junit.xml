@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="akad" tests="11" failures="3" errors="1" skipped="1" time="1.234">
+  <testsuite name="financing_book" tests="11" failures="3" errors="1" skipped="1" time="1.234" timestamp="2026-12-13T09:30:00">
+    <properties>
+      <property name="akad.run_id" value="0123456789abcdef0123456789abcdef" />
+      <property name="akad.contract_name" value="financing_book" />
+      <property name="akad.contract_version" value="2.1.0" />
+      <property name="akad.dataset_location" value="data/financing_book.parquet" />
+      <property name="akad.overall_status" value="BREACH" />
+      <property name="akad.row_count" value="4" />
+      <property name="akad.version" value="X.Y.Z" />
+    </properties>
+    <testcase classname="akad.financing_book" name="schema.column_type(contract_id)" time="0" />
+    <testcase classname="akad.financing_book" name="schema.column_nullable(contract_id)" time="0" />
+    <testcase classname="akad.financing_book" name="schema.column_type(product)" time="0" />
+    <testcase classname="akad.financing_book" name="schema.allowed_values(product)" time="0">
+      <failure message="Column &quot;product&quot; contains values not in allowed list: [&quot;&lt;script&gt;alert('x')&lt;/script&gt;&quot;]" type="FAIL">Expected: allowed=["murabahah", "ijarah"]
+Observed: unexpected=["&lt;script&gt;alert('x')&lt;/script&gt;"]; count=1</failure>
+    </testcase>
+    <testcase classname="akad.financing_book" name="volume.min_rows" time="0" />
+    <testcase classname="akad.financing_book" name="volume.max_drop_percentage" time="0">
+      <skipped message="volume.max_drop_percentage not checked: the contract has no 'periods' section; add periods.column (and periods.grain) to name the column that holds each row's period" />
+    </testcase>
+    <testcase classname="akad.financing_book" name="quality.min_value(profit_rate)" time="0" />
+    <testcase classname="akad.financing_book" name="business_rule(rate_cap)" time="0">
+      <failure message="Business rule &quot;rate_cap&quot; violated by 1 row(s) — Profit rate at most 15 percent unless waived" type="FAIL">Expected: violating_rows=0; assertion=profit_rate &lt;= 15
+Observed: violating_rows=1
+Source: BNM Financing PD, ref BNM/RH/PD 028-3, clause 10.2 (VERIFIED, version 2019-03-21)
+Violating keys (1):
+  contract_id=C2</failure>
+    </testcase>
+    <testcase classname="akad.financing_book" name="business_rule.error(future_floor)" time="0">
+      <error message="Business rule &quot;future_floor&quot; failed to evaluate: effective_from/effective_to need a `periods` section and its period column" type="ERROR">Expected: violating_rows=0; assertion=profit_rate &gt;= 0
+Observed: error=evaluation failed: effective_from/effective_to need a `periods` section and its period column
+Source: BNM Financing PD, clause 12.1 (UNVERIFIED-NUM)</error>
+    </testcase>
+    <testcase classname="akad.financing_book" name="row_rule(rate_below_100)" time="0">
+      <failure message="Rule &quot;rate_below_100&quot; violated by 1 key(s)" type="FAIL">Expected: violating_keys=0; assertion=profit_rate &lt; 100
+Observed: violating_keys=1
+Source: Shariah Standard 8, ref SS 8 (SECONDARY)
+Source: Internal credit policy (INFERRED)
+Violating keys (1):
+  contract_id=C4</failure>
+    </testcase>
+    <testcase classname="akad.financing_book" name="row_rule(has_product)" time="0" />
+  </testsuite>
+</testsuites>

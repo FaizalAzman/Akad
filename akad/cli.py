@@ -26,6 +26,7 @@ from akad import __version__
 from akad.contract_loader import load_contract
 from akad.models.contract import DataContract, UnknownContractKeyWarning
 from akad.models.result import OverallStatus, ValidationResult
+from akad.report import ReportFormat
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -176,6 +177,50 @@ def _write_output(path: Path, text: str) -> None:
         _fail(f"cannot write {path}: {exc}")
 
 
+def _report_format(
+    report: Path | None, report_format: ReportFormat | None, results_dir: Path | None,
+) -> ReportFormat | None:
+    """The format of ``--report``; exits 2 before the run for options that
+    cannot work (an unknown extension, ``--report-format`` with nowhere to write)."""
+    from akad.report import format_for_path
+
+    if report is None:
+        if report_format is not None and results_dir is None:
+            _fail("--report-format needs --report PATH or --results-dir DIR")
+        return None
+    if report_format is not None:
+        return report_format
+    try:
+        return format_for_path(report)
+    except ValueError as exc:
+        _fail(f"--report: {exc}")
+
+
+def _write_run_files(
+    result: ValidationResult,
+    contract: DataContract,
+    report: Path | None,
+    report_fmt: ReportFormat | None,
+    report_format: ReportFormat | None,
+    results_dir: Path | None,
+) -> list[Path]:
+    """Write the ``--report`` file and the ``--results-dir`` files; exits 2
+    if one cannot be written."""
+    from akad.report import write_report, write_results_dir
+
+    written: list[Path] = []
+    try:
+        if report is not None and report_fmt is not None:
+            written.append(write_report(result, report, report_fmt, contract))
+        if results_dir is not None:
+            # --report-format alone puts the report in the results directory.
+            in_dir = report_format if report is None else None
+            written += write_results_dir(result, results_dir, contract=contract, report_format=in_dir)
+    except OSError as exc:
+        _fail(f"cannot write {exc.filename or results_dir or report}: {exc.strerror or exc}")
+    return written
+
+
 @app.command()
 def validate(
     contract: Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
@@ -200,18 +245,36 @@ def validate(
     fail_on_skipped: bool = typer.Option(
         False, "--fail-on-skipped", help="A SKIPPED clause (no rows to check) makes the result a breach",
     ),
+    report: Path | None = typer.Option(
+        None, "--report",
+        help="Write an evidence report of the run to this file. Format from the extension "
+             "(.html, .htm, .md, .markdown) unless --report-format is given",
+    ),
+    report_format: ReportFormat | None = typer.Option(
+        None, "--report-format",
+        help="Format of the report: html or md. With --results-dir and no --report, "
+             "the report is written there as report.html or report.md",
+    ),
+    results_dir: Path | None = typer.Option(
+        None, "--results-dir",
+        help="Write <run_id>.json (the result, as -o json) and junit.xml (one test case per clause) "
+             "into this directory, creating it",
+    ),
 ) -> None:
     """Validate a dataset against its contract.
 
-    Exit codes: 0 compliant, 1 breach, 2 contract or dataset could not be evaluated.
+    Exit codes: 0 compliant, 1 breach, 2 contract or dataset could not be evaluated,
+    or a report or results file could not be written.
     A result with both failed and errored clauses is a breach: exit 1, with the
     errored clauses listed. The contract's on_breach and on_error do not change
     the exit code; --on-breach warn and --on-error warn do (exit 0).
+    With redaction on, the report and the results files carry the redacted result.
     """
     from akad.sdk import DataContractError, DataContractValidator
     from akad.secrets import redact_result, should_redact
 
     redacting = redact if redact is not None else should_redact()
+    report_fmt = _report_format(report, report_format, results_dir)
 
     try:
         with warnings.catch_warnings(record=True) as caught:
@@ -233,9 +296,15 @@ def validate(
     except Exception as exc:
         _fail(exc)
 
-    # validate() returns the raw result to its caller; printing it is sending
-    # it out (CI and scheduler logs), so it is redacted first when asked.
-    _print_result(redact_result(result) if redacting else result, output)
+    # validate() returns the raw result to its caller; printing it or writing
+    # it to a file is sending it out (CI logs, artifacts), so it is redacted
+    # first when asked.
+    shown = redact_result(result) if redacting else result
+    _print_result(shown, output)
+    written = _write_run_files(shown, validator.contract, report, report_fmt, report_format, results_dir)
+    if output == TextOrJson.text:
+        for path in written:
+            typer.echo(f"Wrote {path}")
     if result.is_breach and on_breach != Gate.warn:
         raise typer.Exit(code=1)
     could_not_evaluate = result.overall_status == OverallStatus.ERROR or bool(result.errored_clauses)

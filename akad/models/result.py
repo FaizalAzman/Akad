@@ -13,10 +13,13 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from enum import Enum, StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    from akad.models.contract import DataContract
 
 RESULT_SCHEMA_VERSION = "1.0"
 """Version of the :meth:`ValidationResult.to_dict` format. A new minor version
@@ -238,6 +241,34 @@ class ValidationResult:
             "clause_counts":    self.clause_counts,
             "clause_results":   [c.to_dict() for c in self.clause_results],
         }
+
+    def to_html(self, contract: DataContract | None = None) -> str:
+        """The run as one self-contained HTML evidence page (inline CSS, no
+        script, no external resource); see :func:`akad.report.to_html`.
+
+        *contract* (the :class:`~akad.models.contract.DataContract` that was
+        run) adds its metadata and every rule with its severity, override
+        column, effective dates and sources. The page shows this result as
+        it is: pass :func:`akad.redact_result` output to keep data values out.
+        """
+        from akad.report import to_html
+
+        return to_html(self, contract)
+
+    def to_markdown(self, contract: DataContract | None = None) -> str:
+        """The run as one Markdown evidence page; see :meth:`to_html` and
+        :func:`akad.report.to_markdown`."""
+        from akad.report import to_markdown
+
+        return to_markdown(self, contract)
+
+    def to_junit_xml(self) -> str:
+        """The run as JUnit XML: one test suite, one test case per clause
+        (``FAIL`` a failure, ``ERROR`` an error, ``SKIPPED`` skipped); see
+        :func:`akad.report.to_junit_xml`."""
+        from akad.report import to_junit_xml
+
+        return to_junit_xml(self)
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> ValidationResult:

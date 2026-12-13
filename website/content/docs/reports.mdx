@@ -1,0 +1,129 @@
+---
+title: "Reports"
+description: "Evidence reports in HTML or Markdown, JUnit XML for CI, and the results directory."
+---
+
+A validation run can be written out as files, with no server or dashboard:
+
+- an **evidence report**: one page per run, as a self-contained HTML file or as Markdown;
+- **JUnit XML**: one test case per clause, which CI systems (GitHub Actions, GitLab, Jenkins, Azure DevOps) show as test results;
+- a **results directory**: the JSON result, `junit.xml` and, optionally, the report, written together.
+
+```bash
+akad validate -c contracts/financing_book.yaml --report evidence.html
+akad validate -c contracts/financing_book.yaml --results-dir results/ --report-format html
+```
+
+```python
+from akad import DataContractValidator
+
+validator = DataContractValidator(contract_path="contracts/financing_book.yaml")
+result = validator.validate()
+
+html = result.to_html(validator.contract)     # str: one self-contained HTML page
+md = result.to_markdown(validator.contract)   # str: one Markdown page
+xml = result.to_junit_xml()                   # str: JUnit XML
+```
+
+## What the report shows
+
+| Section | Content |
+|---|---|
+| Header | Contract name and version, overall status, clauses per status |
+| Run | Contract name, version, description, owner, tags and consumers; dataset location and format, further datasets (name and format); run id, start time (UTC), duration, rows checked, overall status, clauses per status; the contract's `on_breach` and `on_error`; result format version and Akad version |
+| Run error | The run-level error, when the dataset could not be read or the run could not start |
+| Clauses | Every clause in result order: status, clause type and target, `expected`, `observed`, message, violating keys, and the regulatory source of rules (document, reference, clause, evidence status, version date). For a rule, also its severity, override column and the dates it is in force |
+| Rules and sources | Every rule of the contract: section, severity, override column, `effective_from` to `effective_to`, sources, and the status of its clause in this run |
+| Evidence status | How many rule sources have each evidence status (`VERIFIED`, `SECONDARY`, `UNVERIFIED-NUM`, `INFERRED`), and how many rules have no source (`NO-SOURCE`) |
+
+Pass the contract that was run (`validator.contract`, or `load_contract(...)`) to get the contract metadata, the rule details and the Rules and sources section. Without it, the report shows what the result holds: the run, every clause with its own sources, and the evidence status of the rule clauses. `akad validate --report` always passes the contract.
+
+The report does not record how many rows an override column waived: the result does not hold that count.
+
+### The HTML page
+
+- One file: CSS is inline, there is no JavaScript, and no font, image or stylesheet is loaded from elsewhere. It can be attached to a ticket, archived, or opened offline.
+- Every value is HTML-escaped. Observed values and violating keys come from the data, so a value such as `<script>` is shown as text. The page also carries a Content-Security-Policy that allows no script and no external resource.
+- Accessible: `lang="en"`, a heading per section, tables with captions and header cells, and each status written as text (`FAIL`), not shown by colour alone.
+- Prints cleanly: print styles drop the page margins, keep table rows together and repeat table headers on each page.
+
+### Markdown
+
+GitHub-flavoured tables, readable as plain text and rendered by GitHub, GitLab and most wikis. Violating keys get one table per clause after the clause table. `<`, `>` and `&` are written as HTML entities and Markdown punctuation (`|`, `[`, `]`, `*`, `_`, backquote, `~`, `\`) is backslash-escaped, so a value from the data cannot add HTML, a link, an image or a table column.
+
+Paste it into a pull request comment or a GitHub Actions job summary:
+
+```bash
+akad validate -c contracts/sales.yaml --report report.md || status=$?
+cat report.md >> "$GITHUB_STEP_SUMMARY"
+exit ${status:-0}
+```
+
+## JUnit XML
+
+One `<testsuites>` root with one `<testsuite>` per run, named after the contract, and one `<testcase>` per clause:
+
+| Clause status | Test case |
+|---|---|
+| `PASS` | passes |
+| `FAIL` | `<failure>` |
+| `ERROR` | `<error>` |
+| `SKIPPED` | `<skipped>` |
+| any other status (added in a later release) | passes, with the status and message in `<system-out>` |
+
+- A test case is named `clause_type(target)` (`quality.min_value(amount)`, `row_rule(rate_cap)`), the same names as in Akad's exception messages, and its `classname` is `akad.<contract name>`.
+- The `message` attribute of a failure or error is the clause message. Its text holds `Expected: ...`, `Observed: ...`, one `Source: ...` line per source clause and the violating keys.
+- A run that could not be evaluated (`error_message` set, for example an unreadable dataset) has one more test case, `run`, with an `<error>`, so CI shows the failure instead of zero tests.
+- `<properties>` carry `akad.run_id`, `akad.contract_name`, `akad.contract_version`, `akad.dataset_location`, `akad.overall_status`, `akad.row_count` and `akad.version`. The suite `timestamp` is the start of the run in UTC, and `time` is its duration in seconds.
+- Characters XML 1.0 cannot hold (most control characters) are replaced with U+FFFD.
+
+Upload it in GitHub Actions with any JUnit reporter, for example:
+
+```yaml
+- run: akad validate -c contracts/sales.yaml --results-dir results/
+- uses: actions/upload-artifact@v4
+  if: always()
+  with:
+    name: akad-results
+    path: results/
+```
+
+## The results directory
+
+`akad validate --results-dir DIR` writes into `DIR`, creating it:
+
+| File | Content |
+|---|---|
+| `<run_id>.json` | `ValidationResult.to_dict()`, the same JSON as `-o json` (see [Result format](./result-format.mdx)). One file per run, so a directory can collect many runs. `result.json` when the result has no run id |
+| `junit.xml` | The JUnit XML of the run. Replaced by each run |
+| `report.html` or `report.md` | Only with `--report-format` and no `--report` |
+
+From Python, write the same files with `akad.report.write_results_dir(result, "results/", contract=validator.contract, report_format="html")`, or one report with `akad.report.write_report(result, "evidence.html", contract=validator.contract)`.
+
+## Redaction
+
+With redaction on (`--redact`, or `AKAD_REDACT_VALUES=1`), `akad validate` writes the redacted result into every file: the report, `<run_id>.json` and `junit.xml` carry no values read from the data, as its printed output does. See [Redaction](./sdk-reference.mdx#redaction) for what is masked.
+
+`to_html()`, `to_markdown()` and `to_junit_xml()` render the result they are called on. `validate()` returns the full result, so redact it first when the file leaves the process:
+
+```python
+from akad import redact_result
+
+redact_result(result).to_html(validator.contract)
+```
+
+The dataset location comes from the contract, with credentials masked, and is shown either way. Locations of further datasets are not shown.
+
+## CLI options
+
+| Option | Meaning |
+|---|---|
+| `--report PATH` | Write the evidence report to `PATH`. The format comes from the extension: `.html` or `.htm` for HTML, `.md` or `.markdown` for Markdown. Another extension without `--report-format` exits `2` before the run, with `Error: --report: cannot tell the report format ...`. |
+| `--report-format html\|md` | The report format, whatever the extension of `--report`. Without `--report`, the report goes into the results directory as `report.html` or `report.md`; without either, the command exits `2`. |
+| `--results-dir DIR` | Write `<run_id>.json` and `junit.xml` into `DIR`, creating it. |
+
+The exit code is the same as without these options (`0` compliant, `1` breach, `2` could not evaluate), and files are written for every outcome, breaches and errors included. A file that cannot be written exits `2` with `Error: cannot write PATH: ...`. With `-o text`, a `Wrote PATH` line follows the result for each file; with `-o json`, standard output holds only the JSON.
+
+## Stability
+
+The JSON file is the stable, versioned result format. The JUnit status mapping above is part of the CLI and SDK contract. The layout and wording of the HTML and Markdown reports may change in any release; read the JSON result when a program needs the values.

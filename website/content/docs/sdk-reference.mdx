@@ -124,12 +124,17 @@ result.validated_at        # datetime (UTC) — start of the run
 result.duration_ms         # float
 result.clause_counts       # {"PASS": 12, "FAIL": 1, "SKIPPED": 0, "ERROR": 0}
 result.to_dict()           # the documented JSON form; ValidationResult.from_dict() reads it back
+result.to_html(contract)   # str: self-contained HTML evidence report (contract optional)
+result.to_markdown(contract)  # str: the same report in Markdown (contract optional)
+result.to_junit_xml()      # str: JUnit XML, one test case per clause
 
 for c in result.failed_clauses:
     print(c.clause_type)   # e.g. "schema.allowed_values"
     print(c.clause_target) # column name
     print(c.message)       # human-readable explanation
 ```
+
+`to_html()` and `to_markdown()` render an evidence report of the run; pass the `DataContract` that was run (`validator.contract`) to add its metadata and every rule with its severity, override column, effective dates and sources. `to_junit_xml()` gives one JUnit test case per clause for CI. They render the result as it is, so call them on `redact_result(result)` when redaction matters. `akad.report.write_results_dir()` and `akad.report.write_report()` write the files. See [Reports](./reports.mdx).
 
 `to_dict()` gives the stable, versioned result format (`schema_version`, JSON Schema at `schemas/result-v1.json`); `akad validate -o json` prints the same dict. See [Result format](./result-format.mdx) for the fields, how `expected` and `observed` are converted, and the log fields that carry `run_id`.
 

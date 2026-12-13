@@ -27,6 +27,8 @@ API = [
     ("Validating", ["akad.sdk.DataContractValidator", "akad.engine.validate", "akad.engine.validate_dataframe"]),
     ("Results", ["akad.models.result.ValidationResult", "akad.models.result.ClauseResult",
                  "akad.models.result.json_safe", "akad.result_schema.load_result_schema"]),
+    ("Reports", ["akad.report.to_html", "akad.report.to_markdown", "akad.report.to_junit_xml",
+                 "akad.report.write_report", "akad.report.write_results_dir", "akad.report.format_for_path"]),
     ("Exceptions", ["akad.errors.AkadError", "akad.errors.ContractLoadError", "akad.sdk.DataContractError",
                     "akad.sdk.DataContractBreachError", "akad.sdk.DataContractEvaluationError"]),
     ("Contracts", ["akad.contract_loader.load_contract", "akad.models.contract.UnknownContractKeyWarning",

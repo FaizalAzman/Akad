@@ -11,10 +11,10 @@ Akad uses [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`. A pat
 |---|---|---|
 | Contract format | The keys and values of a contract with `apiVersion: datacontract/v1`, as described in the [Contract Reference](./contract-reference.mdx), [Rule types](./rule-types.mdx) and [`schemas/datacontract-v1.json`](https://github.com/FaizalAzman/Akad/blob/main/schemas/datacontract-v1.json) | `apiVersion` |
 | Result format | `ValidationResult.to_dict()` and `akad validate -o json`, as described in [Result format](./result-format.mdx) and `schemas/result-v1.json` | `schema_version` |
-| Python API | Every name in `akad.__all__`, the modules `akad.schema` and `akad.result_schema`, and the parameters, return values and exception types documented in the [SDK Reference](./sdk-reference.mdx) | Akad's version |
+| Python API | Every name in `akad.__all__`, the modules `akad.schema`, `akad.result_schema` and `akad.report`, and the parameters, return values and exception types documented in the [SDK Reference](./sdk-reference.mdx) | Akad's version |
 | CLI | Commands, options and exit codes in the [CLI Reference](./cli-reference.mdx) | Akad's version |
 
-Not covered, so it may change in any release: names that start with `_`; modules and classes not listed above (for example the validator and rule classes inside `akad.validators` and `akad.rules`); the exact wording of error messages, warnings and log lines (only documented prefixes, such as `Refused by the security policy`, are kept); the human-readable CLI output (use `-o json` for machine reading); and the descriptions inside the JSON Schemas.
+Not covered, so it may change in any release: names that start with `_`; modules and classes not listed above (for example the validator and rule classes inside `akad.validators` and `akad.rules`); the exact wording of error messages, warnings and log lines (only documented prefixes, such as `Refused by the security policy`, are kept); the human-readable CLI output (use `-o json` for machine reading); the layout and wording of the HTML and Markdown reports (see [Reports](./reports.mdx)); and the descriptions inside the JSON Schemas.
 
 ## Contract format
 
