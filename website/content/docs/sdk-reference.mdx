@@ -126,7 +126,14 @@ result = validate_dataframe(df, contract)
 
 # Contracts with further datasets: pass them by alias.
 result = validate_dataframe(df, contract, datasets={"gl": gl_df}, periods="2024-01..2024-12", max_keys=0)
+
+# Cap the DuckDB session of the multi-row rules (fields left None use the
+# AKAD_DUCKDB_MEMORY_LIMIT, AKAD_DUCKDB_THREADS and AKAD_RULE_TIMEOUT_SECONDS variables).
+from akad.rules.context import RuleLimits
+result = validate_dataframe(df, contract, rule_limits=RuleLimits(memory_limit="2GB", threads=2, timeout_seconds=300))
 ```
+
+`DataContractValidator` reads the same environment variables. See [The DuckDB session](./rule-types.mdx#the-duckdb-session).
 
 ## Custom validator plugin
 

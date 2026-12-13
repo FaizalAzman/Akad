@@ -42,6 +42,8 @@ No separate server, database, or dashboard to deploy or maintain.
 
 See [Rules across rows, tables and months](https://faizalazman.github.io/Akad/docs/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
 
+These rules run on an in-memory DuckDB session with no file, network or extension access, in the UTC time zone. Cap it with `AKAD_DUCKDB_MEMORY_LIMIT`, `AKAD_DUCKDB_THREADS` and `AKAD_RULE_TIMEOUT_SECONDS` (see [The DuckDB session](https://faizalazman.github.io/Akad/docs/rule-types/#the-duckdb-session)).
+
 ### Dataset Formats & Scale
 
 - **Parquet** (local + S3/remote via `pyarrow.fs`) with automatic column pruning (`required_columns`) and filter pushdown
