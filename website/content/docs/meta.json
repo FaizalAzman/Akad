@@ -1,0 +1,23 @@
+{
+  "title": "Akad",
+  "pages": [
+    "---Getting started---",
+    "index",
+    "installation",
+    "quickstart",
+    "workflow",
+    "---Contracts and rules---",
+    "contract-reference",
+    "rule-types",
+    "examples",
+    "---Reference---",
+    "cli-reference",
+    "sdk-reference",
+    "api-reference",
+    "---Project---",
+    "architecture",
+    "roadmap",
+    "contributing",
+    "changelog"
+  ]
+}

@@ -4,7 +4,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/akad-framework.svg)](https://pypi.org/project/akad-framework/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Docs](https://img.shields.io/badge/docs-mkdocs--material-blue.svg)](https://faizalazman.github.io/Akad/)
+[![Docs](https://img.shields.io/badge/docs-faizalazman.github.io%2FAkad-0b8a5f.svg)](https://faizalazman.github.io/Akad/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ```bash
@@ -40,7 +40,7 @@ No separate server, database, or dashboard to deploy or maintain.
 | **Business rules** | Row-level cross-column expressions evaluated via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), fail-closed on `NA`; optional `key` lists the violating rows |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, `transition_rules` compiled to SQL on DuckDB |
 
-See [Rules across rows, tables and months](https://faizalazman.github.io/Akad/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
+See [Rules across rows, tables and months](https://faizalazman.github.io/Akad/docs/rule-types/) and the [example contract](contracts/example_financing_book.yaml).
 
 ### Dataset Formats & Scale
 

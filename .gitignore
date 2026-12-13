@@ -19,3 +19,6 @@ htmlcov/
 
 # MkDocs build output
 site/
+
+# Local preview of the website build
+/.site-preview/
