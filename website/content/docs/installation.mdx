@@ -16,6 +16,8 @@ Requires Python 3.11+ (tested on 3.11, 3.12, 3.13 and 3.14, on Linux and Windows
 
 Minimum versions, checked in CI: pandas 2.2.2, pyarrow 17, pydantic 2.4.2, PyYAML 6.0, SQLAlchemy 2.0 and Typer 0.13; DuckDB 1.1 for `[rules]`; PyIceberg 0.10 for `[iceberg]`.
 
+**Use pandas 3 for speed.** Akad works with pandas 2.2.2 and later, but pandas 3 is recommended for large datasets: pandas 2 holds string columns as Python objects, and on the same contracts it measured 1.7 to 3.2 times slower than pandas 3 (the schema checks are the slowest part). `pip install "akad-framework" "pandas>=3"` picks it up; pandas 3 needs Python 3.11 or later, as Akad does.
+
 | Extra | Adds | Use case |
 |---|---|---|
 | *(none)* | Core engine + CLI | Airflow workers, AWS Glue, CI gates, and pipelines calling `DataContractValidator` |

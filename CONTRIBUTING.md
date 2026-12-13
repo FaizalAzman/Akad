@@ -40,6 +40,25 @@ no storage or network), Parquet, SQLite, DuckDB and Iceberg tests in
 `tests/integration/`. Update the docs in `website/content/docs/` and
 `README.md` when behaviour, options or output change.
 
+## Benchmarks
+
+`benchmarks/bench_contract.py` times a validation on seeded synthetic data (a
+21-column financing book over 12 months, plus the tables the SQL rules join
+against). It is not part of the test suite and CI does not run it; run it by
+hand before and after a change that may affect speed or memory:
+
+```bash
+uv run python benchmarks/bench_contract.py                         # full contract, 1M rows
+uv run python benchmarks/bench_contract.py --rows 10000000 --reps 1
+uv run python benchmarks/bench_contract.py --contract schema --mode arrow
+```
+
+It prints the median time, rows per second and the peak memory of one
+validation (measured in a fresh process). `--contract` picks one section
+(`schema`, `quality`, `business_rules`, `sql_rules`, ...) or `full`;
+`--data-dir` keeps the generated Parquet files for the next run. Use pandas 3
+for numbers comparable with the ones in pull requests.
+
 ## Issue, branch, pull request
 
 1. Every change starts with a GitHub issue.

@@ -50,7 +50,7 @@ These rules run on an in-memory DuckDB session with no file, network or extensio
 - **SQL** (any SQLAlchemy database; integer and boolean columns as nullable dtypes too) with `${ENV_VAR}` interpolation in `connection_string` (only variables the operator allows with `AKAD_ALLOWED_ENV_VARS`), `schema.table` support, and automatic engine disposal
 - **Apache Iceberg** (`pip install "akad-framework[iceberg]"`) with snapshot-timestamp freshness
 - **Pluggable readers** via `akad.register_reader(fmt, cls)`
-- **In-memory** `DataContractValidator.validate_dataframe()` supporting pandas DataFrames and PyArrow `Table`/`RecordBatch`
+- **In-memory** `DataContractValidator.validate_dataframe()` supporting pandas DataFrames and PyArrow `Table`/`RecordBatch` (an Arrow table is pruned to the columns the contract reads before it is converted to pandas, as on the Parquet read)
 
 ### Breach & Error Modes
 
@@ -81,7 +81,7 @@ pip install "akad-framework[iceberg]"        # + Apache Iceberg reader (pyiceber
 pip install "akad-framework[all]"            # everything
 ```
 
-Python 3.11 to 3.14 (tested on Linux and Windows). Minimum dependency versions are listed in the [installation guide](https://faizalazman.github.io/Akad/docs/installation/).
+Python 3.11 to 3.14 (tested on Linux and Windows). Minimum dependency versions are listed in the [installation guide](https://faizalazman.github.io/Akad/docs/installation/). pandas 2.2.2 and later work, but pandas 3 is recommended for large datasets: pandas 2 measured 1.7 to 3.2 times slower on the same contracts.
 
 ---
 
