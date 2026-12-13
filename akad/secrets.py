@@ -73,15 +73,6 @@ def _target(c: ClauseResult) -> str:
     return f' on "{c.clause_target}"' if c.clause_target else ""
 
 
-def error_prefix(message: str) -> str:
-    """Akad's own prefix of a run-level error message: ``"Failed to read
-    dataset"`` for ``"Failed to read dataset: <exception text>"``. The prefix
-    is written by Akad and never quotes data. A message without a prefix
-    gives :data:`REDACTED`."""
-    prefix, sep, _ = message.partition(": ")
-    return prefix if sep else REDACTED
-
-
 def _redact_error_message(message: str) -> str:
     """Keep Akad's own prefix of a run-level error ("Failed to read dataset")
     and drop the exception text after it, which can quote data."""

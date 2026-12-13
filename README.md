@@ -62,7 +62,7 @@ Pass `on_breach_callback` to `DataContractValidator` to integrate with your orch
 
 ### Redaction
 
-Set `AKAD_REDACT_VALUES=1` (or `redact_values=True`, or `akad validate --redact`) to keep values read from the data out of everything that leaves the process: `akad validate` output, Akad's logs, `DataContractError.result` and the result passed to `on_breach_callback`. The result returned by `validate()` stays complete for the caller; pass it through `akad.secrets.redact_result()` before sending it on. Akad logs only its own reason at ERROR (`reason=Failed to read dataset`); the exception detail is at DEBUG.
+Set `AKAD_REDACT_VALUES=1` (or `redact_values=True`, or `akad validate --redact`) to keep values read from the data out of everything that leaves the process: `akad validate` output, Akad's logs, `DataContractError.result` and the result passed to `on_breach_callback`. The result returned by `validate()` stays complete for the caller; pass it through `akad.secrets.redact_result()` before sending it on. With redaction on, a run-level error is logged as Akad's own prefix only (`Failed to read dataset: [REDACTED]`).
 
 ---
 

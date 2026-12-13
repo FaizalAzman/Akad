@@ -132,21 +132,21 @@ def _run_unreadable(tmp_path: Path, **kwargs):
 
 
 class TestLogs:
-    def test_error_level_carries_only_akads_prefix(self, tmp_path, caplog):
+    def test_error_level_carries_only_akads_prefix_when_redacting(self, tmp_path, caplog):
         caplog.set_level(logging.DEBUG, logger="akad")
-        result = _run_unreadable(tmp_path)
+        result = _run_unreadable(tmp_path, redact_values=True)
         assert SECRET_PATH in result.error_message  # the caller still gets the detail
         errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
         assert errors
         for record in errors:
             assert SECRET_PATH not in record.getMessage()
-        assert "reason=Failed to read dataset" in errors[0].getMessage()
+        assert f"message=Failed to read dataset: {REDACTED}" in errors[0].getMessage()
 
-    def test_detail_goes_to_debug_without_redaction(self, tmp_path, caplog):
+    def test_error_level_keeps_detail_without_redaction(self, tmp_path, caplog):
         caplog.set_level(logging.DEBUG, logger="akad")
         _run_unreadable(tmp_path)
-        debug = [r.getMessage() for r in caplog.records if r.levelno == logging.DEBUG]
-        assert any(SECRET_PATH in m for m in debug)
+        errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+        assert any(SECRET_PATH in m for m in errors)
 
     def test_env_var_redacts_debug_detail(self, tmp_path, caplog, monkeypatch):
         monkeypatch.setenv("AKAD_REDACT_VALUES", "1")

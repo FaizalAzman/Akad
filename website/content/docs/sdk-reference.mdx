@@ -67,7 +67,7 @@ Turn redaction on with `redact_values=True` or the environment variable `AKAD_RE
 |---|---|
 | Result passed to `on_breach_callback` | Redacted copy |
 | `DataContractError.result` and the exception message | Redacted copy; the message names clauses only |
-| Akad's log records (`akad.*` loggers) | ERROR names Akad's reason only (`reason=Failed to read dataset`); the exception detail is logged at DEBUG, masked. A failing callback is logged by exception type only |
+| Akad's log records (`akad.*` loggers) | A run-level error keeps Akad's own prefix and masks the exception detail (`message=Failed to read dataset: [REDACTED]`). A failing callback is logged by exception type only |
 | [`akad validate`](./cli-reference.mdx#akad-validate-redaction) output (text and JSON) | Redacted copy |
 | Result **returned** by `validate()` / `validate_dataframe()` | **Not redacted** |
 
