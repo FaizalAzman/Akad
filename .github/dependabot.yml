@@ -1,0 +1,38 @@
+# Dependabot: weekly update PRs for the pinned GitHub Actions (SHA + version
+# comment), the Python dependencies (pyproject.toml ranges and uv.lock) and
+# the website's npm packages. Minor and patch updates are grouped into one PR
+# per ecosystem; major updates arrive one PR each.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      python:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(website)"
+    groups:
+      website:
+        patterns: ["*"]
+        update-types: [minor, patch]

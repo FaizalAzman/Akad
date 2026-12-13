@@ -12,7 +12,9 @@ pip install "akad-framework[iceberg]"        # + Apache Iceberg reader (pyiceber
 pip install "akad-framework[all]"            # all optional extras
 ```
 
-Requires Python 3.11+. The core install pulls in only what a pipeline worker needs to run validation: `pandas`, `pyarrow`, `pydantic`, `pyyaml`, `sqlalchemy`, and `typer`.
+Requires Python 3.11+ (tested on 3.11, 3.12, 3.13 and 3.14, on Linux and Windows). The core install pulls in only what a pipeline worker needs to run validation: `pandas`, `pyarrow`, `pydantic`, `pyyaml`, `sqlalchemy`, and `typer`.
+
+Minimum versions, checked in CI: pandas 2.2.2, pyarrow 17, pydantic 2.4.2, PyYAML 6.0, SQLAlchemy 2.0 and Typer 0.13; DuckDB 1.1 for `[rules]`; PyIceberg 0.10 for `[iceberg]`.
 
 | Extra | Adds | Use case |
 |---|---|---|
