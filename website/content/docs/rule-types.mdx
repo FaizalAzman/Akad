@@ -137,7 +137,7 @@ Allowed constructs:
 
 Disallowed: any other function call, chained attributes such as `a.b.c`, indexing, lambdas, and `None` (use `isnull(x)` instead).
 
-Numbers must be finite: a literal that overflows, such as `1e999`, is rejected at load time. An expression may be at most 10,000 characters long and nest at most 100 levels deep (every operand, operator, comparison and call is a level, so `a + b + c` is three levels deep). Split a longer expression into several rules.
+Numbers must be finite: a literal that overflows, such as `1e999`, is rejected at load time, and an integer must lie between -(2^127 - 1) and 2^127 - 1 (the range DuckDB holds exactly). Division by zero gives `NULL` (so an assertion that divides by zero is a violation and a guard that does is false), in `row_rules`, the other SQL sections and `business_rules` alike; before 3.3.0 the SQL sections gave infinity or NaN. An expression may be at most 10,000 characters long and nest at most 100 levels deep (every operand, operator, comparison and call is a level, so `a + b + c` is three levels deep). Split a longer expression into several rules.
 
 | Function | Meaning | Example |
 |---|---|---|
@@ -242,7 +242,7 @@ Both express row-level checks and read `NULL` the same way. `business_rules` (in
 
 Prefer `row_rules` for new contracts that need `round(x, n)` inside an expression or calendar-month logic. Keep `business_rules` when a contract must run without DuckDB.
 
-In a business rule, `None` is refused (write `isnull(x)` or `notnull(x)`), `*` and `%` refuse text (so `'x' * 100000000` cannot allocate memory), and an expression may be at most 10,000 characters long and 100 levels deep, as in the expression language. On an empty dataset each business rule reports `SKIPPED`, so `fail_on_skipped` catches it.
+In a business rule, `None` is refused (write `isnull(x)` or `notnull(x)`), division by zero (`/`, `//`, `%`) gives `NULL` as in `row_rules` (before 3.3.0 it gave infinity, or an error on an `object` column), `*` and `%` refuse text (so `'x' * 100000000` cannot allocate memory), and an expression may be at most 10,000 characters long and 100 levels deep, as in the expression language. On an empty dataset each business rule reports `SKIPPED`, so `fail_on_skipped` catches it.
 
 ## Aggregate rules
 

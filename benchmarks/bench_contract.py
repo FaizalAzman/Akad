@@ -26,7 +26,8 @@ macOS) is that of one validation and not of the data generation. The data is
 written to a temporary directory and deleted afterwards, unless ``--data-dir``
 names a directory to keep it in (and to reuse it from on the next run).
 
-This script is not part of the test suite and is not run in CI.
+This script is not part of the test suite. ``check_regression.py`` runs its
+``full`` contract in the CI ``perf`` job and compares it with ``baseline.json``.
 """
 from __future__ import annotations
 

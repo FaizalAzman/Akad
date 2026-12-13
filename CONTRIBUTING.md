@@ -35,17 +35,24 @@ the lowest dependency versions `pyproject.toml` allows
 extra installed. If you change a dependency range, run `uv lock` and commit
 `uv.lock`; CI installs with `--locked` and fails if the lock is stale.
 
+CI also runs the PostgreSQL and S3 tests against real servers, and a
+performance check on 1M rows (`benchmarks/check_regression.py --check`, Ubuntu
+only).
+
 Add tests for every behaviour change: unit tests in `tests/unit/` (in-memory,
 no storage or network), Parquet, SQLite, DuckDB and Iceberg tests in
-`tests/integration/`. Update the docs in `website/content/docs/` and
+`tests/integration/`, property tests (Hypothesis) in `tests/property/`. The
+PostgreSQL and S3 tests skip unless `AKAD_TEST_POSTGRES_URL` or
+`AKAD_TEST_S3_ENDPOINT` is set; `HYPOTHESIS_PROFILE=thorough` runs many more
+property examples. Details: the Contributing page. Update the docs in `website/content/docs/` and
 `README.md` when behaviour, options or output change.
 
 ## Benchmarks
 
 `benchmarks/bench_contract.py` times a validation on seeded synthetic data (a
 21-column financing book over 12 months, plus the tables the SQL rules join
-against). It is not part of the test suite and CI does not run it; run it by
-hand before and after a change that may affect speed or memory:
+against). It is not part of the test suite; run it by hand before and after a
+change that may affect speed or memory:
 
 ```bash
 uv run python benchmarks/bench_contract.py                         # full contract, 1M rows
@@ -58,6 +65,12 @@ validation (measured in a fresh process). `--contract` picks one section
 (`schema`, `quality`, `business_rules`, `sql_rules`, ...) or `full`;
 `--data-dir` keeps the generated Parquet files for the next run. Use pandas 3
 for numbers comparable with the ones in pull requests.
+
+`benchmarks/check_regression.py --check` (run by the CI `perf` job on Ubuntu)
+fails if the `full` contract at 1M rows takes more than 2x the time of
+`benchmarks/baseline.json` (relative to a calibration workload on the same
+machine) or more than 1.5x its peak memory. After a change that is meant to
+cost more, record a new baseline on Ubuntu with `--write-baseline`.
 
 ## Issue, branch, pull request
 

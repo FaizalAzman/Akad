@@ -26,13 +26,26 @@ uv run ruff check .          # lint
 uv run mypy                  # type-check
 ```
 
-CI runs all three checks on every push and pull request, and all of them must pass before merge. It runs the suite on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; once more with the lowest dependency versions `pyproject.toml` allows (`uv sync --resolution lowest-direct --all-extras`), so a stale version floor fails in CI; and once with the `iceberg` extra installed. CI installs from `uv.lock` with `--locked`: if you change a dependency range, run `uv lock` and commit `uv.lock`. Include tests for new behavior—the project maintains ~95% coverage (with an 85% minimum enforced in CI). Place unit tests in `tests/unit/` using `validate_dataframe()` with no real storage or network calls; place Parquet, SQLite, DuckDB, and Iceberg tests in `tests/integration/`.
+CI runs all three checks on every push and pull request, and all of them must pass before merge. It runs the suite on Ubuntu and Windows with Python 3.11, 3.12, 3.13 and 3.14; once more with the lowest dependency versions `pyproject.toml` allows (`uv sync --resolution lowest-direct --all-extras`), so a stale version floor fails in CI; once with the `iceberg` extra installed; against real PostgreSQL and MinIO servers; and a performance check on 1M rows (see [Benchmarks](#benchmarks)). CI installs from `uv.lock` with `--locked`: if you change a dependency range, run `uv lock` and commit `uv.lock`. Include tests for new behavior—the project maintains ~95% coverage (with an 85% minimum enforced in CI). Place unit tests in `tests/unit/` using `validate_dataframe()` with no real storage or network calls; place Parquet, SQLite, DuckDB, and Iceberg tests in `tests/integration/`.
+
+### Property, service and performance tests
+
+- **Property tests** (`tests/property/`, [Hypothesis](https://hypothesis.readthedocs.io/)) generate random rule expressions, data with `NULL`s in many dtypes, and contract files. They check the SQL compiler against a Python three-valued-logic oracle, `business_rules` against `row_rules`, that text outside the grammar never becomes SQL, and that `load_contract()` raises only `ContractLoadError`. The number of examples comes from a profile: `dev` (the default, 25 examples), `ci` (chosen when `CI` is set: 200, derandomized) and `thorough` (2000, for hunting bugs): `HYPOTHESIS_PROFILE=thorough uv run pytest tests/property`. A failure prints the smallest example it found; add it as a plain test when you fix the bug.
+- **Service tests** run against a real server and skip unless it is configured. CI runs each in its own job.
+
+  | Marker | Set | Run |
+  |---|---|---|
+  | `postgres` | `AKAD_TEST_POSTGRES_URL=postgresql+psycopg://user:pass@localhost:5432/db` | `uv sync --group integration`, then `uv run pytest -m postgres --no-cov` |
+  | `s3` | `AKAD_TEST_S3_ENDPOINT=http://127.0.0.1:9000`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `uv run pytest -m s3 --no-cov` |
+
+  The Iceberg tests use a local SQLite catalog and run whenever the `iceberg` extra is installed.
+- **Performance check.** See [Benchmarks](#benchmarks): the CI `perf` job fails on a large regression of the full contract at 1M rows.
 
 If you change the contract model (`akad/models/contract.py`), regenerate its JSON Schema with `uv run python -m akad.schema` and commit both copies (`schemas/datacontract-v1.json` and `akad/schemas/datacontract-v1.json`); a test fails while they are stale. Changes to the contract format, the result format or the public API follow the [Stability and deprecation](./stability.mdx) policy.
 
 ## Benchmarks
 
-`benchmarks/bench_contract.py` times a validation on seeded synthetic data: a 21-column financing book (strings, nullable integers, floats, booleans, a decimal, a date and a UTC timestamp) over 12 months, plus the four small tables the SQL rules join against. It is not part of the test suite and CI does not run it. Run it by hand before and after a change that may affect speed or memory:
+`benchmarks/bench_contract.py` times a validation on seeded synthetic data: a 21-column financing book (strings, nullable integers, floats, booleans, a decimal, a date and a UTC timestamp) over 12 months, plus the four small tables the SQL rules join against. It is not part of the test suite. Run it by hand before and after a change that may affect speed or memory:
 
 ```bash
 uv run python benchmarks/bench_contract.py                         # full contract, 1M rows
@@ -42,7 +55,13 @@ uv run python benchmarks/bench_contract.py --contract schema --mode arrow
 
 It prints the median time, rows per second and peak memory of one validation, measured in a fresh process so the data generation does not count. `--contract` picks one section (`schema`, `quality`, `business_rules`, `freshness`, `volume`, `row_rules`, `sql_rules`) or `full`, which holds every section; contracts with SQL rules need the `rules` extra. `--mode arrow` reads the Parquet files into PyArrow tables first and times `validate_dataframe()` alone. `--data-dir` keeps the generated files for the next run. Use pandas 3 for numbers comparable with the ones in pull requests.
 
-One timing test does run in CI: `tests/unit/test_issue_94_rule_scaling.py` (marked `perf`) runs one rule of every SQL rule family at 20,000 and 320,000 rows and fails if a rule's time grows clearly faster than the row count (more than 2.5 times the row ratio plus 0.25 s, in each of three tries, so a busy runner does not fail it). It takes a few seconds. If you add a rule kind or change the SQL a rule compiles to, add the rule to that test; run it alone with `uv run pytest -m perf`.
+**Regression check.** `benchmarks/check_regression.py` runs the `full` contract at 1M rows and compares it with `benchmarks/baseline.json`. Time is compared as a ratio to a fixed calibration workload timed on the same machine, so a slower runner does not count as a regression; peak memory is compared in MiB; the overall status must not change. The CI `perf` job runs it on Ubuntu with `--check` and fails if time exceeds the baseline by more than 2x or memory by more than 1.5x (the tolerances in the baseline file). After a change that is meant to cost more, record a new baseline on Ubuntu with `--write-baseline` and commit the file.
+
+```bash
+uv run python benchmarks/check_regression.py --check
+```
+
+**Scaling test.** One timing test also runs in the normal test jobs: `tests/unit/test_issue_94_rule_scaling.py` (pytest marker `perf`, unrelated to the CI `perf` job above) runs one rule of every SQL rule family at 20,000 and 320,000 rows and fails if a rule's time grows clearly faster than the row count (more than 2.5 times the row ratio plus 0.25 s, in each of three tries, so a busy runner does not fail it). It takes a few seconds. If you add a rule kind or change the SQL a rule compiles to, add the rule to that test; run it alone with `uv run pytest -m perf`.
 
 ## Issues, branches and releases
 
@@ -83,11 +102,12 @@ akad/
 │   └── cli.py              # akad CLI
 ├── tests/
 │   ├── unit/               # Validator, engine, CLI, SDK unit tests
-│   ├── integration/        # Multi-table/multi-month & Parquet integration tests
+│   ├── integration/        # Parquet, SQLite, DuckDB, Iceberg; PostgreSQL and S3 (skipped without a server)
+│   ├── property/           # Hypothesis property tests: expressions, business vs row rules, contract fuzzing
 │   └── fixtures/           # Sample contract YAML & golden JSON files
 ├── contracts/              # Example contracts
 ├── schemas/                # Published JSON Schemas of the contract and result formats
-├── benchmarks/             # bench_contract.py: timing on seeded synthetic data (not run in CI)
+├── benchmarks/             # bench_contract.py: timing on seeded data; check_regression.py: the CI perf check
 ├── website/                # This site: Next.js + Fumadocs, docs in website/content/docs
 ├── .github/workflows/      # CI (OS × Python matrix, lowest-direct, extras, lint, site build), site deploy, release
 ├── .github/dependabot.yml  # Weekly updates: GitHub Actions (pinned by SHA), Python (uv), website (npm)

@@ -31,7 +31,8 @@ pandas ``str`` dtype or ``ArrowDtype``). A missing value (``None``, ``NaN``,
 ``pd.NA``, ``NaT``) is NULL. Arithmetic, comparisons, ``in`` and ``abs`` give
 NULL when an operand is NULL; ``and``, ``or`` and ``not`` use three-valued
 (Kleene) logic; ``isnull``/``notnull`` are never NULL; ``coalesce`` gives its
-first non-NULL argument. A row whose expression is NULL violates the rule.
+first non-NULL argument. Division by zero (``/``, ``//``, ``%``) is NULL, as
+in ``row_rules``. A row whose expression is NULL violates the rule.
 
 Every value carries an explicit validity mask, so the result does not depend
 on how a dtype happens to compare a missing value.
@@ -76,6 +77,8 @@ _ARITHMETIC: dict[type[ast.operator], Callable[[Any, Any], Any]] = {
 # the operators that refuse text: 'x' * 10**8 and '%0100000000d' % 1 allocate
 # memory far beyond the length of the expression
 _NUMBERS_ONLY = (ast.Mult, ast.Mod)
+# the operators whose result is NULL where the right operand is zero
+_DIVISION = (operator.truediv, operator.floordiv, operator.mod)
 
 _COMPARE: dict[type[ast.cmpop], Callable[[Any, Any], Any]] = {
     ast.Eq:    operator.eq,
@@ -281,6 +284,11 @@ def _refuses_text(value: Any) -> bool:
             isinstance(dtype, pd.ArrowDtype) and pd.api.types.is_string_dtype(dtype.numpy_dtype)
         )
     return isinstance(value, str | bytes)
+
+
+def _is_zero(value: Any) -> bool:
+    """True if a literal divisor is zero."""
+    return isinstance(value, int | float | np.integer | np.floating) and not isinstance(value, bool) and value == 0
 
 
 def _describe(value: Any) -> str:
@@ -505,7 +513,12 @@ class BusinessExpressionEvaluator:
         if not null.any():
             return _Column(values, valid, dense)
         if dense:
-            return _Column(values, valid & ~null, dense=True)
+            if not pd.api.types.is_object_dtype(values.dtype):
+                return _Column(values, valid & ~null, dense=True)
+            # an object result keeps no placeholders (pandas may raise on a
+            # missing value), as _column keeps an object column: compact
+            valid = valid & ~null
+            return _Column(values[valid].reset_index(drop=True), valid, dense=False)
         valid = valid.copy()
         valid[np.flatnonzero(valid)[null]] = False
         return _Column(values[~null].reset_index(drop=True), valid, dense=False)
@@ -578,13 +591,52 @@ class BusinessExpressionEvaluator:
 
     def _arithmetic(self, fn: Callable[[Any, Any], Any], left: Any, right: Any) -> Any:
         left, right = self._as_value(left), self._as_value(right)
+        divides = fn in _DIVISION
         if not isinstance(left, _Column) and not isinstance(right, _Column):
-            return None if left is None or right is None else fn(left, right)
+            if left is None or right is None or (divides and _is_zero(right)):
+                return None
+            return fn(left, right)
         operands = self._operands(left, right)
         if operands is None:
             return self._all_null()
         a, b, valid, dense = operands
+        if divides:
+            if not isinstance(b, pd.Series):
+                if _is_zero(b):
+                    return self._all_null()
+            else:
+                operands = self._without_zero_divisors(a, b, valid, dense)
+                if operands is None:
+                    return self._all_null()
+                a, b, valid, dense = operands
         return self._new_column(fn(a, b), valid, dense)
+
+    @staticmethod
+    def _without_zero_divisors(
+        a: Any, b: pd.Series, valid: np.ndarray, dense: bool,
+    ) -> tuple[Any, pd.Series, np.ndarray, bool] | None:
+        """The operands of a division without the rows whose divisor is zero
+        (those rows become NULL), compact. None if no row is left."""
+        try:
+            zero = np.asarray((b == 0).to_numpy(dtype=bool, na_value=False), dtype=bool)
+        except (TypeError, ValueError):
+            return a, b, valid, dense    # not numbers: the division itself reports it
+        if dense:
+            zero = zero & valid
+        if not zero.any():
+            return a, b, valid, dense
+        keep = ~zero
+        if dense:
+            rows = valid & keep
+            keep = rows
+        else:
+            rows = valid.copy()
+            rows[np.flatnonzero(valid)[zero]] = False
+        if not rows.any():
+            return None
+        if isinstance(a, pd.Series):
+            a = a[keep].reset_index(drop=True)
+        return a, b[keep].reset_index(drop=True), rows, False
 
     def _compare(self, node: ast.Compare) -> Any:
         left = self._eval(node.left)

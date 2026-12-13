@@ -7,6 +7,7 @@ Design goals:
 """
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -15,9 +16,32 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from hypothesis import HealthCheck, settings
 
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, OverallStatus, ValidationResult
+
+# ─── Hypothesis profiles ──────────────────────────────────────────────────────
+# The property tests (tests/property/) run a bounded number of examples so the
+# suite stays fast. Profiles, chosen with HYPOTHESIS_PROFILE:
+#   dev       the default: few examples, random each run;
+#   ci        chosen when the CI environment variable is set (GitHub Actions):
+#             more examples, derandomized so a pull request is never failed by
+#             a case an earlier run did not try;
+#   thorough  many random examples, for hunting bugs locally.
+# No deadline in any profile: the first DuckDB or pandas call of a run is
+# slow, and Windows runners vary.
+settings.register_profile(
+    "dev", max_examples=25, deadline=None, suppress_health_check=[HealthCheck.too_slow],
+)
+settings.register_profile(
+    "ci", max_examples=200, deadline=None, derandomize=True, database=None, print_blob=True,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+settings.register_profile(
+    "thorough", max_examples=2000, deadline=None, suppress_health_check=[HealthCheck.too_slow],
+)
+settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE") or ("ci" if os.environ.get("CI") else "dev"))
 
 
 @pytest.fixture(autouse=True)

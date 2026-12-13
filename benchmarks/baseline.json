@@ -1,0 +1,17 @@
+{
+  "calibration_seconds": 0.488,
+  "memory_tolerance": 1.5,
+  "peak_rss_mib": 850,
+  "platform": "Linux x86_64",
+  "python": "3.12.16",
+  "rows": 1000000,
+  "seconds": 39.108,
+  "status": "BREACH",
+  "time_ratio": 80.116,
+  "time_tolerance": 2.0,
+  "versions": {
+    "akad": "3.2.0",
+    "pandas": "3.0.3",
+    "pyarrow": "24.0.0"
+  }
+}
