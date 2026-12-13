@@ -1,0 +1,564 @@
+# Rule catalogue (frozen at F1): 46 data invariants derived from BNM and
+# MFRS 9 credit-quality requirements. This file, schema.yaml and semantics.md
+# are the ONLY inputs an implementer may use to write a rule in a tool.
+#
+# Fields
+#   id        rule identifier
+#   class     C0 domain | C1 row | C2 aggregate | C3 cross-table | C4 temporal | C5 transition
+#   headline  true = counted in the headline results (35 rules)
+#   status    evidence for the clause link: VERIFIED | SECONDARY | UNVERIFIED-NUM | INFERRED
+#   clauses   source clause identifiers (empty for INFERRED rules)
+#   doc       bibliography key of the source document
+#   table     the table whose rows (or groups) are checked
+#   key       the columns that identify one violation
+#   rule      the invariant, in words. "t" is a month of the batch.
+#   soft      (optional) column whose TRUE value exempts a row
+#   effective_from (optional) first date on which the rule is in force
+#
+# Reading rules (details in semantics.md):
+#   "A => B" is violated by a row where A is true and B is not true.
+#   A condition that is NULL counts as not true.
+#   Money is compared after rounding both sides to 2 decimal places.
+
+rules:
+  # ── C0 domain ──────────────────────────────────────────────────────────────
+  - id: RI-01
+    class: C0
+    headline: true
+    status: SECONDARY
+    clauses: ["MFRS9-5.5.3", "MFRS9-5.5.5"]
+    doc: ifrs2014ifrs9
+    table: snapshot
+    key: [facility_id, period]
+    rule: stage is 1, 2 or 3.
+
+  - id: RI-02
+    class: C0
+    headline: false
+    status: INFERRED
+    clauses: []
+    table: snapshot
+    key: [facility_id, period]
+    rule: ecl_amount >= 0.
+
+  - id: RI-03
+    class: C0
+    headline: false
+    status: INFERRED
+    clauses: []
+    table: snapshot
+    key: [facility_id, period]
+    rule: dpd >= 0.
+
+  - id: RI-04
+    class: C0
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-2(d)"]
+    doc: bnm2019creditrisk
+    table: snapshot
+    key: [facility_id, period]
+    rule: rr_flag is not NULL.
+
+  # ── C1 row ─────────────────────────────────────────────────────────────────
+  - id: RI-05
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.6(a)", "CIP15-13.1(i)"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    key: [facility_id, period]
+    rule: dpd > 90 => impaired_flag.
+
+  - id: RI-06
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.6(a)"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    key: [facility_id, period]
+    rule: months_in_arrears > 3 => impaired_flag.
+
+  - id: RI-07
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.6(b)"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    key: [facility_id, period]
+    rule: product = 'revolving' and overlimit_days > 90 => impaired_flag.
+
+  - id: RI-08
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.6(c)", "CIP15-13.1(ii)"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    key: [facility_id, period]
+    rule: weakness_flag => impaired_flag.
+
+  - id: RI-09
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.6(d)"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    key: [facility_id, period]
+    rule: repay_interval_months >= 3 and dpd > 0 => impaired_flag.
+
+  - id: RI-10
+    class: C1
+    headline: true
+    status: SECONDARY
+    clauses: ["FR22-S10.6", "MFRS9-5.5.3"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    key: [facility_id, period]
+    rule: >-
+      not poci_flag => (impaired_flag is true exactly when stage = 3).
+      Violated by a non-POCI row that is impaired with stage <> 3, or not
+      impaired with stage = 3.
+
+  - id: RI-11
+    class: C1
+    headline: true
+    status: SECONDARY
+    clauses: ["MFRS9-5.5.11"]
+    doc: ifrs2014ifrs9
+    table: snapshot
+    key: [facility_id, period]
+    soft: sicr_override_flag
+    rule: dpd > 30 => stage >= 2, unless sicr_override_flag is true.
+
+  - id: RI-12
+    class: C1
+    headline: true
+    status: SECONDARY
+    clauses: ["MFRS9-B5.5.37"]
+    doc: ifrs2014ifrs9
+    table: snapshot
+    key: [facility_id, period]
+    soft: default_override_flag
+    rule: dpd > 90 => stage = 3, unless default_override_flag is true.
+
+  - id: RI-13
+    class: C1
+    headline: false
+    status: VERIFIED
+    clauses: ["CIP15-13.1(iii)", "CIP15-13.5"]
+    doc: bnm2015classification
+    table: snapshot
+    key: [facility_id, period]
+    rule: ccris_rr_flag and not akpk_flag => impaired_flag.
+
+  - id: RI-14
+    class: C1
+    headline: true
+    status: SECONDARY
+    clauses: ["MFRS9-5.5.3", "MFRS9-5.5.5"]
+    doc: ifrs2014ifrs9
+    table: snapshot
+    key: [facility_id, period]
+    rule: stage = 1 => ecl_basis = '12m'; stage in (2, 3) => ecl_basis = 'lifetime'.
+
+  - id: RI-15
+    class: C1
+    headline: false
+    status: VERIFIED
+    clauses: ["CIP15-14.3"]
+    doc: bnm2015classification
+    table: snapshot
+    key: [facility_id, period]
+    rule: individually_assessed and individual_allowance = 0 => collective_pool_id is not NULL.
+
+  - id: RI-16
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-2(e)"]
+    doc: bnm2019creditrisk
+    table: restructuring
+    key: [event_id]
+    rule: kind = 'restructure' => new_aqad_ref is not NULL.
+
+  - id: RI-17
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-2(e)"]
+    doc: bnm2019creditrisk
+    table: restructuring
+    key: [event_id]
+    rule: kind = 'restructure' => new_selling_price is not NULL.
+
+  - id: RI-18
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-2(e)"]
+    doc: bnm2019creditrisk
+    table: restructuring
+    key: [event_id]
+    rule: kind = 'restructure' => compensation_capitalised = 0.
+
+  - id: RI-19
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-3", "CR19-App1-4"]
+    doc: bnm2019creditrisk
+    table: restructuring
+    key: [event_id]
+    rule: >-
+      moratorium_end is not NULL => moratorium_end <= application_date + 6
+      calendar months. Adding 6 calendar months keeps the day of the month and
+      falls back to the last day of the target month when that day does not
+      exist (31 August + 6 months = 28 or 29 February).
+
+  - id: RI-20
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-2(c)"]
+    doc: bnm2019creditrisk
+    table: restructuring
+    key: [event_id]
+    rule: >-
+      grade_after < grade_before (a better grade; 1 is best) =>
+      upgrade_evidence_ref is not NULL.
+
+  - id: RI-21
+    class: C1
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.5"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    key: [facility_id, period]
+    rule: >-
+      floor_excluded is true exactly when counterparty_class is one of
+      'govt_guaranteed', 'bank', 'dfi'.
+
+  - id: RI-22
+    class: C1
+    headline: false
+    status: INFERRED
+    clauses: []
+    table: facility
+    key: [facility_id]
+    rule: contract_type = 'murabahah' => selling_price >= financing_amount.
+
+  - id: RI-23
+    class: C1
+    headline: false
+    status: INFERRED
+    clauses: []
+    table: snapshot
+    key: [facility_id, period]
+    rule: >-
+      stage = 3 => profit_income <= profit_rate / 12 * (outstanding_balance -
+      ecl_amount), the right side rounded to 2 decimal places.
+
+  # ── C2 aggregate ───────────────────────────────────────────────────────────
+  - id: RI-24
+    class: C2
+    headline: false
+    status: INFERRED
+    clauses: []
+    table: snapshot
+    key: [facility_id, period]
+    rule: No two snapshot rows share the same (facility_id, period).
+
+  - id: RI-25
+    class: C2
+    headline: true
+    status: UNVERIFIED-NUM
+    clauses: ["FR22-S11"]
+    doc: bnm2022financialreporting
+    table: movement
+    key: [period, stage]
+    rule: >-
+      For every (period, stage): opening + transfer_in + transfer_out +
+      new_originated + derecognised + remeasurement + write_off = closing.
+      (Outflow lines are stored negative.)
+
+  - id: RI-26
+    class: C2
+    headline: true
+    status: UNVERIFIED-NUM
+    clauses: ["FR22-S11"]
+    doc: bnm2022financialreporting
+    table: movement
+    key: [period]
+    rule: >-
+      For every period: the sum over the three stages of (transfer_in +
+      transfer_out) = 0.
+
+  - id: RI-27
+    class: C2
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.5"]
+    doc: bnm2022financialreporting
+    table: gl
+    key: [period]
+    rule: >-
+      For every period: ECL_S1 + ECL_S2 + REG_RESERVE >= 1% * (FLOOR_BASE -
+      ECL_S3), the right side rounded to 2 decimal places. (Account amounts of
+      the gl table.)
+
+  # ── C3 cross-table ─────────────────────────────────────────────────────────
+  - id: RI-28
+    class: C3
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-S8.4"]
+    doc: bnm2019creditrisk
+    table: snapshot
+    other_tables: [gl]
+    key: [period]
+    rule: >-
+      For every period: the sum of snapshot.outstanding_balance = the gl
+      amount of account GROSS_FINANCING.
+
+  - id: RI-29
+    class: C3
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.5"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    other_tables: [gl]
+    key: [period]
+    rule: >-
+      For every period: (sum of snapshot.ecl_amount where stage in (1, 2)) +
+      gl[REG_RESERVE] >= 1% * ((sum of snapshot.outstanding_balance where not
+      floor_excluded) - (sum of snapshot.ecl_amount where stage = 3)), the
+      right side rounded to 2 decimal places.
+
+  - id: RI-30
+    class: C3
+    headline: true
+    status: UNVERIFIED-NUM
+    clauses: ["FR22-S11"]
+    doc: bnm2022financialreporting
+    table: movement
+    other_tables: [snapshot]
+    key: [period, stage]
+    rule: >-
+      For every (period, stage): the movement line 'closing' = the sum of
+      snapshot.ecl_amount of the rows with that stage in that period.
+
+  - id: RI-31
+    class: C3
+    headline: true
+    status: UNVERIFIED-NUM
+    clauses: ["FR22-S11", "CR19-S8.4"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    other_tables: [gl]
+    key: [period]
+    rule: >-
+      For every period and for k = 1, 2, 3: the sum of snapshot.ecl_amount
+      where stage = k = the gl amount of account ECL_Sk. A period is violated
+      if any of the three differs.
+
+  - id: RI-32
+    class: C3
+    headline: true
+    status: UNVERIFIED-NUM
+    clauses: ["FR22-S11"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    other_tables: [gl]
+    key: [period]
+    rule: >-
+      For every period: the sum of snapshot.profit_income where stage = 3 =
+      the gl amount of account PROFIT_INC_IMPAIRED.
+
+  - id: RI-33
+    class: C3
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-2(d)", "CIP15-12.2"]
+    doc: bnm2019creditrisk
+    table: snapshot
+    other_tables: [restructuring]
+    key: [facility_id, period]
+    rule: >-
+      rr_flag => the restructuring table has an event of the same facility
+      with event_date <= the last day of t.
+
+  - id: RI-34
+    class: C3
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-5"]
+    doc: bnm2019creditrisk
+    table: snapshot
+    other_tables: [restructuring]
+    key: [facility_id, period]
+    rule: >-
+      A snapshot row with stage >= 2 whose facility has a restructuring event
+      dated in month t that is not moratorium_only, not akpk_flag (event), and
+      not (segment = 'retail' and retail_rate_increase_rm < 50) => ccris_rr_flag
+      is true on that row.
+
+  - id: RI-35
+    class: C3
+    headline: false
+    status: INFERRED
+    clauses: []
+    table: snapshot
+    other_tables: [facility]
+    key: [facility_id, period]
+    rule: Every snapshot.facility_id exists in facility.facility_id.
+
+  - id: RI-36
+    class: C3
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.8(a)"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    other_tables: [repayment, restructuring]
+    key: [facility_id, period]
+    rule: >-
+      For a facility with NO moratorium on record (no restructuring event of
+      the facility has moratorium_start not NULL): dpd = the number of days
+      from the oldest instalment that is due by the last day of t and unpaid
+      at the last day of t, to the last day of t; dpd = 0 if there is no such
+      instalment. "Unpaid at the last day of t": paid_date is NULL, or
+      paid_date is after the last day of t, or amount_paid < amount_due.
+
+  - id: RI-37
+    class: C3
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.8(b)"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    other_tables: [repayment, restructuring]
+    key: [facility_id, period]
+    rule: >-
+      For a facility WITH a moratorium on record: let d0 be the due date of
+      the oldest instalment due by the last day of t and unpaid at the last
+      day of t (as in RI-36). dpd = (days from d0 to the last day of t) minus
+      (the number of days d with d0 < d <= last day of t that lie inside the
+      moratorium, moratorium_start <= d <= moratorium_end); dpd = 0 if there
+      is no such instalment.
+
+  # ── C4 temporal ────────────────────────────────────────────────────────────
+  - id: RI-38
+    class: C4
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-S8.4"]
+    doc: bnm2019creditrisk
+    table: snapshot
+    key: [facility_id, period]
+    rule: >-
+      A facility whose row in month t-1 has outstanding_balance > 0 and status
+      = 'active' has a row in month t (t-1 and t both in the batch). The
+      violation is reported with period = t, the missing month.
+
+  - id: RI-39
+    class: C4
+    headline: true
+    status: UNVERIFIED-NUM
+    clauses: ["FR22-S11"]
+    doc: bnm2022financialreporting
+    table: movement
+    key: [stage, period]
+    rule: >-
+      For every stage: the 'opening' line of month t = the 'closing' line of
+      month t-1. Not checked for a month whose previous month is not in the
+      batch.
+
+  - id: RI-40
+    class: C4
+    headline: false
+    status: INFERRED
+    clauses: []
+    table: snapshot
+    key: [facility_id, period]
+    rule: dpd at t <= dpd at t-1 + the number of days in month t.
+
+  - id: RI-45
+    class: C4
+    headline: true
+    status: VERIFIED
+    clauses: ["CR19-App1-3", "CR19-App1-4"]
+    doc: bnm2019creditrisk
+    table: snapshot
+    key: [facility_id, period]
+    rule: >-
+      moratorium_flag is true for at most 6 consecutive months of a facility.
+      Every month beyond the sixth of a run is a violation.
+
+  - id: RI-46
+    class: C4
+    headline: false
+    status: INFERRED
+    clauses: []
+    table: snapshot
+    key: [facility_id, period]
+    rule: poci_flag at t = poci_flag at t-1.
+
+  # ── C5 transition ──────────────────────────────────────────────────────────
+  - id: RI-41
+    class: C5
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.7"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    other_tables: [restructuring]
+    key: [facility_id, period]
+    rule: >-
+      impaired_flag at t-1 and a restructuring event of the facility dated in
+      month t => impaired_flag at t. (An R&R event does not cure.)
+
+  - id: RI-42
+    class: C5
+    headline: true
+    status: VERIFIED
+    clauses: ["FR22-S10.7", "CIP15-13.4"]
+    doc: bnm2022financialreporting
+    table: snapshot
+    key: [facility_id, period]
+    rule: >-
+      impaired_flag at t-1 and not impaired_flag at t and rr_flag at t =>
+      RUN(period_paid_in_full and on_revised_terms) at t >= 6.
+
+  - id: RI-43
+    class: C5
+    headline: false
+    status: VERIFIED
+    clauses: ["CIP15-12.2", "CIP15-13.4"]
+    doc: bnm2015classification
+    table: snapshot
+    key: [facility_id, period]
+    rule: >-
+      ccris_rr_flag at t-1 and not ccris_rr_flag at t => not impaired_flag at
+      t, and RUN(period_paid_in_full) at t >= 6. (The run part is checked only
+      in the months where a run of 6 can be observed.)
+
+  - id: RI-44
+    class: C5
+    headline: true
+    status: SECONDARY
+    clauses: ["CR24-App1-6"]
+    doc: skrine2024creditrisk
+    table: snapshot
+    key: [facility_id, period]
+    effective_from: 2024-12-05
+    rule: >-
+      segment = 'retail' at t and ccris_rr_flag at t-1 and not ccris_rr_flag
+      at t => RUN(period_paid_in_full) at t >= 12. In force from 5 December
+      2024, so it applies to the month 2024-12 and later.

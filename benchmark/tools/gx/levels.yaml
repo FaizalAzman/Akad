@@ -1,0 +1,35 @@
+RI-01: {level: E0, construct: "ExpectColumnValuesToBeInSet + ExpectColumnValuesToNotBeNull"}
+RI-04: {level: E0, construct: "ExpectColumnValuesToNotBeNull"}
+RI-05: {level: E0, construct: "ExpectColumnValuesToBeInSet + NotBeNull with row_condition (ComparisonCondition)"}
+RI-06: {level: E0, construct: "ExpectColumnValuesToBeInSet + NotBeNull with row_condition (ComparisonCondition)"}
+RI-07: {level: E0, construct: "ExpectColumnValuesToBeInSet + NotBeNull with row_condition (AndCondition)"}
+RI-08: {level: E0, construct: "ExpectColumnValuesToBeInSet + NotBeNull with row_condition"}
+RI-09: {level: E0, construct: "ExpectColumnValuesToBeInSet + NotBeNull with row_condition (AndCondition)"}
+RI-10: {level: E0, construct: "two ExpectColumnValuesToBeInSet + two NotBeNull, one per direction, with AndCondition row_condition"}
+RI-11: {level: E0, construct: "ExpectColumnValuesToBeBetween + NotBeNull with row_condition (OrCondition of AndConditions, soft override)"}
+RI-12: {level: E0, construct: "ExpectColumnValuesToBeInSet + NotBeNull with row_condition (OrCondition of AndConditions, soft override)"}
+RI-14: {level: E0, construct: "two ExpectColumnValuesToBeInSet (one per stage branch) + NotBeNull, row_condition on stage"}
+RI-16: {level: E0, construct: "ExpectColumnValuesToNotBeNull with row_condition"}
+RI-17: {level: E0, construct: "ExpectColumnValuesToNotBeNull with row_condition"}
+RI-18: {level: E0, construct: "ExpectColumnValuesToBeBetween (open interval -0.005..0.005 = rounds to 0) + NotBeNull with row_condition"}
+RI-19: {level: E1, construct: "UnexpectedRowsExpectation (SQLite date arithmetic with month-end clamp)"}
+RI-20: {level: E0, construct: "ExpectColumnValuesToNotBeNull with ColumnComparisonCondition row_condition"}
+RI-21: {level: E0, construct: "two ExpectColumnValuesToBeInSet (one per direction) + NotBeNull, row_condition with is_in / is_not_in / is_null"}
+RI-25: {level: E1, construct: "UnexpectedRowsExpectation (group by period, stage; sum per line)"}
+RI-26: {level: E1, construct: "UnexpectedRowsExpectation (group by period)"}
+RI-27: {level: E1, construct: "UnexpectedRowsExpectation (group by period over gl accounts)"}
+RI-28: {level: E1, construct: "UnexpectedRowsExpectation (union of periods, two aggregates joined)"}
+RI-29: {level: E1, construct: "UnexpectedRowsExpectation (snapshot and gl aggregates joined by period)"}
+RI-30: {level: E1, construct: "UnexpectedRowsExpectation (union of keys, movement and snapshot aggregates joined)"}
+RI-31: {level: E1, construct: "UnexpectedRowsExpectation (snapshot and gl aggregates joined by period)"}
+RI-32: {level: E1, construct: "UnexpectedRowsExpectation (snapshot and gl aggregates joined by period)"}
+RI-33: {level: E1, construct: "UnexpectedRowsExpectation (left join to earliest event per facility)"}
+RI-34: {level: E1, construct: "UnexpectedRowsExpectation (join to qualifying events in the month)"}
+RI-36: {level: E1, construct: "UnexpectedRowsExpectation (join to unpaid instalments, min due date, anti-join on moratorium)"}
+RI-37: {level: E1, construct: "UnexpectedRowsExpectation (as RI-36 plus moratorium overlap days)"}
+RI-38: {level: E1, construct: "UnexpectedRowsExpectation (self anti-join on the next month)"}
+RI-39: {level: E1, construct: "UnexpectedRowsExpectation (self join on the previous month)"}
+RI-41: {level: E1, construct: "UnexpectedRowsExpectation (previous-month join and event-month join)"}
+RI-42: {level: E1, construct: "UnexpectedRowsExpectation (previous-month join, count of months in the 6-month window)"}
+RI-44: {level: E1, construct: "UnexpectedRowsExpectation (previous-month join, count of months in the 12-month window)"}
+RI-45: {level: E1, construct: "UnexpectedRowsExpectation (self join over a 7-month window, count of flagged months)"}

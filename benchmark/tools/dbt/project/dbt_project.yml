@@ -1,0 +1,13 @@
+name: akadbench
+version: "1.0"
+config-version: 2
+profile: akadbench
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+clean-targets: ["target"]
+vars:
+  batch_dir: "."
+models:
+  akadbench:
+    +materialized: view

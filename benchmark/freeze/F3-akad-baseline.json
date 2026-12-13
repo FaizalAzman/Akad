@@ -1,0 +1,38 @@
+{
+ "name": "F3-akad-baseline",
+ "frozen_at": "2026-12-04T15:02:12+00:00",
+ "paths": [
+  "tools/akad_baseline"
+ ],
+ "sha256": "f6bbbe668fa04c20f7b1e3fd269b853f8b1973c428d5744eaeb169e47ec14918",
+ "files": {
+  "tools/akad_baseline/adapter.py": "1f1864d1608f3e90b1d85aef7ab4d84a6d145a4e42a5a590314e06d93dd5e6e5",
+  "tools/akad_baseline/contracts/gl.yaml": "2bd30cfef2106625b3fef8fa0d45934af75010eb6fad2d159d1fbdf4d56b8df4",
+  "tools/akad_baseline/contracts/movement.yaml": "e1c24a58bad3331ce9bad25506fc18d16e2ea6cffdc4c73b67e4664f70ba7fa0",
+  "tools/akad_baseline/contracts/restructuring.yaml": "899aa8b917d2fe209268d9cfbee8b13638d102cce51b7191319df551b60ec50b",
+  "tools/akad_baseline/contracts/snapshot.yaml": "e38a0bb30738688b7061180bac7c22334e60f6d21414496ed4532782396cc13b",
+  "tools/akad_baseline/levels.yaml": "d779b9da807681d0a76ed5920c1458370e096c44c9b305bc457d1983e289fbf1",
+  "tools/akad_baseline/mapping.yaml": "db3ecd35a133636546b77600c2a84802a05e155172928bbc401c3e1b29d3a8e9",
+  "tools/akad_baseline/NOTES.md": "d13387ad4f5d23c44641290564a8a9ad6443016ae5955d9cdaf64c7fdad02b6d",
+  "tools/akad_baseline/tool.yaml": "0103d6906aa2fcdb2c5fbe4077c7b1f6f3711cb0d7b46e7f4e15d11e34af91f0",
+  "tools/akad_baseline/validators/_common.py": "7f6f4e075bf6e9a912f7412f61a706535c4ba9f7627937d8ee46fa49854f7108",
+  "tools/akad_baseline/validators/RI_25.py": "8a2e19ba535a86ddd753a028c5a345dd5912d1e901abfad0baa575b8eb39a5dc",
+  "tools/akad_baseline/validators/RI_26.py": "c2781037fd2f4a1f6b74091a4da1f4bd7ac9567972c3a9de1d471ccf881ad8bd",
+  "tools/akad_baseline/validators/RI_27.py": "ecaedccc3d1b7e6a14b170d5584738f6cb045ccf0829ffa44b4c2b87278752c4",
+  "tools/akad_baseline/validators/RI_28.py": "15333907467c6ea7b4ffe6d3287ed2a5ed840b01940ca31c141fb8deb858c70f",
+  "tools/akad_baseline/validators/RI_29.py": "1cb4f28918daf01ba8845902fc4fc48802962ec8a9f483ae5cacca4c9fe6d0ca",
+  "tools/akad_baseline/validators/RI_30.py": "bd47a893943afb1e818f3c1063526310969c1bbf5bdb2cf011545ec253b95c35",
+  "tools/akad_baseline/validators/RI_31.py": "4f2d3a9a424734d4a0e4f6f204341da9127c1264490ba36595adf8523d686aad",
+  "tools/akad_baseline/validators/RI_32.py": "1a95a7d937977df3b0d30a46fd583f6674b1a787570da696b941745e211073b7",
+  "tools/akad_baseline/validators/RI_33.py": "7ffd366ec726fef028e0062a8028e0cac5e2ff36baafeb72d6a7808dc15c2d21",
+  "tools/akad_baseline/validators/RI_34.py": "a1936611f001c32a40d0a9c493842ccc8e75f8e88bb39da922a6eb6157085896",
+  "tools/akad_baseline/validators/RI_36.py": "127fc95c6b45f4e37d6121868e3f380d8e3c77a0f21f6a07e7317c34258fce3e",
+  "tools/akad_baseline/validators/RI_37.py": "0be10c905e603a04e17ecafa5f4d63cd4f3aca946dc32f33c2633ce63e7bdb0c",
+  "tools/akad_baseline/validators/RI_38.py": "144804cf38ec33b84d4ca5b9d2d1fdffce78d51164f1c4e4d6fad94eabedb304",
+  "tools/akad_baseline/validators/RI_39.py": "6587cc03403864d6d849ca39fb36d6ed84f2b5fa532728db6bbf4d0177280544",
+  "tools/akad_baseline/validators/RI_41.py": "3b159be27c7c4adacd646ccab413b33a57493f733c63da1722595995318428e1",
+  "tools/akad_baseline/validators/RI_42.py": "dfd43e2cce20ab281c90b93be8227f7e9dbf1b2e40d055b9b910296131fae53f",
+  "tools/akad_baseline/validators/RI_44.py": "b2ce5e27d944bf30d1e58114ccf7afe111d2b7c9c83bc1f7c44d492043ea4d55",
+  "tools/akad_baseline/validators/RI_45.py": "4059c0c7d24e8cca9c2fd07f279365775ba91505e36e2e23f48fb5889df54cd7"
+ }
+}

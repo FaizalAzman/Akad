@@ -1,0 +1,38 @@
+# How the adapter finds the result of each rule.
+#   clauses:   "<clause_type>:<clause_target>" of an Akad clause result (business rules)
+#   validator: class of validators/<name>.py passed through extra_validators; its clause_type is the class name
+RI-01: {contract: snapshot, clauses: ["business_rule:RI-01"]}
+RI-04: {contract: snapshot, clauses: ["business_rule:RI-04"]}
+RI-05: {contract: snapshot, clauses: ["business_rule:RI-05"]}
+RI-06: {contract: snapshot, clauses: ["business_rule:RI-06"]}
+RI-07: {contract: snapshot, clauses: ["business_rule:RI-07"]}
+RI-08: {contract: snapshot, clauses: ["business_rule:RI-08"]}
+RI-09: {contract: snapshot, clauses: ["business_rule:RI-09"]}
+RI-10: {contract: snapshot, clauses: ["business_rule:RI-10"]}
+RI-11: {contract: snapshot, clauses: ["business_rule:RI-11"]}
+RI-12: {contract: snapshot, clauses: ["business_rule:RI-12"]}
+RI-14: {contract: snapshot, clauses: ["business_rule:RI-14"]}
+RI-16: {contract: restructuring, clauses: ["business_rule:RI-16"]}
+RI-17: {contract: restructuring, clauses: ["business_rule:RI-17"]}
+RI-18: {contract: restructuring, clauses: ["business_rule:RI-18"]}
+RI-19: {contract: restructuring, clauses: ["business_rule:RI-19"]}
+RI-20: {contract: restructuring, clauses: ["business_rule:RI-20"]}
+RI-21: {contract: snapshot, clauses: ["business_rule:RI-21"]}
+RI-25: {contract: movement, validator: RI_25}
+RI-26: {contract: movement, validator: RI_26}
+RI-27: {contract: gl, validator: RI_27}
+RI-28: {contract: snapshot, validator: RI_28}
+RI-29: {contract: snapshot, validator: RI_29}
+RI-30: {contract: movement, validator: RI_30}
+RI-31: {contract: snapshot, validator: RI_31}
+RI-32: {contract: snapshot, validator: RI_32}
+RI-33: {contract: snapshot, validator: RI_33}
+RI-34: {contract: snapshot, validator: RI_34}
+RI-36: {contract: snapshot, validator: RI_36}
+RI-37: {contract: snapshot, validator: RI_37}
+RI-38: {contract: snapshot, validator: RI_38}
+RI-39: {contract: movement, validator: RI_39}
+RI-41: {contract: snapshot, validator: RI_41}
+RI-42: {contract: snapshot, validator: RI_42}
+RI-44: {contract: snapshot, validator: RI_44}
+RI-45: {contract: snapshot, validator: RI_45}

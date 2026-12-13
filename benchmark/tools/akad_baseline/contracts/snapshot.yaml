@@ -1,0 +1,37 @@
+apiVersion: datacontract/v1
+kind: DataContract
+metadata:
+  name: snapshot
+  version: "1.0.0"
+  owner:
+    team: bench
+    email: bench@example.com
+dataset:
+  format: parquet
+  location: snapshot.parquet
+on_breach: warn
+business_rules:
+  - name: RI-01
+    expression: "stage.isin([1, 2, 3])"
+  - name: RI-04
+    expression: "rr_flag.notnull()"
+  - name: RI-05
+    expression: "not (dpd > 90) or (impaired_flag == True)"
+  - name: RI-06
+    expression: "not (months_in_arrears > 3) or (impaired_flag == True)"
+  - name: RI-07
+    expression: "not (product == 'revolving' and overlimit_days > 90) or (impaired_flag == True)"
+  - name: RI-08
+    expression: "not (weakness_flag == True) or (impaired_flag == True)"
+  - name: RI-09
+    expression: "not (repay_interval_months >= 3 and dpd > 0) or (impaired_flag == True)"
+  - name: RI-10
+    expression: "(poci_flag != False) or ((impaired_flag == True) == (stage == 3))"
+  - name: RI-11
+    expression: "not (dpd > 30) or (stage >= 2) or (sicr_override_flag == True)"
+  - name: RI-12
+    expression: "not (dpd > 90) or (stage == 3) or (default_override_flag == True)"
+  - name: RI-14
+    expression: "((stage != 1) or (ecl_basis == '12m')) and (not stage.isin([2, 3]) or (ecl_basis == 'lifetime'))"
+  - name: RI-21
+    expression: "(floor_excluded == True) == counterparty_class.isin(['govt_guaranteed', 'bank', 'dfi'])"

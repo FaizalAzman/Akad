@@ -1,0 +1,15 @@
+{
+ "name": "F1-spec",
+ "frozen_at": "2026-12-04T14:40:49+00:00",
+ "paths": [
+  "spec"
+ ],
+ "sha256": "9e8fe002d0f7d76b8036cb97c71df458eb66f9b713bf5d7d9972b327c6241ece",
+ "files": {
+  "spec/examples.yaml": "b7176f92b6e00f08693825a9108f1d67acc312866f1ab98ee20120d3341fbf04",
+  "spec/IMPLEMENTER.md": "f31f2300e251e1c1c270041f06b947e32e21108cb8466d319239009d9ff279a3",
+  "spec/rules.yaml": "1e2381b428bd7bbcd7bdf052cfa93184eb5108193d29d54d9da5d205c397c0b5",
+  "spec/schema.yaml": "8778ecd7049b62d28e99569f73103a20382995d9ddcf946a46b9c78327a6d3b3",
+  "spec/semantics.md": "5bf081ff67206abccd7dff0cc77be13a7c691c005253edb14060e5f9ce96d980"
+ }
+}

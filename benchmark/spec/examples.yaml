@@ -1,0 +1,1476 @@
+# Specification examples: each edits the base book (akadbench/mini.py) and states the verdict of one rule.
+#
+# The base book: 5 facilities A-E (A retail, B sme revolving, C bank-counterparty quarterly,
+# D restructured and cured in 2024-08, E moratorium 2024-03..05), 13 months 2023-12 .. 2024-12.
+# It is clean under all 46 rules. An example changes it with `set`, `delete` and `add`
+# (see apply_example in akadbench/mini.py) and states whether the named rule is violated.
+# `rederive_ledger: true` makes gl and movement follow the edited snapshot; without it the
+# ledger keeps its base values.
+examples:
+  # ── RI-01 stage in (1,2,3) ───────────────────────────────────────────────────
+  - id: EX-RI01-1
+    rule: RI-01
+    note: 'stage 4 is not 1, 2 or 3 -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {stage: 4}
+    rederive_ledger: true
+    expect: {RI-01: true}
+  - id: EX-RI01-2
+    rule: RI-01
+    note: 'stage 3 is the highest valid value (a consistent impaired stage-3 row) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {stage: 3, impaired_flag: true, ecl_basis: lifetime}
+    rederive_ledger: true
+    expect: {RI-01: false}
+
+  # ── RI-02 ecl_amount >= 0 ────────────────────────────────────────────────────
+  - id: EX-RI02-1
+    rule: RI-02
+    note: 'ecl_amount of -0.01 is below zero -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {ecl_amount: -0.01}
+    rederive_ledger: true
+    expect: {RI-02: true}
+  - id: EX-RI02-2
+    rule: RI-02
+    note: 'ecl_amount of exactly 0.00 satisfies ">= 0" -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {ecl_amount: 0.0}
+    rederive_ledger: true
+    expect: {RI-02: false}
+
+  # ── RI-03 dpd >= 0 ───────────────────────────────────────────────────────────
+  - id: EX-RI03-1
+    rule: RI-03
+    note: 'dpd of -1 is negative -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: -1}
+    expect: {RI-03: true}
+  - id: EX-RI03-2
+    rule: RI-03
+    note: 'dpd of exactly 0 -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 0}
+    expect: {RI-03: false}
+
+  # ── RI-04 rr_flag not NULL ───────────────────────────────────────────────────
+  - id: EX-RI04-1
+    rule: RI-04
+    note: 'rr_flag is NULL -> violated (S4 does not apply: the rule asserts "not NULL" directly).'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {rr_flag: null}
+    expect: {RI-04: true}
+  - id: EX-RI04-2
+    rule: RI-04
+    note: 'rr_flag is false, which is a value and not NULL -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {rr_flag: false}
+    expect: {RI-04: false}
+
+  # ── RI-05 dpd > 90 => impaired ───────────────────────────────────────────────
+  - id: EX-RI05-1
+    rule: RI-05
+    note: 'dpd 91 on a facility that is not impaired -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 91}
+    expect: {RI-05: true}
+  - id: EX-RI05-2
+    rule: RI-05
+    note: 'dpd exactly 90 is not "> 90" -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 90}
+    expect: {RI-05: false}
+  - id: EX-RI05-3
+    rule: RI-05
+    note: 'dpd 91 but impaired_flag is true, so the consequent holds -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 91, impaired_flag: true}
+    expect: {RI-05: false}
+
+  # ── RI-06 months_in_arrears > 3 => impaired ──────────────────────────────────
+  - id: EX-RI06-1
+    rule: RI-06
+    note: '4 months in arrears and not impaired -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {months_in_arrears: 4}
+    expect: {RI-06: true}
+  - id: EX-RI06-2
+    rule: RI-06
+    note: 'exactly 3 months in arrears is not "> 3" -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {months_in_arrears: 3}
+    expect: {RI-06: false}
+
+  # ── RI-07 revolving and overlimit_days > 90 => impaired ──────────────────────
+  - id: EX-RI07-1
+    rule: RI-07
+    note: 'revolving facility B, 91 days over the limit, not impaired -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: B, period: "2024-06"}
+          values: {overlimit_days: 91}
+    expect: {RI-07: true}
+  - id: EX-RI07-2
+    rule: RI-07
+    note: 'exactly 90 days over the limit is not "> 90" -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: B, period: "2024-06"}
+          values: {overlimit_days: 90}
+    expect: {RI-07: false}
+  - id: EX-RI07-3
+    rule: RI-07
+    note: '120 overlimit days on a term facility; the guard product = ''revolving'' is false -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {overlimit_days: 120}
+    expect: {RI-07: false}
+
+  # ── RI-08 weakness => impaired ───────────────────────────────────────────────
+  - id: EX-RI08-1
+    rule: RI-08
+    note: 'weakness_flag true and impaired_flag false -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {weakness_flag: true}
+    expect: {RI-08: true}
+  - id: EX-RI08-2
+    rule: RI-08
+    note: 'weakness_flag true and impaired_flag true -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {weakness_flag: true, impaired_flag: true}
+    expect: {RI-08: false}
+
+  # ── RI-09 interval >= 3 and dpd > 0 => impaired ──────────────────────────────
+  - id: EX-RI09-1
+    rule: RI-09
+    note: 'quarterly facility C with dpd 1 (any arrears at all) and not impaired -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: C, period: "2024-06"}
+          values: {dpd: 1}
+    expect: {RI-09: true}
+  - id: EX-RI09-2
+    rule: RI-09
+    note: 'monthly facility A with dpd 1; repay_interval_months = 1 is below 3, so the guard is false -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 1}
+    expect: {RI-09: false}
+
+  # ── RI-10 non-POCI: impaired exactly when stage 3 ────────────────────────────
+  - id: EX-RI10-1
+    rule: RI-10
+    note: 'impaired but stage 1 on a non-POCI row (first direction) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {impaired_flag: true}
+    expect: {RI-10: true}
+  - id: EX-RI10-2
+    rule: RI-10
+    note: 'stage 3 but not impaired on a non-POCI row (second direction) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {stage: 3, ecl_basis: lifetime}
+    rederive_ledger: true
+    expect: {RI-10: true}
+  - id: EX-RI10-3
+    rule: RI-10
+    note: 'impaired with stage 1, but poci_flag is true so the guard "not poci_flag" is false -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {impaired_flag: true, poci_flag: true}
+    expect: {RI-10: false}
+
+  # ── RI-11 dpd > 30 => stage >= 2 unless sicr_override ────────────────────────
+  - id: EX-RI11-1
+    rule: RI-11
+    note: 'dpd 31 on stage 1 without override -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 31}
+    expect: {RI-11: true}
+  - id: EX-RI11-2
+    rule: RI-11
+    note: 'dpd exactly 30 is not "> 30" -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 30}
+    expect: {RI-11: false}
+  - id: EX-RI11-3
+    rule: RI-11
+    note: 'dpd 31 on stage 1, but sicr_override_flag is true so the row is skipped (S15) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 31, sicr_override_flag: true}
+    expect: {RI-11: false}
+  - id: EX-RI11-4
+    rule: RI-11
+    note: 'dpd 31 on stage 2 satisfies "stage >= 2" -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 31, stage: 2, ecl_basis: lifetime}
+    rederive_ledger: true
+    expect: {RI-11: false}
+
+  # ── RI-12 dpd > 90 => stage 3 unless default_override ────────────────────────
+  - id: EX-RI12-1
+    rule: RI-12
+    note: 'dpd 91 on stage 2 without override -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 91, stage: 2, ecl_basis: lifetime}
+    rederive_ledger: true
+    expect: {RI-12: true}
+  - id: EX-RI12-2
+    rule: RI-12
+    note: 'dpd exactly 90 is not "> 90" -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 90, stage: 2, ecl_basis: lifetime}
+    rederive_ledger: true
+    expect: {RI-12: false}
+  - id: EX-RI12-3
+    rule: RI-12
+    note: 'dpd 91 on stage 2, but default_override_flag is true so the row is skipped (S15) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 91, stage: 2, ecl_basis: lifetime, default_override_flag: true}
+    rederive_ledger: true
+    expect: {RI-12: false}
+
+  # ── RI-13 ccris R&R and not AKPK => impaired ─────────────────────────────────
+  - id: EX-RI13-1
+    rule: RI-13
+    note: 'reported to CCRIS as R&R, not AKPK, not impaired -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {ccris_rr_flag: true}
+    expect: {RI-13: true}
+  - id: EX-RI13-2
+    rule: RI-13
+    note: 'ccris_rr_flag true but akpk_flag true, so "not akpk_flag" is false and the row is exempt -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {ccris_rr_flag: true, akpk_flag: true}
+    expect: {RI-13: false}
+
+  # ── RI-14 stage / ecl_basis ──────────────────────────────────────────────────
+  - id: EX-RI14-1
+    rule: RI-14
+    note: 'stage 1 with a lifetime basis (first branch) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {ecl_basis: lifetime}
+    expect: {RI-14: true}
+  - id: EX-RI14-2
+    rule: RI-14
+    note: 'stage 2 with a 12m basis (second branch) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {stage: 2}
+    rederive_ledger: true
+    expect: {RI-14: true}
+  - id: EX-RI14-3
+    rule: RI-14
+    note: 'stage 3 with a lifetime basis; stages 2 and 3 share the lifetime branch -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {stage: 3, ecl_basis: lifetime}
+    rederive_ledger: true
+    expect: {RI-14: false}
+
+  # ── RI-15 individually assessed with nil allowance => pool ───────────────────
+  - id: EX-RI15-1
+    rule: RI-15
+    note: 'individually assessed, allowance 0 and collective_pool_id NULL (NULL in the asserted part, S4) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: C, period: "2024-06"}
+          values: {collective_pool_id: null}
+    expect: {RI-15: true}
+  - id: EX-RI15-2
+    rule: RI-15
+    note: 'allowance 0.01 is not 0 after rounding, so the guard is false although the pool is NULL -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: C, period: "2024-06"}
+          values: {collective_pool_id: null, individual_allowance: 0.01}
+    expect: {RI-15: false}
+  - id: EX-RI15-3
+    rule: RI-15
+    note: 'allowance 0.004 rounds to 0.00 (S7), so the guard is true and the NULL pool violates.'
+    set:
+      snapshot:
+        - where: {facility_id: C, period: "2024-06"}
+          values: {collective_pool_id: null, individual_allowance: 0.004}
+    expect: {RI-15: true}
+  - id: EX-RI15-4
+    rule: RI-15
+    note: 'a facility that is not individually assessed may have a NULL pool -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {collective_pool_id: null}
+    expect: {RI-15: false}
+
+  # ── RI-16 restructure => new_aqad_ref ────────────────────────────────────────
+  - id: EX-RI16-1
+    rule: RI-16
+    note: 'restructure event with new_aqad_ref NULL (NULL in the asserted part, S4) -> violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {new_aqad_ref: null}
+    expect: {RI-16: true}
+  - id: EX-RI16-2
+    rule: RI-16
+    note: 'the same NULL on a reschedule event; the guard kind = ''restructure'' is false -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {new_aqad_ref: null, kind: reschedule}
+    expect: {RI-16: false}
+
+  # ── RI-17 restructure => new_selling_price ───────────────────────────────────
+  - id: EX-RI17-1
+    rule: RI-17
+    note: 'restructure event with new_selling_price NULL (NULL in the asserted part, S4) -> violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {new_selling_price: null}
+    expect: {RI-17: true}
+  - id: EX-RI17-2
+    rule: RI-17
+    note: 'the same NULL on a reschedule event; the guard is false -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {new_selling_price: null, kind: reschedule}
+    expect: {RI-17: false}
+
+  # ── RI-18 restructure => compensation_capitalised = 0 ────────────────────────
+  - id: EX-RI18-1
+    rule: RI-18
+    note: 'restructure event with RM 0.01 of compensation capitalised -> violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {compensation_capitalised: 0.01}
+    expect: {RI-18: true}
+  - id: EX-RI18-2
+    rule: RI-18
+    note: '0.004 rounds to 0.00 (S7) -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {compensation_capitalised: 0.004}
+    expect: {RI-18: false}
+  - id: EX-RI18-3
+    rule: RI-18
+    note: 'RM 500 capitalised on a reschedule event; the guard kind = ''restructure'' is false -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {compensation_capitalised: 500.0, kind: reschedule}
+    expect: {RI-18: false}
+
+  # ── RI-19 moratorium_end <= application_date + 6 months ──────────────────────
+  # EV-E1: application_date 2024-02-20, so the limit is 2024-08-20.
+  - id: EX-RI19-1
+    rule: RI-19
+    note: 'moratorium ends 2024-08-21, one day after application_date + 6 months (2024-08-20) -> violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-E1}
+          values: {moratorium_end: "2024-08-21"}
+    expect: {RI-19: true}
+  - id: EX-RI19-2
+    rule: RI-19
+    note: 'moratorium ends exactly on application_date + 6 months (2024-08-20) -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-E1}
+          values: {moratorium_end: "2024-08-20"}
+    expect: {RI-19: false}
+  - id: EX-RI19-3
+    rule: RI-19
+    note: 'application 2024-08-31 + 6 months falls back to 2025-02-28 (no 31 February); 2025-03-01 is one day too late -> violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-E1}
+          values: {application_date: "2024-08-31", moratorium_end: "2025-03-01"}
+    expect: {RI-19: true}
+  - id: EX-RI19-4
+    rule: RI-19
+    note: 'application 2024-08-31 + 6 months is 2025-02-28 (month-end fallback); ending on that day -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-E1}
+          values: {application_date: "2024-08-31", moratorium_end: "2025-02-28"}
+    expect: {RI-19: false}
+  - id: EX-RI19-5
+    rule: RI-19
+    note: 'application 2023-08-31 + 6 months is 2024-02-29 (leap year fallback); ending on that day -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-E1}
+          values: {application_date: "2023-08-31", moratorium_end: "2024-02-29"}
+    expect: {RI-19: false}
+  - id: EX-RI19-6
+    rule: RI-19
+    note: 'moratorium_end is NULL, so the guard is not true and the row is not checked (S4) -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-E1}
+          values: {moratorium_start: null, moratorium_end: null, application_date: "2020-01-01"}
+    expect: {RI-19: false}
+
+  # ── RI-20 better grade => upgrade evidence ───────────────────────────────────
+  - id: EX-RI20-1
+    rule: RI-20
+    note: 'grade improves from 6 to 5 and upgrade_evidence_ref is NULL (S4, asserted part) -> violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {grade_after: 5}
+    expect: {RI-20: true}
+  - id: EX-RI20-2
+    rule: RI-20
+    note: 'grade improves from 6 to 5 and evidence is given -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {grade_after: 5, upgrade_evidence_ref: EVID-1}
+    expect: {RI-20: false}
+  - id: EX-RI20-3
+    rule: RI-20
+    note: 'grade gets worse (6 to 7), which is not "< before"; NULL evidence is allowed -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {grade_after: 7}
+    expect: {RI-20: false}
+
+  # ── RI-21 floor_excluded exactly for govt_guaranteed / bank / dfi ────────────
+  - id: EX-RI21-1
+    rule: RI-21
+    note: 'private counterparty but floor_excluded true (first direction) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {floor_excluded: true}
+    rederive_ledger: true
+    expect: {RI-21: true}
+  - id: EX-RI21-2
+    rule: RI-21
+    note: 'bank counterparty but floor_excluded false (second direction) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: C, period: "2024-06"}
+          values: {floor_excluded: false}
+    rederive_ledger: true
+    expect: {RI-21: true}
+  - id: EX-RI21-3
+    rule: RI-21
+    note: 'govt_guaranteed counterparty with floor_excluded true is one of the listed classes -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {counterparty_class: govt_guaranteed, floor_excluded: true}
+    rederive_ledger: true
+    expect: {RI-21: false}
+
+  # ── RI-22 murabahah selling_price >= financing_amount ────────────────────────
+  - id: EX-RI22-1
+    rule: RI-22
+    note: 'murabahah facility E with selling_price 499999.99 against financing 500000.00 -> violated.'
+    set:
+      facility:
+        - where: {facility_id: E}
+          values: {selling_price: 499999.99}
+    expect: {RI-22: true}
+  - id: EX-RI22-2
+    rule: RI-22
+    note: 'selling_price equal to financing_amount satisfies ">=" -> not violated.'
+    set:
+      facility:
+        - where: {facility_id: E}
+          values: {selling_price: 500000.0}
+    expect: {RI-22: false}
+  - id: EX-RI22-3
+    rule: RI-22
+    note: 'selling_price 499999.996 rounds to 500000.00 (S7) -> not violated.'
+    set:
+      facility:
+        - where: {facility_id: E}
+          values: {selling_price: 499999.996}
+    expect: {RI-22: false}
+  - id: EX-RI22-4
+    rule: RI-22
+    note: 'tawarruq facility A with selling_price below financing; the guard contract_type = ''murabahah'' is false -> not violated.'
+    set:
+      facility:
+        - where: {facility_id: A}
+          values: {selling_price: 1000.0}
+    expect: {RI-22: false}
+
+  # ── RI-23 stage 3 profit_income <= profit_rate/12 * (balance - ecl) ──────────
+  # D in 2024-03: stage 3, balance 350000, ecl 140000, rate 4.5%; the ceiling is 787.50 and D books exactly 787.50.
+  - id: EX-RI23-1
+    rule: RI-23
+    note: 'profit_income 787.51 is RM 0.01 above the ceiling 787.50 -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-03"}
+          values: {profit_income: {plus: 0.01}}
+    rederive_ledger: true
+    expect: {RI-23: true}
+  - id: EX-RI23-2
+    rule: RI-23
+    note: 'profit_income 787.504 rounds to 787.50 (S7), equal to the ceiling -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-03"}
+          values: {profit_income: {plus: 0.004}}
+    rederive_ledger: true
+    expect: {RI-23: false}
+  - id: EX-RI23-3
+    rule: RI-23
+    note: 'a stage 1 row with profit far above the ceiling; the guard stage = 3 is false -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {profit_income: 5000.0}
+    rederive_ledger: true
+    expect: {RI-23: false}
+
+  # ── RI-24 unique (facility_id, period) ───────────────────────────────────────
+  - id: EX-RI24-1
+    rule: RI-24
+    note: 'a second row for A in 2024-06 -> violated.'
+    add:
+      snapshot:
+        - like: {facility_id: A, period: "2024-06"}
+          values: {}
+    expect: {RI-24: true}
+  - id: EX-RI24-2
+    rule: RI-24
+    note: 'a copy of A''s June row under another facility_id F is a different key -> not violated (RI-35 is violated, not RI-24).'
+    add:
+      snapshot:
+        - like: {facility_id: A, period: "2024-06"}
+          values: {facility_id: F}
+    expect: {RI-24: false, RI-35: true}
+
+  # ── RI-25 movement identity per (period, stage) ──────────────────────────────
+  # Base stage 1 in 2024-06: opening 20750, remeasurement 2100, closing 22850.
+  - id: EX-RI25-1
+    rule: RI-25
+    note: 'closing is RM 0.01 above opening plus the movement lines -> violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 1, line: closing}
+          values: {amount: {plus: 0.01}}
+    expect: {RI-25: true}
+  - id: EX-RI25-2
+    rule: RI-25
+    note: 'a difference of 0.004 vanishes after rounding to 2 decimals (S7) -> not violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 1, line: closing}
+          values: {amount: {plus: 0.004}}
+    expect: {RI-25: false}
+  - id: EX-RI25-3
+    rule: RI-25
+    note: 'a derecognised line of -50 (stored negative, S13) with closing lowered by 50 balances -> not violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 2, line: derecognised}
+          values: {amount: {plus: -50.0}}
+        - where: {period: "2024-06", stage: 2, line: closing}
+          values: {amount: {plus: -50.0}}
+    expect: {RI-25: false}
+
+  # ── RI-26 transfers net to zero per period ───────────────────────────────────
+  - id: EX-RI26-1
+    rule: RI-26
+    note: 'transfer_in of 100 into stage 1 with no matching transfer_out -> violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 1, line: transfer_in}
+          values: {amount: {plus: 100.0}}
+    expect: {RI-26: true}
+  - id: EX-RI26-2
+    rule: RI-26
+    note: 'transfer_in +100 into stage 2 and transfer_out -100 from stage 1 net to zero across stages (S13), so RI-26 holds although RI-25 breaks in both stages.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 2, line: transfer_in}
+          values: {amount: {plus: 100.0}}
+        - where: {period: "2024-06", stage: 1, line: transfer_out}
+          values: {amount: {plus: -100.0}}
+    expect: {RI-26: false, RI-25: true}
+  - id: EX-RI26-3
+    rule: RI-26
+    note: 'a net transfer of 0.004 rounds to 0.00 (S7) -> not violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 1, line: transfer_in}
+          values: {amount: {plus: 0.004}}
+    expect: {RI-26: false}
+
+  # ── RI-27 gl floor ───────────────────────────────────────────────────────────
+  # Base 2024-06: ECL_S1 22850 + ECL_S2 0 + REG_RESERVE 100 = 22950; ECL_S3 = 140000.
+  # FLOOR_BASE = 2,435,000 makes 1% * (FLOOR_BASE - 140000) exactly 22950.
+  - id: EX-RI27-1
+    rule: RI-27
+    note: 'FLOOR_BASE 2,435,001 needs 22950.01 but the ledger holds 22950.00 -> violated.'
+    set:
+      gl:
+        - where: {period: "2024-06", account: FLOOR_BASE}
+          values: {amount: 2435001.0}
+    expect: {RI-27: true}
+  - id: EX-RI27-2
+    rule: RI-27
+    note: 'the ledger holds exactly the 1% requirement (22950.00 >= 22950.00) -> not violated.'
+    set:
+      gl:
+        - where: {period: "2024-06", account: FLOOR_BASE}
+          values: {amount: 2435000.0}
+    expect: {RI-27: false}
+  - id: EX-RI27-3
+    rule: RI-27
+    note: 'the requirement 22950.004 is rounded to 22950.00 (S7) before comparing -> not violated.'
+    set:
+      gl:
+        - where: {period: "2024-06", account: FLOOR_BASE}
+          values: {amount: 2435000.4}
+    expect: {RI-27: false}
+
+  # ── RI-28 snapshot balance = GROSS_FINANCING ─────────────────────────────────
+  - id: EX-RI28-1
+    rule: RI-28
+    note: 'the ledger gross financing is RM 0.01 above the snapshot total -> violated.'
+    set:
+      gl:
+        - where: {period: "2024-06", account: GROSS_FINANCING}
+          values: {amount: {plus: 0.01}}
+    expect: {RI-28: true}
+  - id: EX-RI28-2
+    rule: RI-28
+    note: 'a difference of 0.004 vanishes after rounding (S7) -> not violated.'
+    set:
+      gl:
+        - where: {period: "2024-06", account: GROSS_FINANCING}
+          values: {amount: {plus: 0.004}}
+    expect: {RI-28: false}
+
+  # ── RI-29 snapshot-based floor ───────────────────────────────────────────────
+  # With C counted in the floor base (C.floor_excluded false), the base is 4,920,000 and the
+  # requirement is 1% * (4,920,000 - 140,000) = 47,800. Snapshot ECL of stages 1 and 2 is 22,850,
+  # so REG_RESERVE must be at least 24,950.
+  - id: EX-RI29-1
+    rule: RI-29
+    note: 'REG_RESERVE 24949.99 gives 47799.99 < 47800.00 -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: C, period: "2024-06"}
+          values: {floor_excluded: false}
+      gl:
+        - where: {period: "2024-06", account: REG_RESERVE}
+          values: {amount: 24949.99}
+    expect: {RI-29: true}
+  - id: EX-RI29-2
+    rule: RI-29
+    note: 'REG_RESERVE 24950.00 gives exactly 47800.00 >= 47800.00 -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: C, period: "2024-06"}
+          values: {floor_excluded: false}
+      gl:
+        - where: {period: "2024-06", account: REG_RESERVE}
+          values: {amount: 24950.0}
+    expect: {RI-29: false}
+  - id: EX-RI29-3
+    rule: RI-29
+    note: 'the base counts only rows that are not floor_excluded; the unchanged ledger no longer covers the larger requirement once C is counted -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: C, period: "2024-06"}
+          values: {floor_excluded: false}
+    expect: {RI-29: true}
+
+  # ── RI-30 movement closing = snapshot ecl by stage ───────────────────────────
+  - id: EX-RI30-1
+    rule: RI-30
+    note: 'stage 3 closing is RM 0.01 above the snapshot ECL of stage 3 -> violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 3, line: closing}
+          values: {amount: {plus: 0.01}}
+    expect: {RI-30: true}
+  - id: EX-RI30-2
+    rule: RI-30
+    note: 'a difference of 0.004 vanishes after rounding (S7) -> not violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 3, line: closing}
+          values: {amount: {plus: 0.004}}
+    expect: {RI-30: false}
+  - id: EX-RI30-3
+    rule: RI-30
+    note: 'in 2024-09 no snapshot row has stage 3 (S6: the missing side counts 0), and a stage 3 closing of 5.00 -> violated.'
+    set:
+      movement:
+        - where: {period: "2024-09", stage: 3, line: closing}
+          values: {amount: 5.0}
+    expect: {RI-30: true}
+
+  # ── RI-31 gl ECL accounts = snapshot ecl by stage ────────────────────────────
+  - id: EX-RI31-1
+    rule: RI-31
+    note: 'ECL_S1 is RM 0.01 above the stage 1 snapshot total -> violated.'
+    set:
+      gl:
+        - where: {period: "2024-06", account: ECL_S1}
+          values: {amount: {plus: 0.01}}
+    expect: {RI-31: true}
+  - id: EX-RI31-2
+    rule: RI-31
+    note: 'in 2024-09 no snapshot row has stage 3 (S6), and ECL_S3 of 0.01 -> violated (one-sided key).'
+    set:
+      gl:
+        - where: {period: "2024-09", account: ECL_S3}
+          values: {amount: 0.01}
+    expect: {RI-31: true}
+  - id: EX-RI31-3
+    rule: RI-31
+    note: 'the unmodified base has months with no stage 3 rows and ECL_S3 = 0.00; the empty side counts 0 (S5, S6) -> RI-30, RI-31 and RI-32 are not violated.'
+    expect: {RI-31: false, RI-30: false, RI-32: false}
+
+  # ── RI-32 gl PROFIT_INC_IMPAIRED = stage 3 profit ────────────────────────────
+  - id: EX-RI32-1
+    rule: RI-32
+    note: 'PROFIT_INC_IMPAIRED is RM 0.01 above the stage 3 profit total -> violated.'
+    set:
+      gl:
+        - where: {period: "2024-06", account: PROFIT_INC_IMPAIRED}
+          values: {amount: {plus: 0.01}}
+    expect: {RI-32: true}
+  - id: EX-RI32-2
+    rule: RI-32
+    note: 'a difference of 0.004 vanishes after rounding (S7) -> not violated.'
+    set:
+      gl:
+        - where: {period: "2024-06", account: PROFIT_INC_IMPAIRED}
+          values: {amount: {plus: 0.004}}
+    expect: {RI-32: false}
+  - id: EX-RI32-3
+    rule: RI-32
+    note: 'in 2024-09 there is no stage 3 profit (S6) but the ledger books 25.00 -> violated.'
+    set:
+      gl:
+        - where: {period: "2024-09", account: PROFIT_INC_IMPAIRED}
+          values: {amount: 25.0}
+    expect: {RI-32: true}
+
+  # ── RI-33 rr_flag => an event dated on or before the month end ───────────────
+  - id: EX-RI33-1
+    rule: RI-33
+    note: 'A is flagged rr_flag but has no restructuring event at all -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {rr_flag: true}
+    expect: {RI-33: true}
+  - id: EX-RI33-2
+    rule: RI-33
+    note: 'D is flagged in 2024-01 but its only event is dated 2024-02-26, after the month (S12) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-01"}
+          values: {rr_flag: true}
+    expect: {RI-33: true}
+  - id: EX-RI33-3
+    rule: RI-33
+    note: 'the event is dated 2024-02-29, the last day of the month; "<= last day of t" holds -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {event_date: "2024-02-29"}
+    expect: {RI-33: false}
+  - id: EX-RI33-4
+    rule: RI-33
+    note: 'the event is dated 2024-03-01, one day after the month end of the first flagged month -> violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {event_date: "2024-03-01"}
+    expect: {RI-33: true}
+  - id: EX-RI33-5
+    rule: RI-33
+    note: 'rr_flag is NULL, so the guard is not true and the row is not checked (S4) -> not violated (RI-04 is violated).'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {rr_flag: null}
+    expect: {RI-33: false, RI-04: true}
+
+  # ── RI-34 stage >= 2 with a qualifying event in the month => ccris_rr_flag ───
+  # D has stage 3 and EV-D1 (a restructure, retail increase RM 80) in 2024-02.
+  - id: EX-RI34-1
+    rule: RI-34
+    note: 'stage 3 row, qualifying event in the month, ccris_rr_flag false -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-02"}
+          values: {ccris_rr_flag: false}
+    expect: {RI-34: true}
+  - id: EX-RI34-2
+    rule: RI-34
+    note: 'the event is flagged akpk_flag, so it does not qualify (S12) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-02"}
+          values: {ccris_rr_flag: false}
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {akpk_flag: true}
+    expect: {RI-34: false}
+  - id: EX-RI34-3
+    rule: RI-34
+    note: 'the event is moratorium_only, so it does not qualify (S12) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-02"}
+          values: {ccris_rr_flag: false}
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {moratorium_only: true}
+    expect: {RI-34: false}
+  - id: EX-RI34-4
+    rule: RI-34
+    note: 'retail facility with a rate increase of RM 49.99 (< 50) is a small increase and does not qualify -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-02"}
+          values: {ccris_rr_flag: false}
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {retail_rate_increase_rm: 49.99}
+    expect: {RI-34: false}
+  - id: EX-RI34-5
+    rule: RI-34
+    note: 'a rate increase of exactly RM 50.00 is not "< 50", so the event qualifies -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-02"}
+          values: {ccris_rr_flag: false}
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {retail_rate_increase_rm: 50.0}
+    expect: {RI-34: true}
+  - id: EX-RI34-6
+    rule: RI-34
+    note: 'a small increase exempts only retail rows; the row''s segment is sme -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-02"}
+          values: {ccris_rr_flag: false, segment: sme}
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {retail_rate_increase_rm: 10.0}
+    expect: {RI-34: true}
+  - id: EX-RI34-7
+    rule: RI-34
+    note: 'stage 1 row; the guard stage >= 2 is false -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-02"}
+          values: {ccris_rr_flag: false, stage: 1, ecl_basis: "12m"}
+    rederive_ledger: true
+    expect: {RI-34: false}
+  - id: EX-RI34-8
+    rule: RI-34
+    note: 'two events in the month, one exempt (akpk) and one qualifying; "has an event with condition c" needs only one (S12) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-02"}
+          values: {ccris_rr_flag: false}
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {akpk_flag: true}
+    add:
+      restructuring:
+        - like: {event_id: EV-D1}
+          values: {event_id: EV-D2, akpk_flag: false, event_date: "2024-02-27"}
+    expect: {RI-34: true}
+
+  # ── RI-35 snapshot facility exists ───────────────────────────────────────────
+  - id: EX-RI35-1
+    rule: RI-35
+    note: 'a snapshot row of facility Z, which is not in the facility table -> violated.'
+    add:
+      snapshot:
+        - like: {facility_id: A, period: "2024-06"}
+          values: {facility_id: Z}
+    expect: {RI-35: true}
+  - id: EX-RI35-2
+    rule: RI-35
+    note: 'a facility with no snapshot rows is fine; the rule only checks snapshot rows -> not violated.'
+    add:
+      facility:
+        - like: {facility_id: A}
+          values: {facility_id: F}
+    expect: {RI-35: false}
+
+  # ── RI-36 dpd from instalments (no moratorium) ───────────────────────────────
+  # A pays 1000 on the 5th of each month; instalment_no = month index + 1 (June 2024 = 7).
+  - id: EX-RI36-1
+    rule: RI-36
+    note: 'every instalment of A is paid on time but dpd says 5 -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 5}
+    expect: {RI-36: true}
+  - id: EX-RI36-2
+    rule: RI-36
+    note: 'instalment 7 (due 2024-06-05) is paid on 2024-07-02, after the month end, so it is unpaid at 2024-06-30 (S14); dpd 25 is right -> not violated.'
+    set:
+      repayment:
+        - where: {facility_id: A, instalment_no: 7}
+          values: {paid_date: "2024-07-02"}
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 25}
+    expect: {RI-36: false}
+  - id: EX-RI36-3
+    rule: RI-36
+    note: 'instalment 7 is due on the last day of June and paid the next day; it is unpaid at month end, 0 days from the due date -> dpd 0 is right -> not violated.'
+    set:
+      repayment:
+        - where: {facility_id: A, instalment_no: 7}
+          values: {due_date: "2024-06-30", paid_date: "2024-07-01"}
+    expect: {RI-36: false}
+  - id: EX-RI36-4
+    rule: RI-36
+    note: 'instalment 7 is only partly paid (999.99 < 1000.00), which counts as unpaid (S14), but dpd is still 0 -> violated.'
+    set:
+      repayment:
+        - where: {facility_id: A, instalment_no: 7}
+          values: {amount_paid: 999.99}
+    expect: {RI-36: true}
+  - id: EX-RI36-5
+    rule: RI-36
+    note: 'amount_paid 999.996 rounds to 1000.00 (S7), so the instalment is paid in full -> not violated.'
+    set:
+      repayment:
+        - where: {facility_id: A, instalment_no: 7}
+          values: {amount_paid: 999.996}
+    expect: {RI-36: false}
+  - id: EX-RI36-6
+    rule: RI-36
+    note: 'paid_date is NULL although amount_paid equals amount_due; a NULL paid_date means unpaid (S14), so 25 days are owed but dpd says 0 -> violated.'
+    set:
+      repayment:
+        - where: {facility_id: A, instalment_no: 7}
+          values: {paid_date: null}
+    expect: {RI-36: true}
+  - id: EX-RI36-7
+    rule: RI-36
+    note: 'instalments 6 and 7 are both unpaid at 2024-06-30; dpd counts from the oldest one (due 2024-05-05, 56 days; in May 26 days) -> not violated.'
+    set:
+      repayment:
+        - where: {facility_id: A, instalment_no: 6}
+          values: {paid_date: "2024-07-02"}
+        - where: {facility_id: A, instalment_no: 7}
+          values: {paid_date: "2024-07-02"}
+      snapshot:
+        - where: {facility_id: A, period: "2024-05"}
+          values: {dpd: 26}
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 56}
+    expect: {RI-36: false}
+  - id: EX-RI36-8
+    rule: RI-36
+    note: 'E has a moratorium on record, so RI-36 does not apply to it; the wrong dpd is a RI-37 violation instead.'
+    set:
+      snapshot:
+        - where: {facility_id: E, period: "2024-04"}
+          values: {dpd: 51}
+    expect: {RI-36: false, RI-37: true}
+
+  # ── RI-37 dpd with moratorium days removed ───────────────────────────────────
+  # E: oldest unpaid instalment due 2024-01-10, moratorium 2024-03-01..2024-05-31, dpd 50 in 2024-03..05.
+  - id: EX-RI37-1
+    rule: RI-37
+    note: 'dpd 51 in 2024-04, one day more than the moratorium-adjusted 50 -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: E, period: "2024-04"}
+          values: {dpd: 51}
+    expect: {RI-37: true}
+  - id: EX-RI37-2
+    rule: RI-37
+    note: 'dpd 81 in 2024-03 is the raw day count (2024-01-10 to 2024-03-31) without subtracting the 31 moratorium days -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: E, period: "2024-03"}
+          values: {dpd: 81}
+    expect: {RI-37: true}
+  - id: EX-RI37-3
+    rule: RI-37
+    note: 'the moratorium ends 2024-05-30, one day earlier, so 91 days are subtracted in 2024-05 and dpd 51 is right (both end days of the moratorium count) -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-E1}
+          values: {moratorium_end: "2024-05-30"}
+      snapshot:
+        - where: {facility_id: E, period: "2024-05"}
+          values: {dpd: 51}
+    expect: {RI-37: false}
+  - id: EX-RI37-4
+    rule: RI-37
+    note: 'D gets a moratorium that ended before its arrears started (due 2023-12-05); no moratorium day lies after d0, so nothing is subtracted and the base dpd stays right -> not violated.'
+    set:
+      restructuring:
+        - where: {event_id: EV-D1}
+          values: {moratorium_start: "2023-10-01", moratorium_end: "2023-11-30"}
+    expect: {RI-37: false}
+
+  # ── RI-38 continuity ─────────────────────────────────────────────────────────
+  - id: EX-RI38-1
+    rule: RI-38
+    note: 'live facility A has a row in 2024-05 but none in 2024-06 -> violated (reported at the missing month 2024-06).'
+    delete:
+      snapshot:
+        - {facility_id: A, period: "2024-06"}
+    expect: {RI-38: true}
+  - id: EX-RI38-2
+    rule: RI-38
+    note: 'A has a row in 2024-11 and is missing in 2024-12, the last month of the batch -> violated.'
+    delete:
+      snapshot:
+        - {facility_id: A, period: "2024-12"}
+    expect: {RI-38: true}
+  - id: EX-RI38-3
+    rule: RI-38
+    note: 'A is derecognised in 2024-06 and has no rows afterwards; a derecognised facility may stop (S11) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {status: derecognised}
+    delete:
+      snapshot:
+        - {facility_id: A, period: ["2024-07", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12"]}
+    expect: {RI-38: false}
+  - id: EX-RI38-4
+    rule: RI-38
+    note: 'A is still active but its balance is 0.00 in 2024-06, so it is not live and may stop -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {outstanding_balance: 0.0}
+    delete:
+      snapshot:
+        - {facility_id: A, period: ["2024-07", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12"]}
+    expect: {RI-38: false}
+  - id: EX-RI38-5
+    rule: RI-38
+    note: 'A is missing from the first month of the batch onward; its history before the batch is unknown, so this is not checkable (S11) -> not violated.'
+    delete:
+      snapshot:
+        - {facility_id: A, period: "2023-12"}
+    expect: {RI-38: false}
+  - id: EX-RI38-6
+    rule: RI-38
+    note: 'A is missing from the whole batch; not checkable (S11) -> not violated.'
+    delete:
+      snapshot:
+        - {facility_id: A}
+    expect: {RI-38: false}
+
+  # ── RI-39 movement opening = previous closing ────────────────────────────────
+  - id: EX-RI39-1
+    rule: RI-39
+    note: 'stage 1 opening of 2024-06 is RM 0.01 above the closing of 2024-05 -> violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 1, line: opening}
+          values: {amount: {plus: 0.01}}
+    expect: {RI-39: true}
+  - id: EX-RI39-2
+    rule: RI-39
+    note: 'a difference of 0.004 vanishes after rounding (S7) -> not violated.'
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 1, line: opening}
+          values: {amount: {plus: 0.004}}
+    expect: {RI-39: false}
+  - id: EX-RI39-3
+    rule: RI-39
+    note: 'the opening of the first month of the batch has no previous month in the batch, so it is not checked (S8) -> not violated.'
+    set:
+      movement:
+        - where: {period: "2023-12", stage: 1, line: opening}
+          values: {amount: {plus: 500.0}}
+    expect: {RI-39: false}
+  - id: EX-RI39-4
+    rule: RI-39
+    note: 'the movement rows of 2024-05 are missing (a gap), so the wrong opening of 2024-06 has no previous closing and is not checked (S8) -> not violated.'
+    delete:
+      movement:
+        - {period: "2024-05"}
+    set:
+      movement:
+        - where: {period: "2024-06", stage: 1, line: opening}
+          values: {amount: {plus: 500.0}}
+    expect: {RI-39: false}
+
+  # ── RI-40 dpd growth at most the days of the month ───────────────────────────
+  - id: EX-RI40-1
+    rule: RI-40
+    note: 'dpd rises from 0 to 31 in June (30 days) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 31}
+    expect: {RI-40: true}
+  - id: EX-RI40-2
+    rule: RI-40
+    note: 'dpd rises from 0 to exactly 30 in June (30 days) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 30}
+    expect: {RI-40: false}
+  - id: EX-RI40-3
+    rule: RI-40
+    note: 'February 2024 has 29 days (leap year); dpd 30 from 0 -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-02"}
+          values: {dpd: 30}
+    expect: {RI-40: true}
+  - id: EX-RI40-4
+    rule: RI-40
+    note: 'February 2024 has 29 days; dpd 29 from 0 -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-02"}
+          values: {dpd: 29}
+    expect: {RI-40: false}
+  - id: EX-RI40-5
+    rule: RI-40
+    note: 'a huge dpd in the first month of the batch has no previous month in the batch (S8) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2023-12"}
+          values: {dpd: 400}
+    expect: {RI-40: false}
+  - id: EX-RI40-6
+    rule: RI-40
+    note: 'the row of 2024-05 is missing (a gap), so the jump in 2024-06 has no previous row (S8) -> not violated.'
+    delete:
+      snapshot:
+        - {facility_id: A, period: "2024-05"}
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {dpd: 100}
+    expect: {RI-40: false}
+
+  # ── RI-41 an R&R event does not cure impairment ──────────────────────────────
+  # D is impaired in 2024-02..2024-07 and cured in 2024-08.
+  - id: EX-RI41-1
+    rule: RI-41
+    note: 'D was impaired in 2024-07, has a new event in 2024-08 and is not impaired in 2024-08 -> violated.'
+    add:
+      restructuring:
+        - like: {event_id: EV-D1}
+          values: {event_id: EV-D2, event_date: "2024-08-15"}
+    expect: {RI-41: true}
+  - id: EX-RI41-2
+    rule: RI-41
+    note: 'the new event is dated 2024-07-31, which belongs to July (S3); there is no event in the cure month 2024-08 -> not violated.'
+    add:
+      restructuring:
+        - like: {event_id: EV-D1}
+          values: {event_id: EV-D2, event_date: "2024-07-31"}
+    expect: {RI-41: false}
+  - id: EX-RI41-3
+    rule: RI-41
+    note: 'event in 2024-08 as in EX-RI41-1, but the 2024-07 row is missing (a gap), so there is no previous month to compare (S8) -> not violated.'
+    add:
+      restructuring:
+        - like: {event_id: EV-D1}
+          values: {event_id: EV-D2, event_date: "2024-08-15"}
+    delete:
+      snapshot:
+        - {facility_id: D, period: "2024-07"}
+    expect: {RI-41: false}
+
+  # ── RI-42 impairment cure after R&R needs 6 clean months on revised terms ────
+  # Base D: impaired 2024-02..07, cured 2024-08, rr_flag true, paid on revised terms 2024-03..08 (run of exactly 6).
+  - id: EX-RI42-1
+    rule: RI-42
+    note: 'A cured in 2024-06 with rr_flag true and no run of 6 months paid on revised terms (run 0) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-05"}
+          values: {impaired_flag: true}
+        - where: {facility_id: A, period: "2024-06"}
+          values: {rr_flag: true}
+    expect: {RI-42: true}
+  - id: EX-RI42-2
+    rule: RI-42
+    note: 'the first evaluable month is the 6th (2024-05, S10); a cure there with no run is already violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-04"}
+          values: {impaired_flag: true}
+        - where: {facility_id: A, period: "2024-05"}
+          values: {rr_flag: true}
+    expect: {RI-42: true}
+  - id: EX-RI42-3
+    rule: RI-42
+    note: 'the same cure in 2024-04, the 5th month; a run of 6 cannot be observed yet (S10), so the row is not checked -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-03"}
+          values: {impaired_flag: true}
+        - where: {facility_id: A, period: "2024-04"}
+          values: {rr_flag: true}
+    expect: {RI-42: false}
+  - id: EX-RI42-4
+    rule: RI-42
+    note: 'the cure month has rr_flag NULL, so the guard is not true and the row is not checked (S4) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-05"}
+          values: {impaired_flag: true}
+        - where: {facility_id: A, period: "2024-06"}
+          values: {rr_flag: null}
+    expect: {RI-42: false}
+  - id: EX-RI42-5
+    rule: RI-42
+    note: 'the unmodified base; D is cured with a run of exactly 6 (2024-03..08) on revised terms, and ccris is lifted with a paid run of exactly 6 -> RI-42 and RI-43 are not violated.'
+    expect: {RI-42: false, RI-43: false}
+  - id: EX-RI42-6
+    rule: RI-42
+    note: 'in 2024-03 D did not pay in full, so the run at the cure is 5 (2024-04..08) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-03"}
+          values: {period_paid_in_full: false}
+    expect: {RI-42: true}
+  - id: EX-RI42-7
+    rule: RI-42
+    note: 'the 2024-05 row of D is missing; a missing month breaks the run (S9), leaving 3 months at the cure -> violated.'
+    delete:
+      snapshot:
+        - {facility_id: D, period: "2024-05"}
+    expect: {RI-42: true}
+
+  # ── RI-43 CCRIS flag lifted: not impaired and 6 clean months ─────────────────
+  - id: EX-RI43-1
+    rule: RI-43
+    note: 'first part, ccris flag lifted in 2024-08 while D is still impaired -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-08"}
+          values: {impaired_flag: true, stage: 3, ecl_basis: lifetime}
+    rederive_ledger: true
+    expect: {RI-43: true}
+  - id: EX-RI43-2
+    rule: RI-43
+    note: 'second part, D did not pay in full in 2024-05, so the run at 2024-08 is 3 -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: D, period: "2024-05"}
+          values: {period_paid_in_full: false}
+    expect: {RI-43: true}
+  - id: EX-RI43-3
+    rule: RI-43
+    note: 'A flag lifted in 2024-05 (the 6th month) after one month; the paid run is 6, counted back to the first month of the batch (S10) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-04"}
+          values: {ccris_rr_flag: true}
+    expect: {RI-43: false}
+  - id: EX-RI43-4
+    rule: RI-43
+    note: 'as EX-RI43-3 but A did not pay in full in 2023-12; the run at 2024-05 is 5 -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-04"}
+          values: {ccris_rr_flag: true}
+        - where: {facility_id: A, period: "2023-12"}
+          values: {period_paid_in_full: false}
+    expect: {RI-43: true}
+  - id: EX-RI43-5
+    rule: RI-43
+    note: 'flag lifted in 2024-04 (the 5th month) after an unpaid month; the run part cannot be judged yet (S10) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-03"}
+          values: {ccris_rr_flag: true}
+        - where: {facility_id: A, period: "2024-04"}
+          values: {period_paid_in_full: false}
+    expect: {RI-43: false}
+  - id: EX-RI43-6
+    rule: RI-43
+    note: 'the "not impaired" part is checked in every month, also before the 6th (S10 limits only the run part) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-03"}
+          values: {ccris_rr_flag: true}
+        - where: {facility_id: A, period: "2024-04"}
+          values: {impaired_flag: true}
+    expect: {RI-43: true}
+
+  # ── RI-44 retail CCRIS lift needs 12 clean months, in force from 2024-12-05 ──
+  - id: EX-RI44-1
+    rule: RI-44
+    note: 'retail A lifted in 2024-12 with a paid run of 10 (2023-12..2024-02 contains an unpaid 2024-02) -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-11"}
+          values: {ccris_rr_flag: true}
+        - where: {facility_id: A, period: "2024-02"}
+          values: {period_paid_in_full: false}
+    expect: {RI-44: true}
+  - id: EX-RI44-2
+    rule: RI-44
+    note: 'the paid run at 2024-12 is exactly 12 (2024-01..12) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-11"}
+          values: {ccris_rr_flag: true}
+        - where: {facility_id: A, period: "2023-12"}
+          values: {period_paid_in_full: false}
+    expect: {RI-44: false}
+  - id: EX-RI44-3
+    rule: RI-44
+    note: 'the same short run on SME facility B; the rule applies to retail only -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: B, period: "2024-11"}
+          values: {ccris_rr_flag: true}
+        - where: {facility_id: B, period: "2024-02"}
+          values: {period_paid_in_full: false}
+    expect: {RI-44: false}
+  - id: EX-RI44-4
+    rule: RI-44
+    note: 'retail A lifted in 2024-11 with a short run; 2024-11 ends before 2024-12-05, so the rule is not in force there (S15) -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-10"}
+          values: {ccris_rr_flag: true}
+        - where: {facility_id: A, period: "2024-02"}
+          values: {period_paid_in_full: false}
+    expect: {RI-44: false}
+  - id: EX-RI44-5
+    rule: RI-44
+    note: 'the unmodified base; retail D is lifted in 2024-08 after a run of 6, but before the effective date and before the 12th month the rule is not checked (S10, S15) -> not violated.'
+    expect: {RI-44: false}
+
+  # ── RI-45 at most 6 consecutive moratorium months ────────────────────────────
+  # E has moratorium_flag true in 2024-03..05 (3 months).
+  - id: EX-RI45-1
+    rule: RI-45
+    note: 'the flag stays true 2024-03..09, a run of 7; the 7th month is a violation.'
+    set:
+      snapshot:
+        - where: {facility_id: E, period: ["2024-06", "2024-07", "2024-08", "2024-09"]}
+          values: {moratorium_flag: true}
+    expect: {RI-45: true}
+  - id: EX-RI45-2
+    rule: RI-45
+    note: 'the flag is true 2024-03..08, a run of exactly 6 -> not violated.'
+    set:
+      snapshot:
+        - where: {facility_id: E, period: ["2024-06", "2024-07", "2024-08"]}
+          values: {moratorium_flag: true}
+    expect: {RI-45: false}
+  - id: EX-RI45-3
+    rule: RI-45
+    note: 'the 2024-06 row is missing, which breaks the run (S9); the runs are 3 and 4 -> not violated.'
+    delete:
+      snapshot:
+        - {facility_id: E, period: "2024-06"}
+    set:
+      snapshot:
+        - where: {facility_id: E, period: ["2024-07", "2024-08", "2024-09", "2024-10"]}
+          values: {moratorium_flag: true}
+    expect: {RI-45: false}
+
+  # ── RI-46 poci_flag constant ─────────────────────────────────────────────────
+  - id: EX-RI46-1
+    rule: RI-46
+    note: 'poci_flag is true only in 2024-06, so it changes between months -> violated.'
+    set:
+      snapshot:
+        - where: {facility_id: A, period: "2024-06"}
+          values: {poci_flag: true}
+    expect: {RI-46: true}
+  - id: EX-RI46-2
+    rule: RI-46
+    note: 'poci_flag is true from 2024-06 onward but the 2024-05 row is missing, so the change is not seen (S8); later months are equal -> not violated.'
+    delete:
+      snapshot:
+        - {facility_id: A, period: "2024-05"}
+    set:
+      snapshot:
+        - where: {facility_id: A, period: ["2024-06", "2024-07", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12"]}
+          values: {poci_flag: true}
+    expect: {RI-46: false}

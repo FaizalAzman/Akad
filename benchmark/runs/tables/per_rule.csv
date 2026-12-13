@@ -1,0 +1,231 @@
+tool,rule,cls,group,headline,implemented,N,hit,recall,verdict,clean_fa,clean_checks,near_fa,near_checks,fa_faulty,errors,keys_known,keys_ok,noisy,near_noisy,clean_full
+dbt,RI-01,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-02,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-03,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-04,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-05,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-06,C1,row,True,True,10,10,1.0,full,0,12,0,12,0,0,10,10,False,False,True
+dbt,RI-07,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-08,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-09,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-10,C1,row,True,True,21,21,1.0,full,0,12,0,12,0,0,21,21,False,False,True
+dbt,RI-11,C1,row,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+dbt,RI-12,C1,row,True,True,20,20,1.0,full,0,12,0,12,0,0,20,20,False,False,True
+dbt,RI-13,C1,row,False,False,12,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-14,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-15,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-16,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-17,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-18,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-19,C1,row,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+dbt,RI-20,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-21,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-22,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-23,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-24,C2,set,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-25,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-26,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-27,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-28,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+dbt,RI-29,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+dbt,RI-30,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+dbt,RI-31,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+dbt,RI-32,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+dbt,RI-33,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-34,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-35,C3,set,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-36,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+dbt,RI-37,C3,set,True,True,17,17,1.0,full,0,12,0,12,0,0,17,17,False,False,True
+dbt,RI-38,C4,multi,True,True,29,29,1.0,full,0,12,0,12,0,0,29,29,False,False,True
+dbt,RI-39,C4,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-40,C4,multi,False,False,5,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-45,C4,multi,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+dbt,RI-46,C4,multi,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+dbt,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
+dbt,RI-43,C5,multi,False,False,24,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+dbt,RI-44,C5,multi,True,True,6,6,1.0,full,0,12,0,12,0,0,6,6,False,False,True
+gx,RI-01,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-02,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-03,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-04,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-05,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-06,C1,row,True,True,10,10,1.0,full,0,12,0,12,0,0,10,10,False,False,True
+gx,RI-07,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-08,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-09,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-10,C1,row,True,True,21,21,1.0,full,0,12,0,12,0,0,21,21,False,False,True
+gx,RI-11,C1,row,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+gx,RI-12,C1,row,True,True,20,20,1.0,full,0,12,0,12,0,0,20,20,False,False,True
+gx,RI-13,C1,row,False,False,12,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-14,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-15,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-16,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-17,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-18,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-19,C1,row,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+gx,RI-20,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-21,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-22,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-23,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-24,C2,set,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-25,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-26,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-27,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-28,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+gx,RI-29,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+gx,RI-30,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+gx,RI-31,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+gx,RI-32,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+gx,RI-33,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-34,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-35,C3,set,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-36,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+gx,RI-37,C3,set,True,True,17,17,1.0,full,0,12,0,12,0,0,17,17,False,False,True
+gx,RI-38,C4,multi,True,True,29,29,1.0,full,0,12,0,12,0,0,29,29,False,False,True
+gx,RI-39,C4,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-40,C4,multi,False,False,5,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-45,C4,multi,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+gx,RI-46,C4,multi,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+gx,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
+gx,RI-43,C5,multi,False,False,24,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+gx,RI-44,C5,multi,True,True,6,6,1.0,full,0,12,0,12,0,0,6,6,False,False,True
+pandera,RI-01,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-02,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-03,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-04,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-05,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-06,C1,row,True,True,10,10,1.0,full,0,12,0,12,0,0,10,10,False,False,True
+pandera,RI-07,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-08,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-09,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-10,C1,row,True,True,21,21,1.0,full,0,12,0,12,0,0,21,21,False,False,True
+pandera,RI-11,C1,row,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+pandera,RI-12,C1,row,True,True,20,20,1.0,full,0,12,0,12,0,0,20,20,False,False,True
+pandera,RI-13,C1,row,False,False,12,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-14,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-15,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-16,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-17,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-18,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-19,C1,row,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+pandera,RI-20,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-21,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-22,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-23,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-24,C2,set,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-25,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-26,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-27,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-28,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+pandera,RI-29,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+pandera,RI-30,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,35,False,False,True
+pandera,RI-31,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+pandera,RI-32,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+pandera,RI-33,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-34,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-35,C3,set,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-36,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+pandera,RI-37,C3,set,True,True,17,17,1.0,full,0,12,0,12,0,0,17,17,False,False,True
+pandera,RI-38,C4,multi,True,True,29,29,1.0,full,0,12,0,12,0,0,29,29,False,False,True
+pandera,RI-39,C4,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-40,C4,multi,False,False,5,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-45,C4,multi,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+pandera,RI-46,C4,multi,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+pandera,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
+pandera,RI-43,C5,multi,False,False,24,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+pandera,RI-44,C5,multi,True,True,6,6,1.0,full,0,12,0,12,0,0,6,6,False,False,True
+akad_baseline,RI-01,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-02,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-03,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-04,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-05,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-06,C1,row,True,True,10,10,1.0,full,0,12,0,12,0,0,10,10,False,False,True
+akad_baseline,RI-07,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-08,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-09,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-10,C1,row,True,True,21,21,1.0,full,0,12,0,12,0,0,21,21,False,False,True
+akad_baseline,RI-11,C1,row,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+akad_baseline,RI-12,C1,row,True,True,20,20,1.0,full,0,12,0,12,0,0,20,20,False,False,True
+akad_baseline,RI-13,C1,row,False,False,12,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-14,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-15,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-16,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-17,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-18,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-19,C1,row,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad_baseline,RI-20,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-21,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-22,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-23,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-24,C2,set,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-25,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-26,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-27,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-28,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad_baseline,RI-29,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+akad_baseline,RI-30,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+akad_baseline,RI-31,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+akad_baseline,RI-32,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+akad_baseline,RI-33,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-34,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-35,C3,set,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-36,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad_baseline,RI-37,C3,set,True,True,17,17,1.0,full,0,12,0,12,0,0,17,17,False,False,True
+akad_baseline,RI-38,C4,multi,True,True,29,29,1.0,full,0,12,0,12,0,0,29,29,False,False,True
+akad_baseline,RI-39,C4,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-40,C4,multi,False,False,5,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-45,C4,multi,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+akad_baseline,RI-46,C4,multi,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad_baseline,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
+akad_baseline,RI-43,C5,multi,False,False,24,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
+akad_baseline,RI-44,C5,multi,True,True,6,6,1.0,full,0,12,0,12,0,0,6,6,False,False,True
+akad,RI-01,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-02,C0,row,False,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-03,C0,row,False,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-04,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-05,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-06,C1,row,True,True,10,10,1.0,full,0,12,0,12,0,0,10,10,False,False,True
+akad,RI-07,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-08,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-09,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-10,C1,row,True,True,21,21,1.0,full,0,12,0,12,0,0,21,21,False,False,True
+akad,RI-11,C1,row,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+akad,RI-12,C1,row,True,True,20,20,1.0,full,0,12,0,12,0,0,20,20,False,False,True
+akad,RI-13,C1,row,False,True,12,12,1.0,full,0,12,0,12,0,0,12,12,False,False,True
+akad,RI-14,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-15,C1,row,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad,RI-16,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-17,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-18,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-19,C1,row,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad,RI-20,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-21,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-22,C1,row,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad,RI-23,C1,row,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad,RI-24,C2,set,False,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-25,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-26,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-27,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-28,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad,RI-29,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+akad,RI-30,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+akad,RI-31,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
+akad,RI-32,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
+akad,RI-33,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-34,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-35,C3,set,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
+akad,RI-36,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
+akad,RI-37,C3,set,True,True,17,17,1.0,full,0,12,0,12,0,0,17,17,False,False,True
+akad,RI-38,C4,multi,True,True,29,29,1.0,full,0,12,0,12,0,0,29,29,False,False,True
+akad,RI-39,C4,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-40,C4,multi,False,True,5,5,1.0,full,0,12,0,12,15,15,5,5,False,False,True
+akad,RI-45,C4,multi,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
+akad,RI-46,C4,multi,False,True,0,0,,not exercised,0,12,0,12,15,15,0,0,False,False,False
+akad,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
+akad,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
+akad,RI-43,C5,multi,False,True,24,24,1.0,full,0,12,0,12,0,0,24,24,False,False,True
+akad,RI-44,C5,multi,True,True,6,6,1.0,full,0,12,0,12,0,0,6,6,False,False,True
