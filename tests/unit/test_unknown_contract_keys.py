@@ -76,12 +76,12 @@ class TestCli:
     def test_check_warns_but_passes(self, tmp_path):
         result = self.runner.invoke(app, ["check", "--contract", str(self._write(tmp_path))])
         assert result.exit_code == 0
-        assert "WARN" in result.output
+        assert "Warning:" in result.output
         assert "freshnes" in result.output
 
     def test_check_strict_fails(self, tmp_path):
         result = self.runner.invoke(app, ["check", "--contract", str(self._write(tmp_path)), "--strict"])
-        assert result.exit_code == 1
+        assert result.exit_code == 2  # invalid contract: exit 2 since #53 (was 1)
         assert "freshnes" in result.output
 
     def test_validate_prints_the_warning(self, tmp_path, tmp_parquet):

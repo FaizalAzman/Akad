@@ -531,7 +531,7 @@ def test_akad_check_fails_on_an_invalid_business_rule(tmp_path):
         "business_rules:\n  - name: r\n    expression: \"amount >>> 0\"\n"
     )
     result = CliRunner().invoke(app, ["check", "--contract", str(path)])
-    assert result.exit_code == 1
+    assert result.exit_code == 2  # invalid contract: exit 2 since #53 (was 1)
 
 
 @pytest.mark.parametrize("sections", [

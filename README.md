@@ -135,6 +135,8 @@ akad validate --contract contracts/sales.yaml --output json
 akad trace --contract contracts/example_financing_book.yaml --format md
 ```
 
+Every command exits `0` on success, `1` on a breach or a breaking change, and `2` on invalid input or when it could not evaluate (missing or invalid contract, unreadable dataset, bad option). `akad --version` prints the version; `akad validate --on-breach warn` reports a breach without failing the job. See the [CLI reference](https://faizalazman.github.io/Akad/docs/cli-reference/) for every option.
+
 `--output json` prints the versioned result format (`schema_version`, `run_id`, every clause), the same dict as `result.to_dict()`; its JSON Schema is [`schemas/result-v1.json`](schemas/result-v1.json).
 
 ```python

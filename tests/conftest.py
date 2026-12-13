@@ -19,6 +19,20 @@ import pytest
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, OverallStatus, ValidationResult
 
+
+@pytest.fixture(autouse=True)
+def _restore_akad_logger():
+    """`akad` CLI runs configure the ``akad`` logger (level and a stderr
+    handler); undo that after each test so later tests see the default."""
+    import logging
+
+    logger = logging.getLogger("akad")
+    level, handlers = logger.level, list(logger.handlers)
+    yield
+    logger.setLevel(level)
+    logger.handlers[:] = handlers
+
+
 # ─── Contract factory ─────────────────────────────────────────────────────────
 
 def make_contract(

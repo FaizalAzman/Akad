@@ -35,11 +35,23 @@ def trace_rows(contract: DataContract) -> list[dict[str, str]]:
     return sorted(rows, key=lambda r: (r["clause"] == "", r["clause"], r["rule"]))
 
 
+# A spreadsheet runs a cell starting with one of these as a formula.
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_cell(value: str) -> str:
+    """*value* with a leading ``'`` if a spreadsheet would read it as a formula."""
+    return "'" + value if value.startswith(_FORMULA_PREFIXES) else value
+
+
 def to_csv(rows: list[dict[str, str]]) -> str:
+    """The rows as CSV. A cell starting with ``= + - @``, a tab or a carriage
+    return gets a leading ``'``, so a spreadsheet shows it as text instead of
+    running it as a formula (rule names and source fields come from the contract)."""
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=COLUMNS, lineterminator="\n")
     writer.writeheader()
-    writer.writerows(rows)
+    writer.writerows({k: _csv_cell(v) for k, v in row.items()} for row in rows)
     return buffer.getvalue()
 
 
