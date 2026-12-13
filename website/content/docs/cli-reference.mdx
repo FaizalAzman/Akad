@@ -74,7 +74,9 @@ Output columns: `clause, doc, ref, status, rule, rule_type, severity, effective_
 
 ## `akad infer` — scaffold a starter contract
 
-Profiles an existing dataset and writes a starter contract YAML with inferred column types, nullability, low-cardinality `allowed_values`, key-like quality rules, and a volume band around the observed row count.
+Profiles an existing dataset and writes a starter contract YAML with inferred column types, nullability, low-cardinality `allowed_values`, key-like quality rules, and a volume band around the observed row count. `--location` can be a Parquet file or a directory (hive partition keys become columns).
+
+The generated contract validates the data it was inferred from. Booleans with nulls are inferred as `boolean`, list columns as `array`, struct and map columns as `struct`. A column that no contract type describes (an object column mixing strings and numbers, or bytes) is written as `string`, and `akad infer` prints a warning naming the column, because that data fails the type check until you convert the column or set its type by hand. A dataset with repeated column names is refused.
 
 ```bash
 akad infer --name daily_sales --location data/daily_sales.parquet \

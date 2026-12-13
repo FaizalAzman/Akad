@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 from sqlalchemy import create_engine, text
 
@@ -19,6 +20,34 @@ def _split_table_name(table_name: str) -> tuple[str | None, str]:
 def _quote_qualified_table(preparer: object, table_name: str) -> str:
     quote = preparer.quote  # type: ignore[attr-defined]
     return ".".join(quote(part) for part in table_name.split("."))
+
+
+def _keep_nullable_integers(df: pd.DataFrame) -> pd.DataFrame:
+    """Undo ``dtype_backend="numpy_nullable"`` for every column except
+    integers and booleans.
+
+    The nullable read keeps an integer column with a NULL as ``Int64`` (the
+    default read turns it into float64, rounding values above 2**53) and a
+    boolean column with a NULL as ``boolean``. Floats and strings go back to
+    the dtypes the default read gives them (float64 with NaN; ``str`` on
+    pandas 3, object on pandas 2), as in the Parquet reader.
+    """
+    columns: dict[int, pd.Series] = {}
+    for position in range(df.shape[1]):
+        s = df.iloc[:, position]
+        dtype = s.dtype
+        if isinstance(dtype, (pd.Float32Dtype, pd.Float64Dtype)):
+            columns[position] = pd.Series(s.to_numpy(dtype="float64", na_value=np.nan), index=s.index, name=s.name)
+        elif isinstance(dtype, pd.StringDtype) and dtype.na_value is pd.NA:
+            # A list lets pandas pick its default string dtype for this version.
+            values = s.to_numpy(dtype=object, na_value=None).tolist()
+            columns[position] = pd.Series(values, index=s.index, name=s.name, dtype=None)
+    if not columns:
+        return df
+    out = df.copy()
+    for position, series in columns.items():
+        out.isetitem(position, series)
+    return out
 
 
 def _resolve_connection(connection_string: str) -> tuple[str, list[str]]:
@@ -41,6 +70,9 @@ def _resolve_connection(connection_string: str) -> tuple[str, list[str]]:
 
 class SQLReader(DataReader):
     def read(self, spec: DatasetSpec) -> pd.DataFrame:
+        """Read the table into pandas. Integer and boolean columns become
+        nullable dtypes (``Int64``, ``boolean``) as in the Parquet reader, so a
+        NULL never turns an integer column into floats."""
         if spec.connection_string is None:
             raise DataReadError("SQL dataset spec is missing 'connection_string'")
         if spec.table_name is None:
@@ -51,7 +83,8 @@ class SQLReader(DataReader):
             engine = create_engine(conn_str)
             schema, table = _split_table_name(spec.table_name)
             with engine.connect() as conn:
-                return pd.read_sql_table(table, conn, schema=schema)
+                df = pd.read_sql_table(table, conn, schema=schema, dtype_backend="numpy_nullable")
+            return _keep_nullable_integers(df)
         except Exception as exc:
             raise DataReadError(
                 f"Cannot read SQL table '{spec.table_name}': {scrub(str(exc), secrets)}"

@@ -12,6 +12,7 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.fs as pafs
 import pyarrow.parquet as pq
 import pytest
 import yaml
@@ -335,11 +336,12 @@ class TestParquetLocation:
         assert "AKIAEXAMPLE" not in str(exc.value)
         assert "SECRETKEY123" not in str(exc.value)
 
-    def test_uri_options_allowed_by_operator(self):
-        fake_fs = MagicMock()
+    def test_uri_options_allowed_by_operator(self, tmp_path):
+        local = tmp_path / "k.parquet"
+        pq.write_table(pa.table({"a": [1]}), local)
         with use_policy(SecurityPolicy(allow_uri_options=True)), \
-             patch("akad.readers.parquet_reader._fs_from_uri", return_value=(fake_fs, "b/k")) as fs, \
-             patch("akad.readers.parquet_reader.pq.read_table", return_value=pa.table({"a": [1]})):
+             patch("akad.readers.parquet_reader._fs_from_uri",
+                   return_value=(pafs.LocalFileSystem(), local.as_posix())) as fs:
             ParquetReader().read(DatasetSpec(format="parquet", location="s3://b/k?region=eu-west-1"))
         fs.assert_called_once()
 

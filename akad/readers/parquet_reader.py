@@ -4,12 +4,13 @@ from pathlib import Path
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.dataset as ds
 import pyarrow.fs as pafs
 import pyarrow.parquet as pq
 
 from akad.models.contract import DatasetSpec
 from akad.policy import current_policy, location_secrets, safe_location, scrub
-from akad.readers.base import DataReader, DataReadError
+from akad.readers.base import DataReader, DataReadError, arrow_to_pandas
 
 
 def _fs_from_uri(uri: str) -> tuple[pafs.FileSystem, str]:
@@ -33,7 +34,23 @@ def _describe(location: str, exc: Exception) -> tuple[str, str]:
     return shown, scrub(detail, location_secrets(location))
 
 
+def _open_dataset(location: str) -> ds.Dataset:
+    """A pyarrow dataset over *location*: one Parquet file, or a directory of
+    them (searched recursively). Directories named ``key=value`` are read as
+    hive partitions: ``key`` becomes a column of the dataset, with its type
+    inferred from the values (``year=2024`` an integer, ``period=2024-06`` a
+    string)."""
+    fs = None
+    target = location
+    if "://" in location:
+        fs, target = _fs_from_uri(location)
+    return ds.dataset(target, filesystem=fs, format="parquet", partitioning="hive")
+
+
 class ParquetReader(DataReader):
+    """Reads one Parquet file, a directory of Parquet files, or a hive-partitioned
+    directory, through ``pyarrow.dataset``."""
+
     def read_arrow(
         self,
         spec: DatasetSpec,
@@ -41,33 +58,26 @@ class ParquetReader(DataReader):
         columns: list[str] | None = None,
         filters: list | None = None,
     ) -> pa.Table:
-        """Read a Parquet file/dataset into a PyArrow Table with optional column pruning and filters."""
+        """Read the dataset into a PyArrow Table, with optional column pruning and
+        filters (pyarrow's DNF filter list, e.g. ``[("period", "=", "2024-06")]``).
+
+        Partition columns count as columns of the dataset for both."""
         location = _checked_location(spec)
         try:
-            fs = None
-            target = location
-            if "://" in location:
-                fs, target = _fs_from_uri(location)
-
+            dataset = _open_dataset(location)
             selected_cols = columns
             if selected_cols is not None:
-                # Intersect with actual file schema so missing columns are reported
-                # by SchemaValidator instead of failing inside PyArrow.
-                schema = pq.read_schema(target, filesystem=fs)
-                available = set(schema.names)
+                # Intersect with the dataset's schema (partition columns included)
+                # so missing columns are reported by SchemaValidator instead of
+                # failing inside PyArrow.
+                names = dataset.schema.names
+                available = set(names)
                 selected_cols = [c for c in selected_cols if c in available]
-                if not selected_cols and schema.names:
+                if not selected_cols and names:
                     # Preserve accurate row count / non-empty frame even when all target columns are missing.
-                    selected_cols = [schema.names[0]]
-
-            kwargs: dict = {}
-            if selected_cols is not None:
-                kwargs["columns"] = selected_cols
-            if filters is not None:
-                kwargs["filters"] = filters
-            if fs is not None:
-                kwargs["filesystem"] = fs
-            return pq.read_table(target, **kwargs)
+                    selected_cols = [names[0]]
+            expression = pq.filters_to_expression(filters) if filters else None
+            return dataset.to_table(columns=selected_cols, filter=expression)
         except Exception as exc:
             shown, detail = _describe(location, exc)
             raise DataReadError(f"Cannot read Parquet at '{shown}': {detail}") from None
@@ -79,13 +89,16 @@ class ParquetReader(DataReader):
         columns: list[str] | None = None,
         filters: list | None = None,
     ) -> pd.DataFrame:
-        return self.read_arrow(spec, columns=columns, filters=filters).to_pandas()
+        """Read the dataset into pandas. Integer and boolean columns become
+        nullable dtypes (``Int64``, ``boolean``), so a null never turns an
+        integer column into floats (see :func:`akad.readers.base.arrow_to_pandas`)."""
+        return arrow_to_pandas(self.read_arrow(spec, columns=columns, filters=filters))
 
     def read_metadata_row_count(self, spec: DatasetSpec) -> int:
-        """Read total row count from Parquet footer metadata without loading column data."""
+        """Total row count from the Parquet footers, without loading column data."""
         location = _checked_location(spec)
         try:
-            return int(pq.ParquetFile(location).metadata.num_rows)
+            return int(_open_dataset(location).count_rows())
         except Exception as exc:
             shown, detail = _describe(location, exc)
             raise DataReadError(f"Cannot read Parquet metadata at '{shown}': {detail}") from None

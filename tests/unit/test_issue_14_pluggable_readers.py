@@ -5,6 +5,9 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pyarrow as pa
+import pyarrow.dataset as ds
+import pyarrow.fs as pafs
+import pyarrow.parquet as pq
 import pytest
 
 from akad.engine import validate
@@ -49,14 +52,17 @@ class TestPluggableReaderRegistry:
 
 
 class TestS3NativeParquetAndIcebergReader:
-    def test_parquet_reader_uses_pyarrow_fs_for_s3_uri(self):
-        fake_fs = MagicMock()
-        fake_table = pa.table({"a": [1, 2, 3]})
-        with patch("akad.readers.parquet_reader._fs_from_uri", return_value=(fake_fs, "bucket/data.parquet")), \
-             patch("akad.readers.parquet_reader.pq.read_table", return_value=fake_table) as read_tbl:
+    def test_parquet_reader_uses_pyarrow_fs_for_s3_uri(self, tmp_path):
+        # A local filesystem stands in for S3: the reader must open the dataset
+        # through the filesystem _fs_from_uri returns for the URI.
+        local = tmp_path / "data.parquet"
+        pq.write_table(pa.table({"a": [1, 2, 3]}), local)
+        fs = pafs.LocalFileSystem()
+        with patch("akad.readers.parquet_reader._fs_from_uri", return_value=(fs, local.as_posix())), \
+             patch("akad.readers.parquet_reader.ds.dataset", wraps=ds.dataset) as open_ds:
             df = ParquetReader().read(DatasetSpec(format="parquet", location="s3://bucket/data.parquet"))
         assert list(df["a"]) == [1, 2, 3]
-        assert read_tbl.call_args.kwargs["filesystem"] is fake_fs
+        assert open_ds.call_args.kwargs["filesystem"] is fs
 
     def test_iceberg_reader_reads_table_and_snapshot_timestamp(self):
         fake_snap = MagicMock()

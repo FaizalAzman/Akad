@@ -7,7 +7,7 @@ import pandas as pd
 
 from akad.models.contract import DatasetSpec
 from akad.policy import catalog_secrets, current_policy, scrub
-from akad.readers.base import DataReader, DataReadError
+from akad.readers.base import DataReader, DataReadError, arrow_to_pandas
 
 
 def _load_iceberg_table(spec: DatasetSpec) -> Any:
@@ -44,7 +44,7 @@ class IcebergReader(DataReader):
             if columns is not None:
                 scan_kwargs["selected_fields"] = tuple(columns)
             scan = table.scan(**scan_kwargs)
-            df: pd.DataFrame = scan.to_arrow().to_pandas()
+            df: pd.DataFrame = arrow_to_pandas(scan.to_arrow())
             return df
         except DataReadError:
             raise

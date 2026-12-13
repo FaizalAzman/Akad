@@ -68,6 +68,11 @@ business_rules:
     key: [order_id]                    # optional: list the violating rows by order_id
 ```
 
+Notes on the `schema` checks:
+
+- `timezone_aware: true` (or `false`) on a `timestamp` column accepts pandas `datetime64[ns, tz]` columns and Arrow-backed ones (`timestamp[us, tz=UTC][pyarrow]`) alike. An Arrow `date32` column is a `date`, not a `timestamp`.
+- A column name that appears more than once in the dataset fails `schema.duplicate_columns` (one clause per name), even in a contract without a `schema` section. Every other check reads the first column of that name, so the duplicate does not hide other breaches.
+
 By default, a failing business rule reports only the number of violating rows. Add `key` (one or more row-identifying columns) to include the offending rows under `violating_keys`:
 
 ```json
@@ -84,12 +89,18 @@ Returned keys are deduplicated, sorted, and capped at 20 per rule (configure via
 | Key | Formats | Meaning |
 |---|---|---|
 | `format` | all | `parquet`, `sql`, `iceberg`, or a format registered with `akad.register_reader()` |
-| `location` | parquet | Local path or URI (`s3://`, `gs://`, `hdfs://`, ...) of a file or directory |
+| `location` | parquet | Local path or URI (`s3://`, `gs://`, `hdfs://`, ...) of a Parquet file, or of a directory of Parquet files (read recursively, hive partitions included) |
 | `connection_string` | sql | SQLAlchemy URL. `${NAME}` placeholders are replaced from environment variables the operator allows |
 | `table_name` | sql, iceberg | Table to read; `schema.table` for SQL, `namespace.table` for Iceberg |
 | `partition_column` | sql | Column whose maximum gives the dataset's freshness |
 | `catalog_name` | iceberg | Catalog defined by the operator in `.pyiceberg.yaml` or `PYICEBERG_CATALOG__*` (default `default`) |
 | `catalog_properties` | iceberg | Extra properties for `pyiceberg.catalog.load_catalog()`. Connection and credential keys need the operator's permission |
+
+### How Parquet data is read
+
+Akad reads Parquet through `pyarrow.dataset`, so `location` can be one file, a directory of files, or a hive-partitioned directory such as `sales/period=2024-06/part-0.parquet`. Each partition key (`period` here) becomes a column: declare it in `schema`, check it in `quality`, or use it as the `periods` column. Its type comes from the values: `year=2024` gives an integer column, `period=2024-06` a string column. When Akad reads only the columns a contract needs, partition columns count like any other column.
+
+Integer and boolean columns arrive as pandas nullable dtypes (`Int64`, `boolean`), whether or not they hold nulls. A null therefore never turns an integer column into floats, so IDs above 2^53 stay distinct and `min_value`/`max_value` compare them exactly. Other types convert as `pyarrow.Table.to_pandas()` converts them. Arrow tables and record batches passed to `validate_dataframe()` convert the same way, and so do the Iceberg reader and the SQL reader (which reads with pandas' `numpy_nullable` backend and keeps it only for integer and boolean columns; floats, strings and timestamps get pandas' default dtypes).
 
 The operator's security policy limits what these keys can reach: which environment variables a connection string can use, which locations a contract can read, and which URI, connection and catalog options it can set. See [Security model](./security.mdx).
 

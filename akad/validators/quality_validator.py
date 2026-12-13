@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus
 from akad.validators.base import Validator
 from akad.validators.percent import percentage, within_percentage
+from akad.validators.schema_validator import first_occurrences
 
 
 class QualityValidator(Validator):
@@ -16,6 +18,8 @@ class QualityValidator(Validator):
         _reader_last_modified: float | None,
     ) -> list[ClauseResult]:
         results: list[ClauseResult] = []
+        # Repeated column names are reported by SchemaValidator; check the first.
+        df = first_occurrences(df)
 
         for rule in contract.quality:
             if rule.column not in df.columns:
@@ -86,6 +90,10 @@ def _check_bound(series: pd.Series, column: str, bound: float, *, is_min: bool) 
         )
     try:
         obs = non_null.min() if is_min else non_null.max()
+        if isinstance(obs, np.integer):
+            # Compare as a Python int: int-to-float comparison is exact there,
+            # while NumPy rounds an int64 above 2**53 to the nearest float first.
+            obs = int(obs)
         passed = bool(obs >= bound) if is_min else bool(obs <= bound)
     except TypeError as exc:
         return ClauseResult(

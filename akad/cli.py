@@ -6,12 +6,16 @@ import sys
 import warnings
 from collections.abc import Iterable
 from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import typer
 
 from akad.contract_loader import load_contract
 from akad.models.contract import DataContract, UnknownContractKeyWarning
 from akad.models.result import OverallStatus, ValidationResult
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 # Force UTF-8 output so the ✓/✗ icons below don't crash on a non-UTF-8
 # console (e.g. the cp1252 default on many Windows setups) — without this,
@@ -104,6 +108,26 @@ def check(
     typer.echo(f"OK  {c.metadata.name} v{c.metadata.version} — contract is valid")
 
 
+def _infer_contract(df: pd.DataFrame, **options: Any) -> DataContract:
+    """Profile *df* into a starter contract, printing the profiler's warnings
+    (columns the contract will not describe correctly) to stderr."""
+    from akad.profiler import ProfilerWarning, generate_contract
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ProfilerWarning)
+        try:
+            contract = generate_contract(df, **options)
+        except ValueError as exc:
+            typer.echo(f"Error: {exc}", err=True)
+            raise typer.Exit(code=2) from exc
+    for w in caught:
+        if issubclass(w.category, ProfilerWarning):
+            typer.echo(f"Warning: {w.message}", err=True)
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    return contract
+
+
 @app.command()
 def infer(
     name:              str = typer.Option(..., "--name", "-n", help="Contract name"),
@@ -124,7 +148,7 @@ def infer(
 
     from akad.models.contract import DatasetSpec
     from akad.policy import SecurityPolicy, use_policy
-    from akad.profiler import contract_to_yaml_dict, generate_contract
+    from akad.profiler import contract_to_yaml_dict
     from akad.readers.parquet_reader import ParquetReader
     from akad.readers.sql_reader import SQLReader
 
@@ -173,7 +197,7 @@ def infer(
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(code=2) from exc
 
-    contract = generate_contract(
+    contract = _infer_contract(
         df,
         name=name,
         dataset_format=dataset_format,
