@@ -59,7 +59,7 @@ Both exceptions subclass `DataContractError` and expose the result via `.result`
 - `akad infer` — profile an existing dataset and scaffold a starter contract YAML
 - `akad diff` — compare two contract versions and flag breaking vs. non-breaking changes
 - `akad check` — validate contract YAML syntax without touching data (`--strict` rejects unknown keys)
-- `akad validate` — run full validation with CI-friendly exit codes (`0` compliant, `1` breach, `2` evaluation error) and optional `--output json`
+- `akad validate` — run full validation with CI-friendly exit codes (`0` compliant, `1` breach, `2` evaluation error or invalid input) and optional `--output json`
 - `akad trace` — export a clause-to-rule regulatory traceability matrix in CSV or Markdown
 
 Continue to [Installation](./installation.mdx) or jump straight to the [Quick Start](./quickstart.mdx).

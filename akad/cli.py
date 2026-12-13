@@ -1,15 +1,28 @@
+"""The ``akad`` command line.
+
+Every command uses one exit-code table:
+
+- ``0``: success (contract valid, dataset compliant, no breaking change, file written);
+- ``1``: the check found a problem (a breach for ``validate``, a breaking change for ``diff``);
+- ``2``: invalid input or could not evaluate (missing or invalid contract, unreadable
+  dataset, unwritable output file, bad option). Errors go to stderr as ``Error: ...``,
+  without a traceback.
+"""
 from __future__ import annotations
 
 import json
+import logging
 import re
 import sys
 import warnings
 from collections.abc import Iterable
+from enum import StrEnum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 
+from akad import __version__
 from akad.contract_loader import load_contract
 from akad.models.contract import DataContract, UnknownContractKeyWarning
 from akad.models.result import OverallStatus, ValidationResult
@@ -17,22 +30,137 @@ from akad.models.result import OverallStatus, ValidationResult
 if TYPE_CHECKING:
     import pandas as pd
 
-# Force UTF-8 output so the ✓/✗ icons below don't crash on a non-UTF-8
-# console (e.g. the cp1252 default on many Windows setups) — without this,
-# typer.echo() raises UnicodeEncodeError instead of printing anything.
-for _stream in (sys.stdout, sys.stderr):
-    if hasattr(_stream, "reconfigure"):
-        _stream.reconfigure(encoding="utf-8", errors="replace")
-
-app = typer.Typer(name="akad", help="Akad — Data Contract Framework CLI", no_args_is_help=True)
+app = typer.Typer(
+    name="akad",
+    help="Akad: Data Contract Framework CLI. Exit codes: 0 success, 1 breach or breaking change, "
+         "2 invalid input or could not evaluate.",
+    no_args_is_help=True,
+)
 
 
-def _load_contract_with_warnings(path: Path) -> tuple[DataContract, list[str]]:
+
+class LogLevel(StrEnum):
+    debug = "debug"
+    info = "info"
+    warning = "warning"
+    error = "error"
+    critical = "critical"
+
+
+class TextOrJson(StrEnum):
+    text = "text"
+    json = "json"
+
+
+class Gate(StrEnum):
+    warn = "warn"
+    fail = "fail"
+
+
+class DatasetFormat(StrEnum):
+    parquet = "parquet"
+    sql = "sql"
+
+
+class TraceFormat(StrEnum):
+    csv = "csv"
+    md = "md"
+
+_LOG_FORMAT = "%(levelname)s %(name)s: %(message)s"
+
+_STRICT_HELP = (
+    "--strict: unknown contract keys (usually typos) are an error. "
+    "--no-strict: they are a warning. Default: the loader's default"
+)
+
+
+def _use_utf8_output() -> None:
+    """Make stdout and stderr UTF-8, so the ✓/✗ icons do not crash on a
+    non-UTF-8 console (the cp1252 default on many Windows setups), where
+    typer.echo() would raise UnicodeEncodeError instead of printing.
+
+    Called by the CLI callback, not at import: importing ``akad.cli`` leaves
+    the streams alone.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            reconfigure(encoding="utf-8", errors="replace")
+
+
+class _SkipReportedRunErrors(logging.Filter):
+    """Drop the engine's run-level error record ("Validation error ...").
+
+    The CLI prints the same error in the result, so at the default log level
+    it would appear twice. ``--log-level info`` or ``debug`` keeps it.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not (record.name == "akad.engine" and getattr(record, "akad_status", None) == OverallStatus.ERROR.value)
+
+
+_HANDLER_NAME = "akad-cli"
+
+
+def _configure_logging(level: str) -> None:
+    """Send the ``akad`` loggers' records at *level* and above to stderr,
+    one line each. Replaces a handler installed by an earlier call."""
+    numeric = getattr(logging, level.upper())
+    logger = logging.getLogger("akad")
+    for old in [h for h in logger.handlers if h.get_name() == _HANDLER_NAME]:
+        logger.removeHandler(old)
+    handler = logging.StreamHandler(sys.stderr)
+    handler.set_name(_HANDLER_NAME)
+    handler.setFormatter(logging.Formatter(_LOG_FORMAT))
+    handler.setLevel(numeric)
+    if numeric > logging.INFO:
+        handler.addFilter(_SkipReportedRunErrors())
+    logger.addHandler(handler)
+    logger.setLevel(numeric)
+
+
+def _print_version(value: bool) -> None:
+    if value:
+        typer.echo(f"akad {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def main(
+    version: bool = typer.Option(  # noqa: ARG001  (handled by its eager callback)
+        False, "--version", callback=_print_version, is_eager=True, help="Print the Akad version and exit",
+    ),
+    log_level: LogLevel = typer.Option(
+        LogLevel.warning, "--log-level", case_sensitive=False,
+        help="Log records of this level and above go to stderr. info adds one line per run (run_id, status, duration)",
+    ),
+) -> None:
+    _use_utf8_output()
+    _configure_logging(log_level.value)
+
+
+def _fail(message: object) -> NoReturn:
+    """Print ``Error: message`` to stderr and exit 2."""
+    typer.echo(f"Error: {message}", err=True)
+    raise typer.Exit(code=2)
+
+
+def _strict_kwargs(strict: bool | None) -> dict[str, Any]:
+    """``strict=`` for the loader only when the flag was given, so the
+    loader's own default applies otherwise."""
+    return {} if strict is None else {"strict": strict}
+
+
+def _load_contract_with_warnings(path: Path, strict: bool | None = None) -> tuple[DataContract, list[str]]:
     """Load a contract, collecting UnknownContractKeyWarnings instead of letting
-    Python print them with a pydantic stack location."""
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always", UnknownContractKeyWarning)
-        contract = load_contract(path)
+    Python print them with a pydantic stack location. Exits 2 if the contract
+    cannot be loaded."""
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", UnknownContractKeyWarning)
+            contract = load_contract(path, **_strict_kwargs(strict))
+    except Exception as exc:  # load_contract raises ContractLoadError; nothing prints a traceback
+        _fail(exc)
     return contract, [str(w.message) for w in caught if issubclass(w.category, UnknownContractKeyWarning)]
 
 
@@ -41,22 +169,44 @@ def _echo_unknown_key_warnings(messages: Iterable[str]) -> None:
         typer.echo(f"Warning: {message}", err=True)
 
 
+def _write_output(path: Path, text: str) -> None:
+    try:
+        path.write_text(text, encoding="utf-8")
+    except OSError as exc:
+        _fail(f"cannot write {path}: {exc}")
+
+
 @app.command()
 def validate(
     contract: Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
-    output:   str  = typer.Option("text", "--output", "-o", help="Output format: text|json"),
+    output:   TextOrJson = typer.Option(TextOrJson.text, "--output", "-o", help="Output format"),
     periods:  str | None = typer.Option(None, "--periods", help="Periods to check, e.g. 2023-12..2024-12 or 2024-06 (contracts with a `periods` section)"),
     max_keys: int  = typer.Option(20, "--max-keys", help="Violating keys reported per rule (0 = all)"),
     redact:   bool | None = typer.Option(
         None, "--redact/--no-redact",
         help="Mask values read from the data in the output. Default: on when AKAD_REDACT_VALUES is 1, true or yes",
     ),
+    on_breach: Gate | None = typer.Option(
+        None, "--on-breach",
+        help="Override the contract's on_breach. warn: a breach is reported and exits 0. "
+             "Default: a breach exits 1, whatever the contract says",
+    ),
+    on_error: Gate | None = typer.Option(
+        None, "--on-error",
+        help="Override the contract's on_error. warn: an evaluation error is reported and exits 0. "
+             "Default: an evaluation error exits 2, whatever the contract says",
+    ),
+    strict: bool | None = typer.Option(None, "--strict/--no-strict", help=_STRICT_HELP),
+    fail_on_skipped: bool = typer.Option(
+        False, "--fail-on-skipped", help="A SKIPPED clause (no rows to check) makes the result a breach",
+    ),
 ) -> None:
     """Validate a dataset against its contract.
 
     Exit codes: 0 compliant, 1 breach, 2 contract or dataset could not be evaluated.
     A result with both failed and errored clauses is a breach: exit 1, with the
-    errored clauses listed. on_breach and on_error do not change the exit code.
+    errored clauses listed. The contract's on_breach and on_error do not change
+    the exit code; --on-breach warn and --on-error warn do (exit 0).
     """
     from akad.sdk import DataContractError, DataContractValidator
     from akad.secrets import redact_result, should_redact
@@ -71,40 +221,40 @@ def validate(
                 periods=periods,
                 max_keys=max_keys,
                 redact_values=redacting,
+                on_breach=on_breach.value if on_breach else None,
+                on_error=on_error.value if on_error else None,
+                fail_on_skipped=fail_on_skipped,
+                **_strict_kwargs(strict),
             )
         _echo_unknown_key_warnings(str(w.message) for w in caught)
         result = validator.validate()
     except DataContractError as exc:
         result = exc.result  # on_breach / on_error: fail — the exit code below still reflects the status
     except Exception as exc:
-        typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
+        _fail(exc)
 
     # validate() returns the raw result to its caller; printing it is sending
     # it out (CI and scheduler logs), so it is redacted first when asked.
     _print_result(redact_result(result) if redacting else result, output)
-    if result.is_breach:
+    if result.is_breach and on_breach != Gate.warn:
         raise typer.Exit(code=1)
-    if result.overall_status == OverallStatus.ERROR:
+    could_not_evaluate = result.overall_status == OverallStatus.ERROR or bool(result.errored_clauses)
+    if could_not_evaluate and on_error != Gate.warn:
         raise typer.Exit(code=2)
 
 
 @app.command()
 def check(
     contract: Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
-    strict:   bool = typer.Option(False, "--strict", help="Fail on unknown keys (usually typos) instead of warning"),
+    strict:   bool | None = typer.Option(None, "--strict/--no-strict", help=_STRICT_HELP),
 ) -> None:
-    """Validate contract YAML syntax without accessing data."""
-    try:
-        c, unknown_keys = _load_contract_with_warnings(contract)
-    except Exception as exc:
-        typer.echo(f"FAIL  {exc}", err=True)
-        raise typer.Exit(code=1) from exc
-    for message in unknown_keys:
-        typer.echo(f"WARN  {message}", err=True)
-    if unknown_keys and strict:
-        typer.echo("FAIL  unknown keys found (--strict)", err=True)
-        raise typer.Exit(code=1)
+    """Validate contract YAML syntax without accessing data.
+
+    Exit codes: 0 valid (unknown keys are printed as warnings unless --strict),
+    2 missing or invalid contract (also unknown keys under --strict).
+    """
+    c, unknown_keys = _load_contract_with_warnings(contract, strict)
+    _echo_unknown_key_warnings(unknown_keys)
     typer.echo(f"OK  {c.metadata.name} v{c.metadata.version} — contract is valid")
 
 
@@ -118,8 +268,7 @@ def _infer_contract(df: pd.DataFrame, **options: Any) -> DataContract:
         try:
             contract = generate_contract(df, **options)
         except ValueError as exc:
-            typer.echo(f"Error: {exc}", err=True)
-            raise typer.Exit(code=2) from exc
+            _fail(exc)
     for w in caught:
         if issubclass(w.category, ProfilerWarning):
             typer.echo(f"Warning: {w.message}", err=True)
@@ -131,18 +280,20 @@ def _infer_contract(df: pd.DataFrame, **options: Any) -> DataContract:
 @app.command()
 def infer(
     name:              str = typer.Option(..., "--name", "-n", help="Contract name"),
-    dataset_format:    str = typer.Option("parquet", "--format", "-f", help="Dataset format: parquet|sql"),
+    dataset_format:    DatasetFormat = typer.Option(DatasetFormat.parquet, "--format", "-f", help="Dataset format"),
     location:          str | None = typer.Option(None, "--location", help="Parquet path (format=parquet)"),
     connection_string: str | None = typer.Option(None, "--connection-string", help="DB connection string (format=sql); not written to the contract"),
     connection_env_var: str | None = typer.Option(None, "--connection-env-var", help="Environment variable the contract reads the connection string from (format=sql, default DATABASE_URL). Without --connection-string, the DSN is read from it"),
     table_name:        str | None = typer.Option(None, "--table-name", help="Table name (format=sql)"),
-    owner_team:        str = typer.Option("TODO", "--owner-team", help="Owner team — fill in before publishing"),
-    owner_email:       str = typer.Option("TODO@example.com", "--owner-email", help="Owner email — fill in before publishing"),
+    owner_team:        str = typer.Option("TODO", "--owner-team", help="Owner team; fill in before publishing"),
+    owner_email:       str = typer.Option("TODO@example.com", "--owner-email", help="Owner email; fill in before publishing"),
     output:            Path | None = typer.Option(None, "--output", "-o", help="Write YAML to this path instead of stdout"),
 ) -> None:
     """Profile a dataset and scaffold a starter contract YAML.
 
     For SQL, the contract gets a ``${VAR}`` placeholder, never the connection string itself.
+
+    Exit codes: 0 contract written, 2 bad options, unreadable dataset or unwritable output file.
     """
     import yaml
 
@@ -153,20 +304,17 @@ def infer(
     from akad.readers.sql_reader import SQLReader
 
     placeholder: str | None = None
-    if dataset_format == "parquet":
+    if dataset_format == DatasetFormat.parquet:
         if not location:
-            typer.echo("Error: --location is required for --format parquet", err=True)
-            raise typer.Exit(code=2)
+            _fail("--location is required for --format parquet")
         spec = DatasetSpec(format="parquet", location=location)
         reader: ParquetReader | SQLReader = ParquetReader()
-    elif dataset_format == "sql":
+    else:  # sql
         if not (connection_string or connection_env_var) or not table_name:
-            typer.echo(
-                "Error: --connection-string and --table-name are required for --format sql "
-                "(or pass --connection-env-var NAME instead of --connection-string)",
-                err=True,
+            _fail(
+                "--connection-string and --table-name are required for --format sql "
+                "(or pass --connection-env-var NAME instead of --connection-string)"
             )
-            raise typer.Exit(code=2)
         placeholder, var_name = _connection_placeholder(connection_string, connection_env_var)
         spec = DatasetSpec(format="sql", connection_string=connection_string or placeholder, table_name=table_name)
         reader = SQLReader()
@@ -184,9 +332,6 @@ def infer(
             f"AKAD_ALLOWED_ENV_VARS={var_name}.",
             err=True,
         )
-    else:
-        typer.echo(f"Error: unsupported format '{dataset_format}' (use parquet or sql)", err=True)
-        raise typer.Exit(code=2)
 
     # The person running `akad infer` typed the location or connection string,
     # so the contract security policy does not apply to this read.
@@ -194,13 +339,12 @@ def infer(
         with use_policy(SecurityPolicy.unrestricted()):
             df = reader.read(spec)
     except Exception as exc:
-        typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
+        _fail(exc)
 
     contract = _infer_contract(
         df,
         name=name,
-        dataset_format=dataset_format,
+        dataset_format=dataset_format.value,
         owner_team=owner_team,
         owner_email=owner_email,
         location=location,
@@ -217,7 +361,7 @@ def infer(
     text = header + body
 
     if output:
-        output.write_text(text, encoding="utf-8")
+        _write_output(output, text)
         typer.echo(f"Wrote starter contract to {output}")
     else:
         typer.echo(text)
@@ -236,8 +380,7 @@ def _connection_placeholder(connection_string: str | None, env_var: str | None) 
         return connection_string, m.group(1)
     name = env_var or _DEFAULT_CONNECTION_ENV_VAR
     if not _PLACEHOLDER.fullmatch(f"${{{name}}}"):
-        typer.echo(f"Error: --connection-env-var {name!r} is not a valid environment variable name", err=True)
-        raise typer.Exit(code=2)
+        _fail(f"--connection-env-var {name!r} is not a valid environment variable name")
     return f"${{{name}}}", name
 
 
@@ -245,21 +388,24 @@ def _connection_placeholder(connection_string: str | None, env_var: str | None) 
 def diff(
     old_contract: Path = typer.Option(..., "--old", help="Old contract YAML path"),
     new_contract: Path = typer.Option(..., "--new", help="New contract YAML path"),
-    output:       str  = typer.Option("text", "--output", "-o", help="Output format: text|json"),
+    output:       TextOrJson = typer.Option(TextOrJson.text, "--output", "-o", help="Output format"),
+    strict:       bool | None = typer.Option(None, "--strict/--no-strict", help=_STRICT_HELP),
 ) -> None:
-    """Compare two contract YAML files and flag breaking vs non-breaking changes."""
+    """Compare two contract YAML files and flag breaking vs non-breaking changes.
+
+    Exit codes: 0 no breaking change, 1 at least one breaking change,
+    2 a contract is missing or invalid.
+    """
     from akad.differ import DiffSeverity, diff_contracts
 
-    try:
-        old, new = load_contract(old_contract), load_contract(new_contract)
-    except Exception as exc:
-        typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
+    old, old_warnings = _load_contract_with_warnings(old_contract, strict)
+    new, new_warnings = _load_contract_with_warnings(new_contract, strict)
+    _echo_unknown_key_warnings([*old_warnings, *new_warnings])
 
     entries = diff_contracts(old, new)
     breaking = [e for e in entries if e.severity == DiffSeverity.BREAKING]
 
-    if output == "json":
+    if output == TextOrJson.json:
         typer.echo(json.dumps([
             {"severity": e.severity.value, "path": e.path, "message": e.message}
             for e in entries
@@ -280,33 +426,33 @@ def diff(
 @app.command()
 def trace(
     contract: Path = typer.Option(..., "--contract", "-c", help="Path to contract YAML"),
-    fmt:      str  = typer.Option("csv", "--format", "-f", help="Output format: csv|md"),
+    fmt:      TraceFormat = typer.Option(TraceFormat.csv, "--format", "-f", help="Output format"),
     output:   Path | None = typer.Option(None, "--output", "-o", help="Write to this path instead of stdout"),
+    strict:   bool | None = typer.Option(None, "--strict/--no-strict", help=_STRICT_HELP),
 ) -> None:
-    """Write the trace matrix of a contract: source clause -> rule -> status."""
+    """Write the trace matrix of a contract: source clause -> rule -> status.
+
+    In CSV, a cell starting with = + - @, a tab or a carriage return gets a
+    leading ' so a spreadsheet does not run it as a formula.
+
+    Exit codes: 0 written, 2 missing or invalid contract or unwritable output file.
+    """
     from akad.trace import to_csv, to_markdown, trace_rows
 
-    if fmt not in ("csv", "md"):
-        typer.echo(f"Error: unsupported format '{fmt}' (use csv or md)", err=True)
-        raise typer.Exit(code=2)
-    try:
-        c, unknown_keys = _load_contract_with_warnings(contract)
-    except Exception as exc:
-        typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(code=2) from exc
+    c, unknown_keys = _load_contract_with_warnings(contract, strict)
     _echo_unknown_key_warnings(unknown_keys)
 
     rows = trace_rows(c)
-    text = to_csv(rows) if fmt == "csv" else to_markdown(rows)
+    text = to_csv(rows) if fmt == TraceFormat.csv else to_markdown(rows)
     if output:
-        output.write_text(text, encoding="utf-8")
+        _write_output(output, text)
         typer.echo(f"Wrote {len(rows)} trace line(s) to {output}")
     else:
         typer.echo(text, nl=False)
 
 
-def _print_result(result: ValidationResult, output: str) -> None:
-    if output == "json":
+def _print_result(result: ValidationResult, output: TextOrJson) -> None:
+    if output == TextOrJson.json:
         # Exactly the library's result format (schemas/result-v1.json).
         typer.echo(json.dumps(result.to_dict(), indent=2))
     else:

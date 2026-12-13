@@ -41,17 +41,20 @@ class TestCheck:
         assert "OK" in result.output
         assert "cli_sales v1.0.0" in result.output
 
-    def test_invalid_yaml_exits_one(self, tmp_path):
+    # Exit 2 for an invalid or missing contract since #53 (was 1), as in validate and diff.
+    def test_invalid_yaml_exits_two(self, tmp_path):
         path = tmp_path / "broken.yaml"
         path.write_text("apiVersion: wrong/version\nkind: Nope\n")
         result = runner.invoke(app, ["check", "--contract", str(path)])
-        assert result.exit_code == 1
+        assert result.exit_code == 2
+        assert result.stderr.startswith("Error: ")
 
-    def test_missing_file_exits_one(self, tmp_path):
+    def test_missing_file_exits_two(self, tmp_path):
         result = runner.invoke(
             app, ["check", "--contract", str(tmp_path / "missing.yaml")]
         )
-        assert result.exit_code == 1
+        assert result.exit_code == 2
+        assert "Error: Contract file not found" in result.stderr
 
 
 class TestValidate:
@@ -167,7 +170,7 @@ class TestInfer:
     def test_rejects_unsupported_format(self):
         result = runner.invoke(app, ["infer", "--name", "x", "--format", "csv"])
         assert result.exit_code == 2
-        assert "unsupported format" in result.output
+        assert "'csv' is not one of 'parquet', 'sql'" in result.output
 
 
 def _write_volume_contract(tmp_path, filename, *, min_rows):
