@@ -33,6 +33,14 @@ result = validator.validate_dataframe(df)      # gated in-memory pandas DataFram
 | `DataContractEvaluationError` | The contract couldn't be evaluated (`ERROR`): unreadable dataset, erroring rule or validator |
 | `DataContractError` | Base class of both; catch it to handle either. `exc.result` holds the full `ValidationResult` |
 
+The exception text names the clauses by type and target, so an orchestrator log (Airflow, Dagster, CI) shows the cause without extra code:
+
+```
+DataContractBreachError: Contract "daily_sales_silver" breached. 4 clause(s) failed: schema.allowed_values(currency_code), quality.duplicate_percentage(sale_id), quality.min_value(amount), business_rule(positive_amount).
+```
+
+Clause names come from the contract, never from the data, so the text is safe to log with redaction on. More than ten clauses are cut off with "and N more". A run-level evaluation error (such as an unreadable dataset) is quoted after "could not be evaluated:". With `redact_values=True`, its exception detail is masked. For values and violating keys, read `exc.result`.
+
 ```python
 from akad import DataContractError
 
