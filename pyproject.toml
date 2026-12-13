@@ -33,7 +33,7 @@ classifiers     = [
 #   2.x. typer 0.13: earlier releases reject `str | None` options.
 dependencies = [
     "pandas>=2.2.2,<4",
-    "pyarrow>=17.0,<25",
+    "pyarrow>=17.0,<27",
     "pydantic>=2.4.2,<3",
     "pyyaml>=6.0,<7",
     "sqlalchemy>=2.0,<3",
