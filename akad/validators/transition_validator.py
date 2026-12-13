@@ -15,7 +15,9 @@ class TransitionValidator(ContextValidator):
     the row of period t-1 (``prev``, which may lie just before the batch). A
     change that matches the rule's ``from``/``to`` and guards is reported when
     it is forbidden, when ``requires`` fails on the later row, or when the
-    required run is too short. Rows without a period are skipped.
+    required run is too short. Rows without a period are skipped. NULL
+    matches NULL in the key, and a state may be NULL: ``from``, ``to`` and
+    ``allowed_transitions`` take ``null``, and NULL to NULL is not a change.
     """
 
     def validate(self, ctx: RuleContext, contract: DataContract) -> list[ClauseResult]:
@@ -29,6 +31,7 @@ class TransitionValidator(ContextValidator):
         ctx.require_columns(rule.dataset, [rule.state])
         state = quote(rule.state)
         both = ctx.scope("cur", cur=(rule.dataset, "cur"), prev=(rule.dataset, "prev"))
+        null_keys: list[tuple[str, list[str]]] = [(rule.dataset, key)]
 
         joins = (
             f"FROM {table} cur JOIN {table} prev ON {same_key('prev', 'cur', key)} "
@@ -47,6 +50,7 @@ class TransitionValidator(ContextValidator):
             ctx.require_columns(rule.dataset, other.on)
             ctx.require_columns(other.dataset, other.on)
             match_scope = ctx.scope(left=(rule.dataset, "cur"), right=(other.dataset, "r"))
+            null_keys += [(rule.dataset, other.on), (other.dataset, other.on)]
             where.append(
                 f"EXISTS (SELECT 1 FROM {other_table} r WHERE {same_key('cur', 'r', other.on)} "
                 f"AND {guard(other.where, ctx.scope('right', right=(other.dataset, 'r')))} "
@@ -92,8 +96,12 @@ class TransitionValidator(ContextValidator):
                 failures.append(f'({evaluable} AND COALESCE(run."__run", 0) < {run.min})')
                 expected_parts.append(f"{run.min} consecutive {ctx.grain}(s) of: {run.cond}")
             where.append(f"({' OR '.join(failures)})")
-            expected = f"{rule.state} {rule.from_} -> {rule.to}: {'; '.join(expected_parts)}"
+            expected = f"{rule.state} {_state(rule.from_)} -> {_state(rule.to)}: {'; '.join(expected_parts)}"
 
         report = [*key, period_name]
         sql = f"SELECT {columns('cur', report)} {joins} WHERE {' AND '.join(where)}"
-        return CompiledRule(sql, report, expected, [rule.dataset])
+        return CompiledRule(sql, report, expected, [rule.dataset], null_keys=null_keys)
+
+
+def _state(value: object) -> str:
+    return "NULL" if value is None else str(value)

@@ -367,6 +367,13 @@ def sql_shift(period_sql: str, grain: str, steps: int) -> str:
     return f"({period_sql} {sign} INTERVAL {abs(amount)} {unit})"
 
 
+def sql_series(first_sql: str, last_sql: str, grain: str) -> str:
+    """A table function giving every period from *first_sql* to *last_sql*
+    (both period starts, both included), one row per period."""
+    size, unit = _STEP[check_grain(grain)]
+    return f"generate_series({first_sql}, {last_sql}, INTERVAL {size} {unit})"
+
+
 def sql_index(period_sql: str, grain: str) -> str:
     """Periods as consecutive integers, so that a gap shows as a jump."""
     grain = check_grain(grain)
@@ -414,6 +421,6 @@ def sql_days_in_period(value_sql: str, grain: str) -> str:
 __all__ = [
     "GRAINS", "Grain", "PeriodParseError",
     "check_grain", "examples", "floor", "format_period", "normalise", "period_start", "shift_date",
-    "sql_days_in_period", "sql_index", "sql_period_end", "sql_period_of", "sql_shift",
+    "sql_days_in_period", "sql_index", "sql_period_end", "sql_period_of", "sql_series", "sql_shift",
     "to_period_start", "unreadable_message", "value_bounds",
 ]

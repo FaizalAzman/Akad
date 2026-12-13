@@ -288,13 +288,19 @@ class MeasureSpec(_ContractModel):
 
     Exactly one of sum / count / min / max names the column, for example
     ``{sum: amount, where: "account == 'ECL_S3'"}``. ``count: "*"`` counts rows.
+
+    NULL values are skipped. If every selected row holds NULL, a sum, min or
+    max is NULL (so the assertion fails), not 0; ``null_as_zero: true`` counts
+    NULL values as 0 instead. A sum over no rows is 0; a min or max over no
+    rows is NULL. ``count`` is never NULL.
     """
 
-    sum:   str | None = None
-    count: str | None = None
-    min:   str | None = None
-    max:   str | None = None
-    where: str | None = None
+    sum:          str | None = None
+    count:        str | None = None
+    min:          str | None = None
+    max:          str | None = None
+    where:        str | None = None
+    null_as_zero: bool = False
 
     @model_validator(mode="after")
     def _one_function(self) -> MeasureSpec:
@@ -303,6 +309,8 @@ class MeasureSpec(_ContractModel):
             raise ValueError("a measure needs exactly one of sum, count, min, max")
         if not (self.function == "count" and self.column == "*"):
             _check_identifiers([self.column], "measure column")
+        if self.null_as_zero and self.function == "count":
+            raise ValueError("null_as_zero applies to sum, min and max; count already skips NULL values")
         _expr("measure", "where", self.where)
         return self
 
@@ -544,6 +552,9 @@ class TransitionRule(RuleMeta):
     row and/or ``requires_run.cond`` has held for ``min`` consecutive months
     ending in the month of the change. ``allowed_transitions`` instead lists
     every permitted change; an empty list makes the column immutable.
+
+    ``from``, ``to`` and the states in ``allowed_transitions`` may be ``null``
+    (a missing state). NULL to NULL is not a change.
     """
 
     dataset:             str = "snapshot"
@@ -555,7 +566,7 @@ class TransitionRule(RuleMeta):
     forbid:              bool = False
     requires:            str | None = None
     requires_run:        RunSpec | None = None
-    allowed_transitions: list[tuple[bool | int | str, bool | int | str]] | None = None
+    allowed_transitions: list[tuple[bool | int | str | None, bool | int | str | None]] | None = None
 
     model_config = {"populate_by_name": True}
 
@@ -563,12 +574,14 @@ class TransitionRule(RuleMeta):
     def _check(self) -> TransitionRule:
         who = f"rule {self.name!r}"
         asserts = self.forbid or self.requires is not None or self.requires_run is not None
+        # `from: null` is a transition from NULL, so "given" is not "not None".
+        given = {"from_", "to"} & self.model_fields_set
         if self.allowed_transitions is not None:
-            if asserts or self.from_ is not None or self.to is not None:
+            if asserts or given:
                 raise ValueError(f"{who}: allowed_transitions cannot be combined with from/to conditions")
         else:
-            if self.from_ is None or self.to is None:
-                raise ValueError(f"{who}: needs from and to (or allowed_transitions)")
+            if len(given) < 2:
+                raise ValueError(f"{who}: needs from and to (or allowed_transitions); write null for a missing state")
             if not asserts:
                 raise ValueError(f"{who}: needs forbid, requires or requires_run")
         _check_identifiers([self.dataset, self.state], who)
