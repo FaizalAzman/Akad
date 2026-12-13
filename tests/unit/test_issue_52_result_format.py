@@ -151,10 +151,10 @@ class TestToDict:
         assert clause["message"] == "structured values"
         json.dumps(result.to_dict(), allow_nan=False)   # strict JSON, no default=
 
-    def test_builtin_display_strings_are_unchanged(self):
-        # Built-in validators report display strings; they pass through as they were.
+    def test_builtin_values_are_structured(self):
+        # Built-in validators report structured values (#87), not display strings.
         clause = next(c for c in _result().to_dict()["clause_results"] if c["clause_type"] == "quality.min_value")
-        assert clause["expected"] == ">= 0.0"
+        assert clause["expected"] == {"min": 0.0}
 
 
 class TestJsonSafe:

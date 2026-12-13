@@ -37,3 +37,14 @@ def percentage(part: int, whole: int) -> float:
     if whole == 0:
         return 0.0 if part == 0 else math.inf
     return part / whole * 100
+
+
+REPORT_DIGITS = 6
+"""Decimal places of the derived numbers in a result's ``observed`` (percentages,
+ages): enough for any display, without float noise such as ``7.000000000000001``."""
+
+
+def reported(value: float) -> float:
+    """*value* rounded to :data:`REPORT_DIGITS` places for a result's ``observed``
+    (infinity stays infinity)."""
+    return round(float(value), REPORT_DIGITS)

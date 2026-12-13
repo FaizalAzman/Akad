@@ -603,7 +603,7 @@ Each rule produces a standard clause result enriched with three optional fields:
 | `source` | The rule's source clause(s), normalized as a list. |
 | `violating_keys` | The keys that violated the rule. |
 
-`violating_keys` is **sorted** and capped at `--max-keys` (default `20`; `0` returns all). The count in `observed` (for example, `"37 violating key(s)"`) always reflects the full count. These fields are omitted when unset, keeping output from older contracts unchanged.
+`violating_keys` is **sorted** and capped at `--max-keys` (default `20`; `0` returns all). The count in `observed` (for example, `{"violating_keys": 37}`) always reflects the full count. These fields are omitted when unset, keeping output from older contracts unchanged.
 
 If a rule cannot execute—due to a missing column, unreadable dataset, missing period configuration, missing DuckDB, or running past `AKAD_RULE_TIMEOUT_SECONDS`—it reports `ERROR` with the cause in `message`. An `ERROR` never counts as a pass and causes the overall run to exit with status `ERROR` (exit code `2`) if no other clause failed. If another clause failed, the status is `BREACH` (exit code `1`) and the errored clause is still listed; `on_error: fail` then still raises `DataContractEvaluationError` in the SDK (unless `on_breach: fail` raises `DataContractBreachError` first).
 
@@ -627,8 +627,8 @@ Months in keys are written `2024-06`.
   "clause_type": "transition_rule",
   "clause_target": "RI-41",
   "status": "FAIL",
-  "expected": "impaired_flag True -> False: never",
-  "observed": "1 violating key(s)",
+  "expected": {"violating_keys": 0, "assertion": "impaired_flag True -> False: never"},
+  "observed": {"violating_keys": 1},
   "message": "Rule \"RI-41\" violated by 1 key(s) [FR22-S10.7]",
   "rule_id": "RI-41",
   "source": [{"doc": "bnm2022financialreporting", "ref": "BNM/RH/PD 032-13", "clause": "FR22-S10.7", "status": "VERIFIED"}],

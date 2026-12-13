@@ -237,7 +237,7 @@ class TestLookupRowId:
         c = clause(run(df, contract(reconciliation_rules=[self.RULE]), datasets={"other": other}), "L")
         assert c.status.value == "FAIL"
         assert c.violating_keys == [{"fid": "A", "period": "2024-06"}]
-        assert c.observed == "1 violating key(s)"
+        assert c.observed == {"violating_keys": 1}
 
 
 # ─── 4. empty groups ─────────────────────────────────────────────────────────
@@ -348,7 +348,7 @@ class TestNullStates:
         result = run(df, contract(transition_rules=rules))
         assert clause(result, "into").violating_keys == [{"fid": "F0", "period": "2024-02"}]
         assert clause(result, "out").violating_keys == [{"fid": "F1", "period": "2024-02"}]
-        assert clause(result, "into").expected.startswith("stage NULL -> A")
+        assert clause(result, "into").expected["assertion"].startswith("stage NULL -> A")
 
     def test_from_or_to_still_required(self) -> None:
         with pytest.raises(ValidationError, match="needs from and to"):

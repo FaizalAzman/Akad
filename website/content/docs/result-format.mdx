@@ -37,16 +37,16 @@ assert same.to_dict() == payload
       "clause_type": "quality.min_value",
       "clause_target": "amount",
       "status": "FAIL",
-      "expected": ">= 0.0",
-      "observed": "-250.0",
+      "expected": {"min": 0.0},
+      "observed": {"min": -250.0},
       "message": "Column \"amount\" min value -250.0 is below 0.0"
     },
     {
       "clause_type": "business_rule",
       "clause_target": "positive_amount",
       "status": "PASS",
-      "expected": "0 violating rows",
-      "observed": "0 violating row(s)",
+      "expected": {"violating_rows": 0, "assertion": "amount > 0"},
+      "observed": {"violating_rows": 0},
       "message": "",
       "rule_id": "positive_amount",
       "source": [{"doc": "sales-policy", "clause": "4.2", "status": "VERIFIED"}],
@@ -74,7 +74,45 @@ Each clause has `clause_type`, `clause_target` (column or rule name, or `null`),
 
 ### `expected` and `observed`
 
-These are JSON values, not always strings. The built-in validators report display strings (`">= 0.0"`, `"25.00%"`), so their output is as before. A custom validator may put numbers, lists, dicts or dates in a `ClauseResult`, and `to_dict()` converts them as follows (the same rules apply to `source` and `violating_keys`):
+Every built-in clause reports both as JSON objects, so a consumer reads numbers instead of parsing text. `expected` holds what the contract asks for; `observed` holds what the data showed. The shape depends on the clause type and is listed below.
+
+Whatever the clause type:
+
+- an `ERROR` clause has `observed` `{"error": "<why it could not be evaluated>"}`;
+- a `SKIPPED` clause has `observed` `{"reason": "<why it was not checked>"}`, sometimes with more keys;
+- `expected` has the same shape for every status of a clause type.
+
+Keys are named after the contract setting where there is one (`max_percentage`, `min_rows`, `max_age_hours`). Where the contract asks for an exact value, `expected` and `observed` use the same key (`{"nulls": 0}` / `{"nulls": 3}`).
+
+| `clause_type` | `expected` | `observed` (PASS, FAIL) |
+|---|---|---|
+| `schema.column_exists` | `{"present": true}` | `{"present": false}` (only reported when the column is missing) |
+| `schema.duplicate_columns` | `{"count": 1}` | `{"count": 3}`: columns with this name (only reported as FAIL) |
+| `schema.column_type` | `{"type": "timestamp"}`, plus `"timezone_aware": true` or `false` for a timestamp column that sets it | `{"dtype": "datetime64[us]"}`: the pandas dtype |
+| `schema.column_nullable` | `{"nulls": 0}` | `{"nulls": 3}` |
+| `schema.allowed_values` | `{"allowed": ["MYR", "USD"]}` | `{"unexpected": ["XYZ"], "count": 1}`: the first 10 values outside the list, in text order, and the number of distinct values outside it |
+| `schema.no_extra_columns` | `{"extra_columns": []}` | `{"extra_columns": ["note"]}` |
+| `quality` | `{"present": true}` | `{"present": false}`: the rule's column is missing. SKIPPED `{"reason": "0 rows"}` when the dataset is empty |
+| `quality.null_percentage`, `quality.duplicate_percentage` | `{"max_percentage": 7.0}` | `{"percentage": 7.0, "count": 7, "total": 100}`: null (or repeated non-null) values out of all rows |
+| `quality.min_value` | `{"min": 0.0}` | `{"min": -250.0}`: the column's smallest value. SKIPPED `{"reason": "all values are null"}` |
+| `quality.max_value` | `{"max": 1000.0}` | `{"max": 77777.5}` |
+| `volume.min_rows` | `{"min_rows": 1000}` | `{"rows": 950}` |
+| `volume.max_rows` | `{"max_rows": 5000000}` | `{"rows": 950}` |
+| `volume.max_drop_percentage`, `volume.max_spike_percentage` | `{"max_percentage": 10.0}` | `{"percentage": 7.0, "previous_period": "2024-01", "previous_rows": 100, "current_period": "2024-02", "current_rows": 93}`. When the previous period has no rows but an earlier one has, `earlier_period` and `earlier_rows` name that one; a rise from 0 rows is `"percentage": "Infinity"`. SKIPPED `{"reason": "no periods section"}`, `{"reason": "no periods"}` or `{"reason": "no earlier rows", "current_period": "2024-02"}` |
+| `freshness` | `{"max_age_hours": 24, "via": "max(updated_at)", "max_future_skew_minutes": 5}`; reading the file time, `{"max_age_hours": 24, "via": "file last-modified time"}` | `{"age_hours": 26.5, "latest": "2026-12-12T00:00:00+00:00"}`: the age of the newest timestamp (negative when every timestamp lies in the future) and that timestamp in UTC; both `null` when `check_column` is missing |
+| `business_rule` | `{"violating_rows": 0, "assertion": "amount > 0"}` | `{"violating_rows": 2}`. SKIPPED `{"reason": "0 rows"}` |
+| `business_rule.error` | as `business_rule` | ERROR only |
+| `row_rule`, `aggregate_rule`, `reconciliation_rule`, `temporal_rule`, `transition_rule` | `{"violating_keys": 0, "assertion": "amount > 0"}`: `assertion` is the rule's assertion as text | `{"violating_keys": 37}`: every violating key, while the `violating_keys` list is capped at `max_keys` |
+| `row_rule.error`, `aggregate_rule.error`, `reconciliation_rule.error`, `temporal_rule.error`, `transition_rule.error` | `{"violating_keys": 0}` | ERROR only |
+| `periods` | `{}` | ERROR only: a dataset's period column holds values that cannot be read |
+| `RuleContext` | `{}` | ERROR only: the datasets could not be loaded for the rule sections |
+| a validator's class name (`SchemaValidator`, `RowValidator` ...) | `{}` | ERROR only: the validator raised an exception |
+
+Numbers stay numbers. Percentages and ages are rounded to 6 decimal places; the counts beside them are exact, so compute an exact share from `count` and `total`. A value read from the data keeps its type: `{"min": 5}` for an integer column, `{"max": "12.50"}` for a decimal column, an ISO 8601 string for a date.
+
+The JSON Schema holds each built-in clause type to these keys (further keys are allowed). Custom validators choose their own `expected` and `observed`.
+
+A custom validator may put numbers, lists, dicts or dates in a `ClauseResult`, and `to_dict()` converts them as follows (the same rules apply to `source` and `violating_keys`):
 
 | Python value | JSON |
 |---|---|
@@ -109,18 +147,25 @@ Akad's own tests validate results against it, and fail if the committed file dif
 - Within `schema_version` 1.x, fields are only **added**, never removed, renamed or retyped. A new optional field raises the minor version (`1.1`).
 - A change that removes or retypes a field would be `2.0`. `ValidationResult.from_dict()` refuses a major version it does not know.
 - Objects in the schema allow further keys, so ignore keys you do not know.
-- The `message` texts are for people and may change in any release. Match on `clause_type`, `clause_target`, `status` and `rule_id` instead.
+- The `message` texts are for people and may change in any release. Match on `clause_type`, `clause_target`, `status` and `rule_id`, and read numbers from `expected` and `observed`.
+- The keys of each built-in clause type's `expected` and `observed` (listed above) are part of the format: within 1.x they are only added to, never removed or renamed.
 - `from_dict()` also reads results written by earlier releases, which had no `schema_version`.
 
 ### Changes from earlier releases
 
 - `to_dict()` gained `schema_version`, `clause_counts`, and always has `run_id` and `duration_ms` (the engine now sets them; before, only `DataContractValidator` did).
-- `expected` and `observed` used to be passed through `str()`. They are now JSON values (see above). Built-in clauses are unchanged; custom validators that put non-string values there now get structured JSON.
+- `expected` and `observed` used to be display strings (`">= 0.0"`, `"1 nulls found"`, `"7.00%"`, `"drop = 7.0% (2024-01: 100 -> 2024-02: 93)"`). Built-in clauses now report the objects listed above, and values from custom validators are converted to JSON instead of passed through `str()`. `message` and the text output of `akad validate` are unchanged, except that a redacted failure message now writes the expected value as in `expected` (`expected min=0.0` where it said `expected >= 0.0`).
 - `akad validate -o json` used to print a reduced shape (`status`, `row_count`, `error_message`, `failed_clauses`, `errored_clauses`). It now prints `to_dict()`: read `overall_status` instead of `status`, and filter `clause_results` by `status` instead of reading `failed_clauses` and `errored_clauses`.
 
 ## Redaction
 
 With redaction on (`--redact`, `redact_values=True` or `AKAD_REDACT_VALUES=1`), `akad validate -o json` prints `redact_result(result).to_dict()`: same shape, values read from the data masked. The result returned by `validate()` is not redacted; pass it through `akad.redact_result` before sending it anywhere. See [Redaction](./sdk-reference.mdx#redaction).
+
+What redaction does to each clause:
+
+- `FAIL` and `ERROR`: `observed` becomes the string `"[REDACTED]"`. The message of a failed clause is rebuilt from the contract (`quality.min_value on "amount" failed: expected min=0.0 (observed values redacted)`); an errored clause's message drops the exception text.
+- `PASS` and `SKIPPED`: `observed` keeps its keys. Counts, shares, dtypes and Akad's own reasons stay (`present`, `dtype`, `nulls`, `count`, `total`, `percentage`, `rows`, `previous_rows`, `current_rows`, `earlier_rows`, `violating_keys`, `violating_rows`, `reason`); every other value that is not empty becomes `"[REDACTED]"`: a column's minimum or maximum, a freshness age and timestamp, a period, an unexpected value. A message that would repeat such a value is rebuilt (`volume.max_drop_percentage skipped: no earlier rows (details redacted)`). A custom validator's `observed` is masked whole, since Akad cannot know what its keys hold.
+- Every clause: the values in `violating_keys` become `"[REDACTED]"`. `expected`, `clause_type`, `clause_target`, `rule_id` and `source` come from the contract and stay.
 
 ## Logging
 

@@ -43,7 +43,7 @@ def need(value: _T | None, what: str) -> _T:
 class CompiledRule:
     sql:         str        # SELECT returning one row per violating key
     key_columns: list[str]  # the columns of that SELECT, in reporting order
-    expected:    str        # what the rule asserts, for the result
+    expected:    str        # what the rule asserts: expected["assertion"] of the result
     # the datasets whose rows without a period the rule skips (it groups them
     # by period); the result says how many rows that was
     skips_unperiodised: list[str] = field(default_factory=list)
@@ -162,6 +162,7 @@ def run_rule(
     """Compile and run one rule. Any failure becomes an ERROR result, and so
     does a rule that runs longer than the context's time limit."""
     watchdog = ctx.watchdog()
+    error_expected = {"violating_keys": 0}
     try:
         with watchdog:
             compiled = compile_rule(rule, ctx)
@@ -180,8 +181,8 @@ def run_rule(
                 clause_type=f"{clause_type}.error",
                 clause_target=rule.name,
                 status=ClauseStatus.ERROR,
-                expected="rule to evaluate",
-                observed=f"timed out after {watchdog.seconds:g} s",
+                expected=error_expected,
+                observed={"error": f"timed out after {watchdog.seconds:g} s"},
                 message=(
                     f'Rule "{rule.name}" was stopped after {watchdog.seconds:g} s, the rule time limit '
                     f"({ENV_RULE_TIMEOUT} or RuleLimits.timeout_seconds). Raise the limit or narrow the rule"
@@ -191,8 +192,8 @@ def run_rule(
             clause_type=f"{clause_type}.error",
             clause_target=rule.name,
             status=ClauseStatus.ERROR,
-            expected="rule to evaluate",
-            observed=f"evaluation failed: {exc}",
+            expected=error_expected,
+            observed={"error": f"evaluation failed: {exc}"},
             message=f'Rule "{rule.name}" could not be evaluated: {exc}',
         ), rule)
 
@@ -209,8 +210,8 @@ def run_rule(
     suffix = f" [{clauses}]" if clauses else ""
     result = ClauseResult.check(
         clause_type, rule.name, total == 0,
-        expected=compiled.expected,
-        observed=f"{total} violating key(s)",
+        expected={"violating_keys": 0, "assertion": compiled.expected},
+        observed={"violating_keys": total},
         fail_message=f'Rule "{rule.name}" violated by {total} key(s){suffix}',
     )
     notes = [

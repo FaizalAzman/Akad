@@ -367,8 +367,8 @@ def _validate_frame(
                 clause_type=type(v).__name__,
                 clause_target=None,
                 status=ClauseStatus.ERROR,
-                expected="validator to complete",
-                observed="validator raised exception",
+                expected={},
+                observed={"error": "validator raised exception"},
                 message=str(exc),
             ))
 
@@ -434,8 +434,8 @@ def unreadable_periods_clause(alias: str, column: str, detail: str) -> ClauseRes
         clause_type="periods",
         clause_target=column if alias == PRIMARY_ALIAS else f"{alias}.{column}",
         status=ClauseStatus.ERROR,
-        expected="every period value readable",
-        observed="unreadable period value(s)",
+        expected={},
+        observed={"error": "unreadable period value(s)"},
         message=(
             f"Dataset {alias!r}: {detail}. Row-level checks and aggregate and reconciliation rules still "
             "check these rows; temporal and transition rules on the dataset cannot run"
@@ -503,8 +503,8 @@ def _run_context_validators(
             clause_type="RuleContext",
             clause_target=None,
             status=ClauseStatus.ERROR,
-            expected="datasets to load into the rule context",
-            observed="context could not be built",
+            expected={},
+            observed={"error": "context could not be built"},
             message=str(exc),
         )]
     column = ctx.period_column
@@ -520,8 +520,8 @@ def _run_context_validators(
                     clause_type=type(cv).__name__,
                     clause_target=None,
                     status=ClauseStatus.ERROR,
-                    expected="validator to complete",
-                    observed="validator raised exception",
+                    expected={},
+                    observed={"error": "validator raised exception"},
                     message=str(exc),
                 ))
     finally:

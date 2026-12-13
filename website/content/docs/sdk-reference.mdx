@@ -106,7 +106,7 @@ result = DataContractValidator(contract_path="contracts/sales.yaml", redact_valu
 send_to_slack(redact_result(result).to_dict())
 ```
 
-The redacted copy masks observed values, violating keys, the messages of failed clauses (rebuilt from the contract: `quality.min_value on "amount" failed: expected >= 0.0 (observed values redacted)`), the exception text of errored clauses, and the detail of a run-level error (`Failed to read dataset: [REDACTED]`). Clause type, target, expected value, rule id and source clauses stay. `dataset_location` comes from the contract and is not masked.
+The redacted copy masks the observed values of every clause (whole for failed and errored clauses; for passed and skipped ones, every value that may come from the data, such as a column minimum or a period, while counts stay), violating keys, the messages of failed clauses (rebuilt from the contract: `quality.min_value on "amount" failed: expected min=0.0 (observed values redacted)`), the exception text of errored clauses, and the detail of a run-level error (`Failed to read dataset: [REDACTED]`). Clause type, target, expected value, rule id and source clauses stay. `dataset_location` comes from the contract and is not masked. [Result format](./result-format.mdx#redaction) lists the details.
 
 Without redaction, Akad still logs only its own reason at ERROR. The full error detail, which can quote paths, SQL or cell values, is at DEBUG, and the result's `error_message` keeps it.
 
@@ -177,13 +177,14 @@ from akad import ClauseResult, ClauseStatus, Validator
 
 class MyValidator(Validator):
     def validate(self, df, contract, reader_last_modified):
-        ok = df["amount"].sum() > 0
+        total = float(df["amount"].sum())
+        ok = total > 0
         return [ClauseResult(
             clause_type="custom.positive_total",
             clause_target="amount",
             status=ClauseStatus.PASS if ok else ClauseStatus.FAIL,
-            expected="> 0",
-            observed=str(df["amount"].sum()),
+            expected={"min_exclusive": 0},
+            observed={"sum": total},
             message="" if ok else "Total amount must be positive",
         )]
 
@@ -192,6 +193,8 @@ DataContractValidator(
     extra_validators=[MyValidator()],
 ).validate()
 ```
+
+Put JSON objects in `expected` and `observed`, as the built-in clauses do (see [Result format](./result-format.mdx#expected-and-observed)). Under redaction a custom clause's `observed` is masked whole, because Akad cannot know which of its keys hold values from the data.
 
 ## `akad.profiler` — programmatic contract inference
 

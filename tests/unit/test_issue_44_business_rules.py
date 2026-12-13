@@ -195,7 +195,7 @@ print(result.clause_results[0].status.value, result.clause_results[0].observed)
     out = subprocess.run(  # noqa: S603
         [sys.executable, "-c", script], capture_output=True, text=True, check=True, timeout=120,
     )
-    assert out.stdout.strip().splitlines()[-1] == "FAIL 2 violating row(s)"
+    assert out.stdout.strip().splitlines()[-1] == "FAIL {'violating_rows': 2}"
 
 
 # ─── 1b. business_rules equal row_rules on random data with NULLs ────────────
@@ -401,7 +401,7 @@ def _override_result(flags: pd.Series) -> Any:
 def test_override_column_accepts_the_documented_flags(flags, violations):
     result = _override_result(flags)
     assert result.status is (ClauseStatus.PASS if violations == 0 else ClauseStatus.FAIL)
-    assert result.observed == f"{violations} violating row(s)"
+    assert result.observed == {"violating_rows": violations}
 
 
 def test_reproducer_r11_g_text_n_is_not_an_override():
@@ -519,7 +519,7 @@ def test_expression_outside_the_grammar_fails_at_load(expression, message):
 def test_multi_line_expressions_are_accepted():
     c = make_contract(business_rules=[{"name": "r", "expression": "a > 0\nor b > 0"}])
     df = pd.DataFrame({"a": [1, -1, -1], "b": [-1, 1, -1]})
-    assert BusinessRuleValidator().validate(df, c, None)[0].observed == "1 violating row(s)"
+    assert BusinessRuleValidator().validate(df, c, None)[0].observed == {"violating_rows": 1}
 
 
 def test_akad_check_fails_on_an_invalid_business_rule(tmp_path):

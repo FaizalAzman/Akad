@@ -51,7 +51,7 @@ def test_reproducer_tolerance_from_the_issue_is_applied():
     }])
     result = BusinessRuleValidator().validate(df, c, None)[0]
     assert result.status is ClauseStatus.FAIL
-    assert result.observed == "1 violating row(s)"
+    assert result.observed == {"violating_rows": 1}
     assert result.violating_keys == [{"id": 3}]
 
 

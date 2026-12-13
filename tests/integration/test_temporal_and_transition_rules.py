@@ -652,7 +652,7 @@ class TestBusinessRuleFields:
         late = pd.DataFrame({"facility_id": ["F1", "F2"], "period": ["2024-01", "2024-03"], "dpd": [50, 50]})
         c = business_clause(late, rule)
         assert c.status.value == "FAIL"
-        assert c.observed == "1 violating row(s)"
+        assert c.observed == {"violating_rows": 1}
 
     def test_effective_from_without_periods_section_is_an_error(self) -> None:
         # effective_from needs the period column; the contract declares none.

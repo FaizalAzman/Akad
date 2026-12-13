@@ -35,12 +35,88 @@ _VALUE_NOTE = (
 )
 _VALUE_TYPES = ["null", "boolean", "number", "string", "array", "object"]
 
+REDACTED = "[REDACTED]"   # akad.secrets.REDACTED (not imported: akad.secrets imports this module)
+
+_RULE_SECTIONS = ("row_rule", "aggregate_rule", "reconciliation_rule", "temporal_rule", "transition_rule")
+_VALIDATOR_CLASSES = (
+    "SchemaValidator", "FreshnessValidator", "VolumeValidator", "QualityValidator", "BusinessRuleValidator",
+    "RowValidator", "AggregateValidator", "ReconciliationValidator", "TemporalValidator", "TransitionValidator",
+)
+_PERCENT_OBSERVED = ("percentage", "count", "total")
+_TREND_OBSERVED = ("percentage", "previous_period", "previous_rows", "current_period", "current_rows")
+
+BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] = {
+    "schema.duplicate_columns":     (("count",), ("count",)),
+    "schema.column_exists":         (("present",), ("present",)),
+    "schema.column_type":           (("type",), ("dtype",)),
+    "schema.column_nullable":       (("nulls",), ("nulls",)),
+    "schema.allowed_values":        (("allowed",), ("unexpected", "count")),
+    "schema.no_extra_columns":      (("extra_columns",), ("extra_columns",)),
+    "quality":                      (("present",), ("present",)),
+    "quality.null_percentage":      (("max_percentage",), _PERCENT_OBSERVED),
+    "quality.duplicate_percentage": (("max_percentage",), _PERCENT_OBSERVED),
+    "quality.min_value":            (("min",), ("min",)),
+    "quality.max_value":            (("max",), ("max",)),
+    "volume.min_rows":              (("min_rows",), ("rows",)),
+    "volume.max_rows":              (("max_rows",), ("rows",)),
+    "volume.max_drop_percentage":   (("max_percentage",), _TREND_OBSERVED),
+    "volume.max_spike_percentage":  (("max_percentage",), _TREND_OBSERVED),
+    "freshness":                    (("max_age_hours", "via"), ("age_hours", "latest")),
+    "business_rule":                (("violating_rows", "assertion"), ("violating_rows",)),
+    "business_rule.error":          (("violating_rows", "assertion"), None),
+    **dict.fromkeys(_RULE_SECTIONS, (("violating_keys", "assertion"), ("violating_keys",))),
+    **{f"{t}.error": (("violating_keys",), None) for t in _RULE_SECTIONS},
+    "periods":                      ((), None),
+    "RuleContext":                  ((), None),
+    **dict.fromkeys(_VALIDATOR_CLASSES, ((), None)),
+}
+"""Every clause type the built-in validators and the engine report: the keys
+its ``expected`` object always has, and the keys its ``observed`` object has
+when the clause passes or fails (``None``: the type is only ever ERROR).
+Whatever the type, ``observed`` is ``{"error": ...}`` for ERROR and
+``{"reason": ...}`` for SKIPPED. The "Result format" docs page describes each one."""
+
+
+def _builtin_clause_rules() -> list[dict[str, Any]]:
+    """``allOf`` of the clause object: the shape of every built-in clause type."""
+    redacted = {"$ref": "#/$defs/redacted"}
+    rules: list[dict[str, Any]] = [{
+        # Every built-in type: observed of ERROR and SKIPPED.
+        "if": {"properties": {"clause_type": {"enum": list(BUILTIN_CLAUSE_TYPES)}}, "required": ["clause_type"]},
+        "then": {"allOf": [
+            _when_status(["ERROR"], {"anyOf": [redacted, {"$ref": "#/$defs/error_observed"}]}),
+            _when_status(["SKIPPED"], {"$ref": "#/$defs/skipped_observed"}),
+        ]},
+    }]
+    for clause_type, (expected, observed) in BUILTIN_CLAUSE_TYPES.items():
+        then: dict[str, Any] = {"properties": {"expected": {"type": "object", "required": list(expected)}}}
+        if observed is None:
+            then["properties"]["status"] = {"const": "ERROR"}
+        else:
+            then["allOf"] = [_when_status(
+                ["PASS", "FAIL"], {"anyOf": [redacted, {"type": "object", "required": list(observed)}]},
+            )]
+        rules.append({
+            "if": {"properties": {"clause_type": {"const": clause_type}}, "required": ["clause_type"]},
+            "then": then,
+        })
+    return rules
+
+
+def _when_status(statuses: list[str], observed: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "if": {"properties": {"status": {"enum": statuses}}, "required": ["status"]},
+        "then": {"properties": {"observed": observed}},
+    }
+
 
 def result_json_schema() -> dict[str, Any]:
     """The JSON Schema (draft 2020-12) of :meth:`ValidationResult.to_dict`, version 1.x.
 
     Objects allow further keys: a minor version (1.1, 1.2 ...) may add
-    fields, and consumers should ignore keys they do not know.
+    fields, and consumers should ignore keys they do not know. Each clause
+    type of :data:`BUILTIN_CLAUSE_TYPES` is held to its shape; other clause
+    types (custom validators) may carry any JSON value.
     """
     major = RESULT_SCHEMA_VERSION.split(".")[0]
     statuses = [s.value for s in ClauseStatus]
@@ -115,8 +191,21 @@ def result_json_schema() -> dict[str, Any]:
                     "clause_type": {"description": "e.g. schema.allowed_values, business_rule", "type": "string"},
                     "clause_target": {"description": "Column or rule name.", "type": ["string", "null"]},
                     "status": {"enum": statuses},
-                    "expected": {"description": "What the contract asks for. " + _VALUE_NOTE, "type": _VALUE_TYPES},
-                    "observed": {"description": "What the data showed. " + _VALUE_NOTE, "type": _VALUE_TYPES},
+                    "expected": {
+                        "description": (
+                            "What the contract asks for: an object for built-in clauses (see allOf). "
+                            + _VALUE_NOTE
+                        ),
+                        "type": _VALUE_TYPES,
+                    },
+                    "observed": {
+                        "description": (
+                            "What the data showed: an object for built-in clauses (see allOf), "
+                            f'or "{REDACTED}" for a failed or errored clause of a redacted result. '
+                            + _VALUE_NOTE
+                        ),
+                        "type": _VALUE_TYPES,
+                    },
                     "message": {"description": "Human-readable explanation; empty for a pass.", "type": "string"},
                     "rule_id": {"description": "Present for rules that carry one.", "type": "string"},
                     "source": {
@@ -130,6 +219,21 @@ def result_json_schema() -> dict[str, Any]:
                         "items": {"type": "object"},
                     },
                 },
+                "allOf": _builtin_clause_rules(),
+            },
+            "redacted": {"description": "observed of a failed or errored clause in a redacted result.",
+                         "const": REDACTED},
+            "error_observed": {
+                "description": "observed of an ERROR clause: why it could not be evaluated.",
+                "type": "object",
+                "required": ["error"],
+                "properties": {"error": {"type": "string"}},
+            },
+            "skipped_observed": {
+                "description": "observed of a SKIPPED clause: why it was not checked.",
+                "type": "object",
+                "required": ["reason"],
+                "properties": {"reason": {"type": "string"}},
             },
         },
     }

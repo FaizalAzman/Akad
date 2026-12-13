@@ -134,8 +134,8 @@ class BusinessRuleValidator(Validator):
                     clause_type="business_rule",
                     clause_target=rule.name,
                     status=ClauseStatus.SKIPPED,
-                    expected="at least one row",
-                    observed="0 rows",
+                    expected=_expected(rule),
+                    observed={"reason": "0 rows"},
                     message=f'Business rule "{rule.name}" skipped: the dataset has no rows',
                 ), rule)
                 for rule in contract.business_rules
@@ -157,8 +157,8 @@ class BusinessRuleValidator(Validator):
                     clause_type="business_rule.error",
                     clause_target=rule.name,
                     status=ClauseStatus.ERROR,
-                    expected="expression to evaluate against every row",
-                    observed=f"evaluation failed: {exc}",
+                    expected=_expected(rule),
+                    observed={"error": f"evaluation failed: {exc}"},
                     message=f'Business rule "{rule.name}" failed to evaluate: {exc}',
                 ), rule))
                 continue
@@ -168,7 +168,7 @@ class BusinessRuleValidator(Validator):
             suffix = f" — {rule.description}" if rule.description else ""
             result = _with_source(ClauseResult.check(
                 "business_rule", rule.name, violations == 0,
-                expected="0 violating rows", observed=f"{violations} violating row(s)",
+                expected=_expected(rule), observed={"violating_rows": violations},
                 fail_message=f'Business rule "{rule.name}" violated by {violations} row(s){suffix}',
             ), rule)
             if rule.key:
@@ -207,6 +207,11 @@ def _violating_keys(df: pd.DataFrame, violated: np.ndarray | pd.Series, key: lis
         {column: _json_value(value) for column, value in zip(key, row, strict=True)}
         for row in rows.itertuples(index=False, name=None)
     ]
+
+
+def _expected(rule: BusinessRule) -> dict[str, Any]:
+    """``expected`` of every clause of *rule*: no violating row, and the expression."""
+    return {"violating_rows": 0, "assertion": rule.expression}
 
 
 def _with_source(result: ClauseResult, rule: BusinessRule) -> ClauseResult:
