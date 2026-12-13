@@ -552,3 +552,24 @@ class TestInferConnectionString:
         ])
         assert result.exit_code == 2
         assert "UNSET_DSN_XYZ" in result.output
+
+
+# ─── policy errors stay readable under redaction ─────────────────────────────
+
+class TestPolicyErrorsAndRedaction:
+    def test_policy_refusal_is_kept_when_redacting(self, monkeypatch):
+        monkeypatch.setenv("AKAD_REDACT_VALUES", "1")
+        monkeypatch.setenv("SOME_DSN", "postgresql://u:pw-secret-value@h/db")
+        contract = _contract({"format": "sql", "table_name": "t", "connection_string": "${SOME_DSN}"})
+        result = DataContractValidator(contract=contract, on_error="warn").validate()
+        assert (result.error_message or "").startswith("Refused by the security policy: ")
+        from akad.secrets import redact_result
+        redacted = redact_result(result)
+        assert "AKAD_ALLOWED_ENV_VARS=SOME_DSN" in (redacted.error_message or "")
+        assert "pw-secret-value" not in repr(redacted)
+
+    def test_other_read_errors_are_still_redacted(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("AKAD_REDACT_VALUES", "1")
+        from akad.secrets import redact_result
+        result = validate(_contract({"format": "parquet", "location": str(tmp_path / "missing.parquet")}))
+        assert redact_result(result).error_message == "Failed to read dataset: [REDACTED]"

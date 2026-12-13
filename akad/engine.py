@@ -11,7 +11,7 @@ import pyarrow as pa
 from akad import metrics
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
-from akad.policy import SecurityPolicy, safe_location, use_policy
+from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
 from akad.readers.registry import get_reader
 from akad.rules.context import RuleContext, RuleLimits, parse_periods, to_month_start
 from akad.secrets import redact_error_message
@@ -81,6 +81,12 @@ def _error_result(contract: DataContract, location: str, now: datetime, message:
         overall_status=OverallStatus.ERROR,
         error_message=message,
     )
+
+
+def _read_error(exc: Exception) -> str:
+    # A policy refusal keeps its own prefix, so redaction leaves its advice visible.
+    prefix = POLICY_REFUSAL if isinstance(exc, SecurityPolicyError) else "Failed to read dataset"
+    return f"{prefix}: {exc}"
 
 
 def _business_rule_columns(expression: str) -> set[str] | None:
@@ -190,7 +196,7 @@ def _validate(
         else:
             df = reader.read(contract.dataset)
     except Exception as exc:
-        return _error_result(contract, location, now, f"Failed to read dataset: {exc}")
+        return _error_result(contract, location, now, _read_error(exc))
 
     try:
         last_modified: float | None = reader.get_last_modified(contract.dataset)

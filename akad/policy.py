@@ -34,6 +34,11 @@ ENV_ALLOW_ICEBERG_CATALOG_OVERRIDES = "AKAD_ALLOW_ICEBERG_CATALOG_OVERRIDES"
 
 REDACTED = "[REDACTED]"
 
+# Prefix of a run-level error caused by the policy. Such messages are built
+# from the contract's own text and the policy, never from data, so redaction
+# keeps them: they say which setting to change.
+POLICY_REFUSAL = "Refused by the security policy"
+
 # Iceberg catalog property keys that make pyiceberg import a class by name.
 # Refused always: no policy setting allows them from a contract.
 _ICEBERG_FORBIDDEN = ("impl",)

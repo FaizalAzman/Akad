@@ -17,10 +17,10 @@ The rules for that come from a **security policy**. The operator sets it. A cont
 
 <Callout type="warn" title="Changed in 3.3.0: ${VAR} interpolation is off by default">
 
-Before 3.3.0, a contract could interpolate any environment variable of the worker into its `connection_string`. From 3.3.0, it can interpolate only the variables the operator allows. A contract that uses `${WAREHOUSE_DSN}` now fails with:
+Before 3.3.0, a contract could interpolate any environment variable of the worker into its `connection_string`. From 3.3.0, it can interpolate only the variables the operator allows. A contract that uses `${WAREHOUSE_DSN}` now reports `ERROR` (exit code `2` from `akad validate`) with:
 
 ```
-dataset.connection_string references ${WAREHOUSE_DSN}, which the security policy does not allow.
+Refused by the security policy: dataset.connection_string references ${WAREHOUSE_DSN}, which the security policy does not allow.
 A contract can read only environment variables the operator allows: set AKAD_ALLOWED_ENV_VARS=WAREHOUSE_DSN
 where Akad runs (comma-separated names or patterns such as DB_*), or pass SecurityPolicy(allowed_env_vars=('WAREHOUSE_DSN',)).
 ```
@@ -100,7 +100,7 @@ The intended setup: the operator defines each catalog in `.pyiceberg.yaml` or `P
 ## Secrets in results, logs and errors
 
 - `ValidationResult.dataset_location` and reader error messages show URIs with credentials and option values replaced: `s3://[REDACTED]@bucket/key?session_token=[REDACTED]`.
-- Policy errors name the field, the variable, option or key, and the setting that allows it. They never quote a variable's value, a credential or an option value.
+- Policy errors start with `Refused by the security policy:` and name the field, the variable, option or key, and the setting that allows it. They never quote a variable's value, a credential or an option value, so redaction (`AKAD_REDACT_VALUES`) leaves them readable.
 - SQL error messages have the connection string and every interpolated value removed. Iceberg error messages have the values of connection and credential keys removed.
 
 Values read from the data are a separate matter: see `redact_values` in the [SDK reference](./sdk-reference.mdx).

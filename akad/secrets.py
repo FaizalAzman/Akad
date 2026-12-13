@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from dataclasses import replace
 
 from akad.models.result import ClauseResult, ClauseStatus, ValidationResult
-from akad.policy import SecurityPolicy, current_policy
+from akad.policy import POLICY_REFUSAL, SecurityPolicy, current_policy
 
 _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
@@ -103,7 +103,10 @@ def _target(c: ClauseResult) -> str:
 
 def _redact_error_message(message: str) -> str:
     """Keep Akad's own prefix of a run-level error ("Failed to read dataset")
-    and drop the exception text after it, which can quote data."""
+    and drop the exception text after it, which can quote data. A security
+    policy refusal is kept whole: it quotes only the contract and the policy."""
+    if message.startswith(f"{POLICY_REFUSAL}: "):
+        return message
     prefix, sep, _ = message.partition(": ")
     return f"{prefix}: {REDACTED}" if sep else REDACTED
 
