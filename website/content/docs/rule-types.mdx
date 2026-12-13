@@ -159,6 +159,22 @@ Notes on the last four functions:
 - `min` and `max` compare two or more values within a single row (distinct from the `min:` and `max:` aggregate measures, which operate across rows). They accept numbers or dates and return `NULL` if any argument is `NULL`; wrap nullable inputs in `coalesce` to provide a fallback.
 - `round` uses half-away-from-zero rounding, with `n` as an integer from `0` to `10`. Use it wherever `tolerance` does not apply, such as inside a guard.
 
+**Text functions** (since 3.4.0). These work in `business_rules` too, with the same results: the SQL sections run them on DuckDB, business rules on PyArrow, and the two are tested against each other, NULLs and non-ASCII text included.
+
+| Function | Meaning | Example |
+|---|---|---|
+| `matches(x, 'regex')` | True if the whole of `x` matches the RE2 regular expression (a full match; write `'.*abc.*'` to search) | `matches(account_no, r'[A-Z]{2}-\d{6}')` |
+| `length(x)` | The number of characters (Unicode code points, not bytes) | `length(trim(name)) >= 2` |
+| `lower(x)`, `upper(x)` | `x` in lower / upper case, per character (Unicode) | `upper(currency) in ('MYR', 'USD')` |
+| `trim(x)` | `x` without leading and trailing ASCII whitespace (space, tab, newline, carriage return, vertical tab, form feed) | `trim(code) == code` |
+| `starts_with(x, 'p')` | True if `x` begins with `p` | `starts_with(account_no, 'MY')` |
+| `ends_with(x, 's')` | True if `x` ends with `s` | `not ends_with(email, '.invalid')` |
+
+- `x` is any text expression; a function applied to a number or a date is an error (the clause reports `ERROR`). The pattern, prefix and suffix are string literals.
+- Each function gives `NULL` for a `NULL` argument, so by the NULL rule `matches(code, '...')` fails on a row whose `code` is `NULL`; write `isnull(code) or matches(code, '...')` to accept it.
+- A pattern uses RE2 syntax (no look-around, no backreferences; see [`quality`](./contract-reference.mdx#quality-nulls-duplicates-bounds-and-value-checks)) and is compiled when the contract loads; an invalid one, or one longer than 1,000 characters, is a contract load error.
+- Expression strings follow Python's string literal rules, so a backslash starts an escape (`'\b'` is a backspace). Write a pattern with backslashes as a raw string, `r'\d+'`, and quote the whole expression in YAML with single quotes or a block scalar (`>-`), not double quotes.
+
 **Prefixes** disambiguate which row or dataset a column belongs to. Unprefixed names resolve according to the table below:
 
 | Where | Prefixes | A bare name means |
@@ -231,7 +247,7 @@ Both express row-level checks and read `NULL` the same way. `business_rules` (in
 
 | | `business_rules` | `row_rules` |
 |---|---|---|
-| Language | Python-like expression: columns, `col('name')`, `and`/`or`/`not` (also `&`, `\|`, `~`), comparisons, `in`, `+ - * / // %`, `isnull`, `notnull`, `abs`, `coalesce` | expression language on this page |
+| Language | Python-like expression: columns, `col('name')`, `and`/`or`/`not` (also `&`, `\|`, `~`), comparisons, `in`, `+ - * / // %`, `isnull`, `notnull`, `abs`, `coalesce`, and the text functions `matches`, `length`, `lower`, `upper`, `trim`, `starts_with`, `ends_with` | expression language on this page |
 | Guard | none (write `not guard or assertion`) | `where`; a `NULL` guard skips the row |
 | Assertion evaluates to `NULL` | counted as a violation | counted as a violation |
 | Rounding | `tolerance` | `tolerance` and `round(x, n)` |

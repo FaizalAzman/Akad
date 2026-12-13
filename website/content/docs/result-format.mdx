@@ -108,6 +108,10 @@ Keys are named after the contract setting where there is one (`max_percentage`, 
 | `quality.null_percentage`, `quality.duplicate_percentage` | `{"max_percentage": 7.0}` | `{"percentage": 7.0, "count": 7, "total": 100}`: null (or repeated non-null) values out of all rows |
 | `quality.min_value` | `{"min": 0.0}` | `{"min": -250.0}`: the column's smallest value. SKIPPED `{"reason": "all values are null"}` |
 | `quality.max_value` | `{"max": 1000.0}` | `{"max": 77777.5}` |
+| `quality.pattern` | `{"pattern": "[A-Z]{3}-[0-9]{4}"}` | `{"count": 3, "total": 100, "unexpected": ["abc-1", ...]}`: rows whose non-null value does not fully match, out of all rows, and up to 10 distinct such values (in text order). SKIPPED `{"reason": "all values are null"}`; ERROR when the column does not hold text |
+| `quality.min_length`, `quality.max_length` | `{"min_length": 3}`, `{"max_length": 40}` | `{"count": 2, "total": 100, "unexpected": [...]}`: rows whose non-null value is shorter (longer), in characters |
+| `quality.unique` | `{"unique": true}` | `{"count": 1, "total": 100, "unexpected": ["C-7"]}`: rows that repeat an earlier non-null value (the count of `quality.duplicate_percentage`), and up to 10 repeated values |
+| `quality.precision` | `{"precision": 12, "scale": 2}` (`precision` is `null` when only `scale` is set) | `{"count": 1, "total": 100, "unexpected": [...]}`: rows whose non-null value does not fit. ERROR when the column does not hold numbers |
 | `distribution` | `{"present": true}` | `{"present": false}`: the entry's column is missing |
 | `distribution.mean`, `distribution.stddev`, `distribution.sum`, `distribution.distinct_count`, `distribution.distinct_ratio` | `{"min": 0.0, "max": 500.0}`: the bounds the contract sets (one or both) | `{"metric": "mean", "value": 212.4, "non_null": 980, "total": 1000}`: the statistic, over the non-null values of all rows. `value` is `null` when the column has no non-null value (the check fails) |
 | `distribution.quantile` | `{"quantile": "p95", "max": 900.0}` | `{"metric": "p95", "value": 871.5, "non_null": 980, "total": 1000}` |
@@ -124,7 +128,7 @@ Keys are named after the contract setting where there is one (`max_percentage`, 
 | `RuleContext` | `{}` | ERROR only: the datasets could not be loaded for the rule sections |
 | a validator's class name (`SchemaValidator`, `RowValidator` ...) | `{}` | ERROR only: the validator raised an exception |
 
-**Checks with a violation limit** (`max_violations` or `max_violation_percentage` on `schema.allowed_values`, `quality.min_value`, `quality.max_value`, `business_rule` and `row_rule`, since 1.1) add keys to the shapes above. `expected` gains the limit, `{"max_violations": 10}` or `{"max_violation_percentage": 0.5}`, for every status. `observed` of a PASS, FAIL or WARN clause gains the rows it counted:
+**Checks with a violation limit** (`max_violations` or `max_violation_percentage` on `schema.allowed_values`, `quality.min_value`, `quality.max_value`, `quality.pattern`, `quality.min_length`, `quality.max_length`, `quality.precision`, `business_rule` and `row_rule`, since 1.1) add keys to the shapes above. `expected` gains the limit, `{"max_violations": 10}` or `{"max_violation_percentage": 0.5}`, for every status. `observed` of a PASS, FAIL or WARN clause gains the rows it counted:
 
 ```json
 {
@@ -185,7 +189,7 @@ Akad's own tests validate results against it, and fail if the committed file dif
 
 ### Changes from earlier releases
 
-- **1.1 (Akad 3.4.0):** the clause status `WARN` (a failed check set to `on_fail: warn`) and its count in `clause_counts`; the violation-limit keys of `expected` and `observed` described above; the `distribution` and `distribution.*` clause types. A 1.0 payload is valid 1.1: the schema does not require `WARN` in `clause_counts`. A consumer that validates with the 1.0 schema rejects 1.1 payloads, because that schema allows only the four 1.0 statuses: use `schemas/result-v1.json` from 3.4.0 or later.
+- **1.1 (Akad 3.4.0):** the clause status `WARN` (a failed check set to `on_fail: warn`) and its count in `clause_counts`; the violation-limit keys of `expected` and `observed` described above; the clause types `quality.pattern`, `quality.min_length`, `quality.max_length`, `quality.unique` and `quality.precision`; the `distribution` and `distribution.*` clause types. A 1.0 payload is valid 1.1: the schema does not require `WARN` in `clause_counts`. A consumer that validates with the 1.0 schema rejects 1.1 payloads, because that schema allows only the four 1.0 statuses: use `schemas/result-v1.json` from 3.4.0 or later.
 
 - `to_dict()` gained `schema_version`, `clause_counts`, and always has `run_id` and `duration_ms` (the engine now sets them; before, only `DataContractValidator` did).
 - `expected` and `observed` used to be display strings (`">= 0.0"`, `"1 nulls found"`, `"7.00%"`, `"drop = 7.0% (2024-01: 100 -> 2024-02: 93)"`). Built-in clauses now report the objects listed above, and values from custom validators are converted to JSON instead of passed through `str()`. `message` and the text output of `akad validate` are unchanged, except that a redacted failure message now writes the expected value as in `expected` (`expected min=0.0` where it said `expected >= 0.0`).

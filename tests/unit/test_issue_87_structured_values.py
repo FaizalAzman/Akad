@@ -121,6 +121,26 @@ def _quality_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]
     return engine.validate_dataframe(df, contract), ["987654", "123456789", "424242"]
 
 
+def _quality_rows_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
+    """The row-level quality checks of #57: each one fails, passes, errors or skips."""
+    df = pd.DataFrame({
+        "code": ["AB-1", "SENTINEL-PAT-3K", "AB-2", None],
+        "dup": ["SENTINEL-DUP-9Z", "SENTINEL-DUP-9Z", "x", None],
+        "amt": [1.25, 31337.12345, None, 2.0],
+        "num": [1, 2, 3, 4],
+        "blank": [None, None, None, None],
+    })
+    contract = _contract(quality=[
+        {"column": "code", "pattern": "AB-[0-9]", "min_length": 5, "max_length": 10},
+        {"column": "code", "pattern": "AB-[0-9]", "max_violations": 1, "on_fail": "warn"},
+        {"column": "dup", "unique": True},
+        {"column": "amt", "precision": 5, "scale": 2},
+        {"column": "num", "pattern": "[0-9]+", "unique": True},   # ERROR: not text; unique passes
+        {"column": "blank", "max_length": 3},                    # SKIPPED: all null
+    ])
+    return engine.validate_dataframe(df, contract), ["SENTINEL-PAT-3K", "SENTINEL-DUP-9Z", "31337.12345"]
+
+
 def _distribution_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
     df = pd.DataFrame({
         "amt": [LOW, HIGH, None, LOW],
@@ -281,6 +301,7 @@ CASES: dict[str, Case] = {
     "compat": _compat_case,
     "schema": _schema_case,
     "quality": _quality_case,
+    "quality_rows": _quality_rows_case,
     "distribution": _distribution_case,
     "empty": _empty_case,
     "volume": _volume_case,

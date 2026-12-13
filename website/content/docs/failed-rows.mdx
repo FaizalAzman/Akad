@@ -33,6 +33,8 @@ Only row-level checks say which rows failed them. The others (freshness, volume,
 | `schema.allowed_values` | Rows whose value is not allowed (NULL is allowed) |
 | `schema.column_type` | In a column of Python objects (`object` dtype), rows whose value has the wrong Python type for `string`, `boolean`, `decimal`, `date`, `array` or `struct`. When the column's dtype is wrong as a whole (a `float64` column declared `string`), no row is named |
 | `quality.min_value`, `quality.max_value` | Rows whose value is below the minimum or above the maximum |
+| `quality.pattern`, `quality.min_length`, `quality.max_length`, `quality.precision` | Rows whose non-null value does not match the pattern, is too short or too long, or does not fit the precision and scale |
+| `quality.unique` | When the check fails, every row whose non-null value occurs more than once, the first occurrence too |
 | `quality.max_null_percentage` | When the check fails, every row with a NULL in the column |
 | `quality.max_duplicate_percentage` | When the check fails, every row whose non-null value occurs more than once, the first occurrence too: Akad cannot tell which one is right |
 | `business_rules` | Rows on which the expression does not hold. NULL counts as not holding. Overridden rows and periods the rule is not in force for are not named |

@@ -44,11 +44,15 @@ _VALIDATOR_CLASSES = (
     "RowValidator", "AggregateValidator", "ReconciliationValidator", "TemporalValidator", "TransitionValidator",
 )
 _PERCENT_OBSERVED = ("percentage", "count", "total")
+_ROWS_OBSERVED = ("count", "total", "unexpected")   # the row-level quality checks (3.4.0)
 LIMIT_EXPECTED = ("max_violations", "max_violation_percentage")
 """``expected`` keys of a check that sets a violation limit (one of them)."""
 LIMIT_OBSERVED = ("violating_rows", "total_rows", "percentage")
 """``observed`` keys a check with a violation limit adds when it passes, fails or warns."""
-LIMIT_CLAUSE_TYPES = ("schema.allowed_values", "quality.min_value", "quality.max_value", "business_rule", "row_rule")
+LIMIT_CLAUSE_TYPES = (
+    "schema.allowed_values", "quality.min_value", "quality.max_value", "quality.pattern", "quality.min_length",
+    "quality.max_length", "quality.precision", "business_rule", "row_rule",
+)
 """The clause types whose check can set a violation limit."""
 _JUDGED = ["PASS", "FAIL", "WARN"]   # statuses whose observed is the check's own object
 _CLAUSE_COUNTS_SINCE_1_0 = ("PASS", "FAIL", "SKIPPED", "ERROR")
@@ -71,6 +75,11 @@ BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] 
     "quality.duplicate_percentage": (("max_percentage",), _PERCENT_OBSERVED),
     "quality.min_value":            (("min",), ("min",)),
     "quality.max_value":            (("max",), ("max",)),
+    "quality.pattern":              (("pattern",), _ROWS_OBSERVED),
+    "quality.min_length":           (("min_length",), _ROWS_OBSERVED),
+    "quality.max_length":           (("max_length",), _ROWS_OBSERVED),
+    "quality.unique":               (("unique",), _ROWS_OBSERVED),
+    "quality.precision":            (("precision", "scale"), _ROWS_OBSERVED),
     "distribution":                 (("present",), ("present",)),
     **dict.fromkeys(_DISTRIBUTION_BOUNDED, ((), _DISTRIBUTION_OBSERVED)),
     "distribution.quantile":        (("quantile",), _DISTRIBUTION_OBSERVED),

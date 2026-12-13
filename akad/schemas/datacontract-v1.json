@@ -1167,7 +1167,7 @@
     },
     "QualityRule": {
       "additionalProperties": false,
-      "description": "Quality checks on one column. ``on_fail`` applies to every check of the\nentry (give a column two entries for two levels). ``max_violations`` /\n``max_violation_percentage`` let up to that many rows (or that share of\nall rows) lie outside ``min_value`` / ``max_value``.",
+      "description": "The checks on the values of one column.\n\nShares of rows (``max_null_percentage``, ``max_duplicate_percentage``),\nbounds (``min_value``, ``max_value``) and, since 3.4.0, row-level checks\nof each non-null value: ``pattern`` (an RE2 regular expression the whole\nvalue must match), ``min_length`` / ``max_length`` (in characters),\n``unique`` (no non-null value repeats; NULLs are not compared, as in\n``max_duplicate_percentage``) and ``precision`` / ``scale`` (the value\nfits ``DECIMAL(precision, scale)``: at most ``scale`` digits after the\ndecimal point and ``precision - scale`` before it; ``scale`` alone limits\nthe digits after the point only). NULL values are never violations here:\n``max_null_percentage`` and ``schema`` ``nullable`` govern them.\n\n``on_fail`` applies to every check of the entry (give a column two\nentries for two levels). ``max_violations`` / ``max_violation_percentage``\nlet up to that many rows (or that share of all rows) fail each of\n``min_value``, ``max_value``, ``pattern``, ``min_length``, ``max_length``\nand ``precision`` / ``scale``.",
       "properties": {
         "column": {
           "title": "Column",
@@ -1184,6 +1184,19 @@
           ],
           "default": null,
           "title": "Max Duplicate Percentage"
+        },
+        "max_length": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Length"
         },
         "max_null_percentage": {
           "anyOf": [
@@ -1236,6 +1249,19 @@
           "default": null,
           "title": "Max Violations"
         },
+        "min_length": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Length"
+        },
         "min_value": {
           "anyOf": [
             {
@@ -1256,6 +1282,51 @@
           ],
           "title": "On Fail",
           "type": "string"
+        },
+        "pattern": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pattern"
+        },
+        "precision": {
+          "anyOf": [
+            {
+              "maximum": 76,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Precision"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "maximum": 76,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Scale"
+        },
+        "unique": {
+          "default": false,
+          "title": "Unique",
+          "type": "boolean"
         }
       },
       "required": [
