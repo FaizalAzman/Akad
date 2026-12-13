@@ -276,29 +276,85 @@ class VolumeSpec(_OmitUnsetExtras):
     on_fail:              OnFail = "fail"
 
 
-class QualityRule(_OmitUnsetExtras):
-    """Quality checks on one column. ``on_fail`` applies to every check of the
-    entry (give a column two entries for two levels). ``max_violations`` /
-    ``max_violation_percentage`` let up to that many rows (or that share of
-    all rows) lie outside ``min_value`` / ``max_value``."""
+#: The largest decimal precision a quality rule accepts (Arrow's decimal256).
+MAX_DECIMAL_PRECISION = 76
 
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("on_fail", *_LIMIT_FIELDS)
+
+class QualityRule(_OmitUnsetExtras):
+    """The checks on the values of one column.
+
+    Shares of rows (``max_null_percentage``, ``max_duplicate_percentage``),
+    bounds (``min_value``, ``max_value``) and, since 3.4.0, row-level checks
+    of each non-null value: ``pattern`` (an RE2 regular expression the whole
+    value must match), ``min_length`` / ``max_length`` (in characters),
+    ``unique`` (no non-null value repeats; NULLs are not compared, as in
+    ``max_duplicate_percentage``) and ``precision`` / ``scale`` (the value
+    fits ``DECIMAL(precision, scale)``: at most ``scale`` digits after the
+    decimal point and ``precision - scale`` before it; ``scale`` alone limits
+    the digits after the point only). NULL values are never violations here:
+    ``max_null_percentage`` and ``schema`` ``nullable`` govern them.
+
+    ``on_fail`` applies to every check of the entry (give a column two
+    entries for two levels). ``max_violations`` / ``max_violation_percentage``
+    let up to that many rows (or that share of all rows) fail each of
+    ``min_value``, ``max_value``, ``pattern``, ``min_length``, ``max_length``
+    and ``precision`` / ``scale``.
+    """
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = (
+        "on_fail", *_LIMIT_FIELDS, "pattern", "min_length", "max_length", "unique", "precision", "scale",
+    )
 
     column:                   str
     max_null_percentage:      float | None = None
     max_duplicate_percentage: float | None = None
     min_value:                float | None = None
     max_value:                float | None = None
+    pattern:                  str | None = None
+    min_length:               int | None = Field(None, ge=0)
+    max_length:               int | None = Field(None, ge=0)
+    unique:                   bool = False
+    precision:                int | None = Field(None, ge=1, le=MAX_DECIMAL_PRECISION)
+    scale:                    int | None = Field(None, ge=0, le=MAX_DECIMAL_PRECISION)
     on_fail:                  OnFail = "fail"
     max_violations:           int | None = Field(None, ge=0)
     max_violation_percentage: float | None = Field(None, ge=0, le=100, allow_inf_nan=False)
 
+    @field_validator("pattern")
+    @classmethod
+    def _check_pattern(cls, v: str | None) -> str | None:
+        if v is not None:
+            from akad.rules.regex import check_pattern
+
+            check_pattern(v)
+        return v
+
+    @property
+    def has_row_checks(self) -> bool:
+        """True if the entry sets a check that counts violating rows (the
+        checks ``max_violations`` / ``max_violation_percentage`` apply to)."""
+        return any(
+            v is not None
+            for v in (self.min_value, self.max_value, self.pattern, self.min_length, self.max_length, self.scale)
+        )
+
     @model_validator(mode="after")
     def _check_limits(self) -> QualityRule:
+        who = f"quality rule on {self.column!r}"
         _check_violation_limits(
-            self, f"quality rule on {self.column!r}",
-            self.min_value is not None or self.max_value is not None, "min_value or max_value",
+            self, who, self.has_row_checks,
+            "one of min_value, max_value, pattern, min_length, max_length, scale",
         )
+        if self.min_length is not None and self.max_length is not None and self.min_length > self.max_length:
+            raise ValueError(f"{who}: min_length ({self.min_length}) is greater than max_length ({self.max_length})")
+        if self.precision is not None:
+            if self.scale is None:
+                raise ValueError(
+                    f"{who}: precision needs scale (the number of digits after the decimal point); "
+                    "write scale: 0 for whole numbers"
+                )
+            if self.scale > self.precision:
+                raise ValueError(f"{who}: scale ({self.scale}) is greater than precision ({self.precision})")
         return self
 
 

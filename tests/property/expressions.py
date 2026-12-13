@@ -20,6 +20,7 @@ SQL engine then agree on the last bit, and a difference is a real one.
 from __future__ import annotations
 
 import operator
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
@@ -210,6 +211,51 @@ def _membership(a: Expr, items: list[Expr], negate: bool) -> Expr:
     return Expr(f"({a.text} {keyword} ({', '.join(i.text for i in items)},))", "bool", fn)
 
 
+# ─── text functions (#57) ────────────────────────────────────────────────────
+
+# akad.rules.text.TRIM_CHARACTERS, written out: the oracle knows nothing about Akad.
+_TRIM = " \t\n\r\x0b\x0c"
+
+# Patterns that mean the same in RE2 and Python's re (no \w, \d or \s, whose
+# classes differ), so the oracle can use re.fullmatch.
+PATTERNS = ["A.*", "[AB]+", ".", "", ".*é.*", "(A|B)?中", "[^A]*", " *A", r"\x00?A", "(?i)a.?", "[é中]{1,2}"]
+
+_TEXT_MAP = {"lower": str.lower, "upper": str.upper, "trim": lambda v: v.strip(_TRIM)}
+
+
+def _text_map(name: str, a: Expr) -> Expr:
+    fn = _TEXT_MAP[name]
+
+    def apply(row: Row, tol: Tol | None) -> Any:
+        value = a(row, tol)
+        return None if value is None else fn(value)
+
+    return Expr(f"{name}({a.text})", "str", apply)
+
+
+def _length(a: Expr) -> Expr:
+    def apply(row: Row, tol: Tol | None) -> Any:
+        value = a(row, tol)
+        return None if value is None else len(value)
+
+    return Expr(f"length({a.text})", "num", apply)
+
+
+def _text_predicate(name: str, a: Expr, argument: str) -> Expr:
+    tests: dict[str, Callable[[str], bool]] = {
+        "matches": lambda v: re.fullmatch(argument, v) is not None,
+        "starts_with": lambda v: v.startswith(argument),
+        "ends_with": lambda v: v.endswith(argument),
+    }
+    test = tests[name]
+
+    def apply(row: Row, tol: Tol | None) -> bool | None:
+        value = a(row, tol)
+        return None if value is None else test(value)
+
+    return Expr(f"{name}({a.text}, {argument!r})", "bool", apply)
+
+
 def _null_test(name: str, a: Expr) -> Expr:
     def fn(row: Row, tol: Tol | None) -> bool:
         missing = a(row, tol) is None
@@ -256,13 +302,15 @@ class Grammar:
     @st.composite
     def _num(draw: st.DrawFn, self: Grammar, depth: int) -> Expr:  # noqa: N805
         # arithmetic is listed three times: it is where the evaluators differ most
-        choices = ["leaf"] if depth <= 0 else ["leaf", "arith", "arith", "arith", "neg", "coalesce"]
+        choices = ["leaf"] if depth <= 0 else ["leaf", "arith", "arith", "arith", "neg", "coalesce", "length"]
         if depth > 0 and self.rich:
             choices += ["min_max", "round"]
         choice = draw(st.sampled_from(choices))
         if choice == "leaf":
             which = draw(st.sampled_from(["x", "y", "literal"]))
             return draw(num_literals) if which == "literal" else self.column(draw, which)
+        if choice == "length":
+            return _length(draw(self._str(depth - 1)))
         sub = self._num(depth - 1)
         if choice == "arith":
             return _binary(draw(st.sampled_from(sorted(_ARITH))), draw(sub), draw(sub))
@@ -277,11 +325,13 @@ class Grammar:
 
     @st.composite
     def _str(draw: st.DrawFn, self: Grammar, depth: int) -> Expr:  # noqa: N805
-        choices = ["leaf"] if depth <= 0 else ["leaf", "coalesce"] + (["min_max"] if self.rich else [])
+        choices = ["leaf"] if depth <= 0 else ["leaf", "coalesce", "text_map"] + (["min_max"] if self.rich else [])
         choice = draw(st.sampled_from(choices))
         if choice == "leaf":
             return draw(str_literals) if draw(st.booleans()) else self.column(draw, "s")
         sub = self._str(depth - 1)
+        if choice == "text_map":
+            return _text_map(draw(st.sampled_from(sorted(_TEXT_MAP))), draw(sub))
         if choice == "coalesce":
             return _coalesce(draw(st.lists(sub, min_size=2, max_size=3)))
         return _min_max(draw(st.sampled_from(["min", "max"])), draw(st.lists(sub, min_size=2, max_size=2)))
@@ -290,7 +340,7 @@ class Grammar:
     def _bool(draw: st.DrawFn, self: Grammar, depth: int) -> Expr:  # noqa: N805, C901 - one branch per rule
         choices = [
             "leaf", "compare_num", "compare_num", "compare_num", "chain", "in_num",
-            "compare_str", "in_str", "null_test",
+            "compare_str", "in_str", "null_test", "text_predicate",
         ]
         if depth > 0:
             choices += ["not", "logic", "logic", "eq_bool"]
@@ -310,6 +360,10 @@ class Grammar:
             return _comparison(draw(ops), draw(text), draw(text), False)
         if choice == "in_str":
             return _membership(draw(text), draw(st.lists(str_literals, min_size=1, max_size=3)), draw(st.booleans()))
+        if choice == "text_predicate":
+            name = draw(st.sampled_from(["matches", "starts_with", "ends_with"]))
+            argument = draw(st.sampled_from(PATTERNS)) if name == "matches" else draw(texts)
+            return _text_predicate(name, draw(text), argument)
         if choice == "null_test":
             kind = draw(st.sampled_from(["num", "str", "bool"]))
             operand = draw(num) if kind == "num" else draw(text) if kind == "str" else self.column(draw, "f")
