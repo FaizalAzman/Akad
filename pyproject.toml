@@ -56,10 +56,17 @@ rules = [
 iceberg = [
     "pyiceberg[pyarrow]>=0.10,<1",
 ]
+# pip install akad-framework[polars]  — polars.DataFrame / LazyFrame input to
+# validate_dataframe() (converted to Arrow; 1.0 is the first release with the
+# stable to_arrow(compat_level=...) and LazyFrame.collect_schema() Akad uses)
+polars = [
+    "polars>=1.0,<3",
+]
 # pip install akad-framework[all]  — everything
 all = [
     "akad-framework[rules]",
     "akad-framework[iceberg]",
+    "akad-framework[polars]",
 ]
 
 [project.scripts]

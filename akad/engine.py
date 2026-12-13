@@ -6,11 +6,12 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Any, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
 import pandas as pd
 import pyarrow as pa
 
+from akad import polars_input
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
@@ -71,6 +72,16 @@ _CONTEXT_VALIDATORS: list[ContextValidator] = [
 Periods = str | tuple[Any, Any] | None
 TabularInput: TypeAlias = pd.DataFrame | pa.Table | pa.RecordBatch
 
+# What validate_dataframe() accepts: TabularInput, or a Polars DataFrame or
+# LazyFrame (the optional [polars] extra). Polars is never imported at run
+# time; its frames are recognised by module name (akad.polars_input).
+if TYPE_CHECKING:
+    import polars as pl
+
+    FrameInput: TypeAlias = TabularInput | pl.DataFrame | pl.LazyFrame
+else:
+    FrameInput: TypeAlias = TabularInput
+
 
 def _to_dataframe(data: TabularInput, columns: list[str] | set[str] | None = None) -> pd.DataFrame:
     """*data* as a DataFrame. Arrow input is converted once; with *columns*
@@ -89,7 +100,10 @@ def _to_dataframe(data: TabularInput, columns: list[str] | set[str] | None = Non
             # schema check, so such a table is converted whole.
             data = data.select([n for n in names if n in wanted] or names[:1])
         return arrow_to_pandas(data)
-    raise TypeError(f"Expected pandas DataFrame, pyarrow Table, or RecordBatch, got {type(data).__name__}")
+    raise TypeError(
+        "Expected a pandas DataFrame, pyarrow Table or RecordBatch, or polars DataFrame or LazyFrame, "
+        f"got {type(data).__name__}"
+    )
 
 
 # The run in progress, so that log records deep in the engine carry its id.
@@ -335,13 +349,13 @@ def _validate(
 
 
 def validate_dataframe(
-    df: TabularInput,
+    df: FrameInput,
     contract: DataContract,
     extra_validators: list | None = None,
     reader_last_modified: float | None = None,
     _now: datetime | None = None,
     *,
-    datasets: dict[str, TabularInput] | None = None,
+    datasets: dict[str, FrameInput] | None = None,
     periods: Periods = None,
     max_keys: int = 20,
     _load_errors: dict[str, str] | None = None,
@@ -350,7 +364,8 @@ def validate_dataframe(
     _run: Run | None = None,
     _volume_frame: pd.DataFrame | None = None,
 ) -> ValidationResult:
-    """Run all validators against a pre-loaded DataFrame or PyArrow Table/RecordBatch.
+    """Run all validators against a pre-loaded pandas DataFrame, PyArrow
+    Table/RecordBatch, or Polars DataFrame/LazyFrame.
 
     Designed for unit and integration tests and in-memory pipelines — callers supply
     the table directly, no storage access needed. *datasets* supplies the frames of
@@ -362,6 +377,15 @@ def validate_dataframe(
     itself (DuckDB scans it in place). The results are the same as for the
     same data in pandas.
 
+    Polars input (``pip install "akad-framework[polars]"``) becomes Arrow
+    with ``to_arrow()`` and then takes the PyArrow path, so the results are
+    the same too. A ``DataFrame`` is first cut to the columns the contract
+    reads. A ``LazyFrame`` is collected once, with that column projection
+    and, with *periods*, the period filter in its query, so only those
+    columns and rows are materialised; a query that fails to collect gives
+    an ``ERROR`` result ("Failed to read dataset"), as a reader error does.
+    See :mod:`akad.polars_input`.
+
     The result carries a new ``run_id``, ``validated_at`` (the start of the
     run) and ``duration_ms``; Akad's log records of the run carry the same
     ``run_id`` in ``extra`` (``record.akad_run_id``).
@@ -371,12 +395,102 @@ def validate_dataframe(
     """
     run = _run or Run.start(contract.metadata.name, _now)
     with _running(run):
-        result = _validate_frame(
-            df, contract, extra_validators, reader_last_modified, _now or run.started_at,
-            datasets=datasets, periods=periods, max_keys=max_keys, _load_errors=_load_errors,
-            fail_on_skipped=fail_on_skipped, rule_limits=rule_limits, volume_frame=_volume_frame,
-        )
+        converted = _from_polars(df, datasets, contract, extra_validators, periods)
+        if converted.error is not None:
+            location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
+            result = _error_result(contract, location, _now or run.started_at, converted.error)
+        else:
+            result = _validate_frame(
+                converted.primary, contract, extra_validators, reader_last_modified, _now or run.started_at,
+                datasets=converted.datasets, periods=periods, max_keys=max_keys,
+                _load_errors={**(_load_errors or {}), **converted.load_errors},
+                fail_on_skipped=fail_on_skipped, rule_limits=rule_limits,
+                volume_frame=_volume_frame if converted.volume is None else converted.volume,
+            )
     return _finish(result, run)
+
+
+@dataclass
+class _Converted:
+    """The input of :func:`validate_dataframe` with Polars frames as Arrow tables."""
+
+    primary:     TabularInput
+    datasets:    dict[str, TabularInput] | None
+    load_errors: dict[str, str]
+    volume:      pd.DataFrame | None = None    # every row's period, if a LazyFrame was filtered by period
+    error:       str | None = None             # the primary LazyFrame could not be collected
+
+
+def _from_polars(
+    df: FrameInput,
+    datasets: dict[str, FrameInput] | None,
+    contract: DataContract,
+    extra_validators: list | None,
+    periods: Periods,
+) -> _Converted:
+    """Polars frames in *df* and *datasets* as Arrow tables, read as the
+    Parquet reader reads a dataset: only the columns of the read plan and,
+    for the primary LazyFrame, only the rows of the window. Other input is
+    returned as it is."""
+    if not polars_input.is_polars(df) and not any(polars_input.is_polars(v) for v in (datasets or {}).values()):
+        return _Converted(cast("TabularInput", df), cast("dict[str, TabularInput] | None", datasets), {})
+    plan = read_plan(contract, extra_validators)
+    converted, load_errors = _polars_datasets(datasets, contract, plan.datasets)
+    out = _Converted(cast("TabularInput", df), converted, load_errors)
+    if not polars_input.is_polars(df):
+        return out
+    kind = polars_input.check_supported(df)
+    columns = _polars_columns(df, plan.primary, contract)
+    try:
+        if kind == "LazyFrame":
+            spec = contract.periods
+            lazy = polars_input.collect_primary(
+                df, columns, spec.column if spec else None, spec.grain if spec else "month",
+                _read_window(contract, periods), volume_needs_all_rows(contract),
+            )
+            out.primary, out.volume = lazy.table, lazy.volume
+        else:
+            out.primary = polars_input.frame_to_arrow(df, columns)
+    except Exception as exc:
+        out.error = f"Failed to read dataset: {exc}"
+    return out
+
+
+def _polars_columns(frame: Any, columns: set[str] | None, contract: DataContract) -> set[str] | None:
+    """The columns to take from a Polars frame: *columns*, or all of them
+    (None) when a contract with SQL rules meets case-colliding names, which
+    the rule context reports as an error of the dataset (as for Parquet)."""
+    if columns is not None and contract.context_rules and _repeated_or_colliding(
+        polars_input.column_names(frame)
+    ):
+        return None
+    return columns
+
+
+def _polars_datasets(
+    datasets: dict[str, FrameInput] | None,
+    contract: DataContract,
+    planned: dict[str, set[str] | None],
+) -> tuple[dict[str, TabularInput] | None, dict[str, str]]:
+    """*datasets* with Polars frames as Arrow tables of the *planned* columns
+    (every column of a dataset no rule uses), and the load error of each
+    frame that cannot be collected: its rules report ERROR, as in :func:`validate`."""
+    if datasets is None:
+        return None, {}
+    load_errors: dict[str, str] = {}
+    converted: dict[str, TabularInput] = {}
+    for alias, frame in datasets.items():
+        if not polars_input.is_polars(frame):
+            converted[alias] = cast("TabularInput", frame)
+            continue
+        polars_input.check_supported(frame)
+        try:
+            converted[alias] = polars_input.frame_to_arrow(
+                frame, _polars_columns(frame, planned.get(alias), contract)
+            )
+        except Exception as exc:
+            load_errors[alias] = str(exc)
+    return converted, load_errors
 
 
 def _split_input(

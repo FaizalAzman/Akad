@@ -39,7 +39,7 @@ print(result.row_count)         # 48203
 print(result.run_id)            # 32-char hex run identifier
 ```
 
-You can also validate an in-memory pandas DataFrame or PyArrow `Table`/`RecordBatch` with the exact same breach/error gating:
+You can also validate an in-memory pandas DataFrame, PyArrow `Table`/`RecordBatch`, or Polars `DataFrame`/`LazyFrame` (with the `[polars]` extra) with the exact same breach/error gating:
 
 ```python
 result = DataContractValidator(

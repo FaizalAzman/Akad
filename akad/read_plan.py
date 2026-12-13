@@ -231,6 +231,52 @@ def _scalar(value: dt.date, type_: pa.DataType) -> pa.Scalar:
     return pa.scalar(value, type=type_)
 
 
+def period_range(type_: pa.DataType, grain: str, window: tuple[dt.date, dt.date]) -> tuple[dt.date, dt.date]:
+    """The stored-value range (first day included, last excluded) that holds
+    every row of *window* in a date or timestamp period column of *type_*:
+    with a time zone, the range is widened by a day on each side, since a
+    period is read from the wall-clock time."""
+    first, last = window
+    after = grains.shift_date(last, grain, 1)
+    if pa.types.is_timestamp(type_) and type_.tz is not None:
+        return first - dt.timedelta(days=1), after + dt.timedelta(days=1)
+    return first, after
+
+
+#: Inside these dates (first included, last excluded) a stored date or
+#: timestamp is read exactly as a period; a filter keeps the rows outside them.
+SAFE_RANGE = (_SAFE_FIRST, _SAFE_LAST)
+
+
+def kept_period_values(
+    column: str,
+    type_: pa.DataType,
+    grain: str,
+    window: tuple[dt.date, dt.date],
+    values: pa.ChunkedArray | pa.Array,
+) -> pa.Array | None:
+    """For a text or integer period column: the distinct non-null stored
+    values of *values* whose period lies in *window* or cannot be read. None
+    if every value is kept, if there are more than :data:`MAX_FILTER_VALUES`,
+    or if *type_* is not text or integer."""
+    if not _is_text_or_integer(type_):
+        return None
+    first, last = window
+    if pa.types.is_dictionary(values.type):
+        values = values.cast(values.type.value_type)
+    distinct = pc.unique(values).drop_null()
+    if len(distinct) == 0 or len(distinct) > MAX_FILTER_VALUES:
+        return None
+    starts, unreadable = grains.normalise(arrow_to_pandas(pa.table({column: distinct}))[column], grain)
+    stamps = starts.to_numpy(dtype="datetime64[ns]")
+    in_window = (stamps >= np.datetime64(first, "ns")) & (stamps <= np.datetime64(last, "ns"))
+    keep = in_window | np.isnat(stamps) | unreadable.to_numpy(dtype=bool)
+    if keep.all():
+        return None
+    kept: pa.Array = distinct.filter(pa.array(keep))
+    return kept
+
+
 def period_filter(
     column: str,
     type_: pa.DataType,
@@ -252,32 +298,22 @@ def period_filter(
       values); None if every value is kept or there are more than
       :data:`MAX_FILTER_VALUES`;
     - any other type: None (no filter can be written exactly).
+
+    :func:`period_range` and :func:`kept_period_values` give the same bounds
+    for a reader that writes the filter in its own expression language.
     """
-    first, last = window
-    after = grains.shift_date(last, grain, 1)
     field_ = pc.field(column)
     if pa.types.is_date(type_) or pa.types.is_timestamp(type_):
-        low, high = first, after
-        if pa.types.is_timestamp(type_) and type_.tz is not None:
-            low, high = first - dt.timedelta(days=1), after + dt.timedelta(days=1)
+        low, high = period_range(type_, grain, window)
         inside = (field_ >= _scalar(low, type_)) & (field_ < _scalar(high, type_))
         outside_safe = (field_ < _scalar(_SAFE_FIRST, type_)) | (field_ >= _scalar(_SAFE_LAST, type_))
         expression: ds.Expression = inside | field_.is_null() | outside_safe
         return expression
-    if not _is_text_or_integer(type_) or values is None:
+    if values is None:
         return None
-    if pa.types.is_dictionary(values.type):
-        values = values.cast(values.type.value_type)
-    distinct = pc.unique(values).drop_null()
-    if len(distinct) == 0 or len(distinct) > MAX_FILTER_VALUES:
+    kept = kept_period_values(column, type_, grain, window, values)
+    if kept is None:
         return None
-    starts, unreadable = grains.normalise(arrow_to_pandas(pa.table({column: distinct}))[column], grain)
-    stamps = starts.to_numpy(dtype="datetime64[ns]")
-    in_window = (stamps >= np.datetime64(first, "ns")) & (stamps <= np.datetime64(last, "ns"))
-    keep = in_window | np.isnat(stamps) | unreadable.to_numpy(dtype=bool)
-    if keep.all():
-        return None
-    kept = distinct.filter(pa.array(keep))
     expression = field_.isin(kept) | field_.is_null()
     return expression
 
@@ -295,6 +331,6 @@ def volume_needs_all_rows(contract: DataContract) -> bool:
 
 
 __all__ = [
-    "MAX_FILTER_VALUES", "ReadPlan", "needs_values", "period_filter", "read_plan", "row_level_columns",
-    "rule_columns", "volume_needs_all_rows",
+    "MAX_FILTER_VALUES", "SAFE_RANGE", "ReadPlan", "kept_period_values", "needs_values", "period_filter",
+    "period_range", "read_plan", "row_level_columns", "rule_columns", "volume_needs_all_rows",
 ]

@@ -14,7 +14,7 @@ pip install akad-framework
 When an upstream pipeline renames a column, drops rows, or introduces invalid values, downstream consumers break silently. Akad prevents that with four components:
 
 - **Contract files** — YAML specs versioned in Git or S3 that declare what a dataset must guarantee
-- **Enforcement engine** — runtime validation for Parquet/S3, SQL databases, Apache Iceberg, and in-memory DataFrames or PyArrow Tables
+- **Enforcement engine** — runtime validation for Parquet/S3, SQL databases, Apache Iceberg, and in-memory pandas, PyArrow or Polars data
 - **Regulatory rule compiler** — in-process DuckDB execution for cross-row, aggregate, reconciliation, temporal, and state-transition rules with clause traceability
 - **CLI** — `validate`, `check`, `diff`, `infer`, and `trace` commands for local workflows and CI/CD gates
 
