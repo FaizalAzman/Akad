@@ -1,4 +1,4 @@
-"""Write the Akad-ext clause-to-rule trace matrix as LaTeX longtable rows.
+"""Write the Akad clause-to-rule trace matrix as LaTeX longtable rows.
 
     uv run python scripts/trace_table.py
 

@@ -2,6 +2,4 @@ tool,files,loc,tokens
 dbt,10,110,1351
 gx,2,148,1661
 pandera,1,59,747
-akad_baseline,3,133,2084
-akad,2,113,1518
-akad22,2,106,1453
+akad,2,110,1476

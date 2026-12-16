@@ -1,7 +1,7 @@
 {
  "tool": "akad",
- "version": "akad 2.1.0",
- "runtime_s": 0.335,
+ "version": "akad 3.4.0",
+ "runtime_s": 0.277,
  "rules": {
   "RI-01": {
    "status": "PASS",

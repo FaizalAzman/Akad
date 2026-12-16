@@ -137,52 +137,6 @@ pandera,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,
 pandera,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
 pandera,RI-43,C5,multi,False,False,24,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
 pandera,RI-44,C5,multi,True,True,6,6,1.0,full,0,12,0,12,0,0,6,6,False,False,True
-akad_baseline,RI-01,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-02,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-03,C0,row,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-04,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-05,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-06,C1,row,True,True,10,10,1.0,full,0,12,0,12,0,0,10,10,False,False,True
-akad_baseline,RI-07,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-08,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-09,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-10,C1,row,True,True,21,21,1.0,full,0,12,0,12,0,0,21,21,False,False,True
-akad_baseline,RI-11,C1,row,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
-akad_baseline,RI-12,C1,row,True,True,20,20,1.0,full,0,12,0,12,0,0,20,20,False,False,True
-akad_baseline,RI-13,C1,row,False,False,12,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-14,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-15,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-16,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-17,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-18,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-19,C1,row,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
-akad_baseline,RI-20,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-21,C1,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-22,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-23,C1,row,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-24,C2,set,False,False,15,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-25,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-26,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-27,C2,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-28,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
-akad_baseline,RI-29,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
-akad_baseline,RI-30,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
-akad_baseline,RI-31,C3,set,True,True,45,45,1.0,full,0,12,0,12,0,0,45,45,False,False,True
-akad_baseline,RI-32,C3,set,True,True,27,27,1.0,full,0,12,0,12,0,0,27,27,False,False,True
-akad_baseline,RI-33,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-34,C3,set,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-35,C3,set,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-36,C3,set,True,True,30,30,1.0,full,0,12,0,12,0,0,30,30,False,False,True
-akad_baseline,RI-37,C3,set,True,True,17,17,1.0,full,0,12,0,12,0,0,17,17,False,False,True
-akad_baseline,RI-38,C4,multi,True,True,29,29,1.0,full,0,12,0,12,0,0,29,29,False,False,True
-akad_baseline,RI-39,C4,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-40,C4,multi,False,False,5,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-45,C4,multi,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
-akad_baseline,RI-46,C4,multi,False,False,0,0,,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
-akad_baseline,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
-akad_baseline,RI-43,C5,multi,False,False,24,0,0.0,not implemented,0,12,0,12,0,0,0,0,False,False,False
-akad_baseline,RI-44,C5,multi,True,True,6,6,1.0,full,0,12,0,12,0,0,6,6,False,False,True
 akad,RI-01,C0,row,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
 akad,RI-02,C0,row,False,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
 akad,RI-03,C0,row,False,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
@@ -224,7 +178,7 @@ akad,RI-38,C4,multi,True,True,29,29,1.0,full,0,12,0,12,0,0,29,29,False,False,Tru
 akad,RI-39,C4,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
 akad,RI-40,C4,multi,False,True,5,5,1.0,full,0,12,0,12,15,15,5,5,False,False,True
 akad,RI-45,C4,multi,True,True,14,14,1.0,full,0,12,0,12,0,0,14,14,False,False,True
-akad,RI-46,C4,multi,False,True,0,0,,not exercised,0,12,0,12,15,15,0,0,False,False,False
+akad,RI-46,C4,multi,False,True,0,0,,not exercised,0,12,0,12,0,0,0,0,False,False,False
 akad,RI-41,C5,multi,True,True,15,15,1.0,full,0,12,0,12,0,0,15,15,False,False,True
 akad,RI-42,C5,multi,True,True,22,22,1.0,full,0,12,0,12,0,0,22,22,False,False,True
 akad,RI-43,C5,multi,False,True,24,24,1.0,full,0,12,0,12,0,0,24,24,False,False,True

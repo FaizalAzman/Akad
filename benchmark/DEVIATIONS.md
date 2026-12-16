@@ -1,7 +1,7 @@
 # Deviations and fixes log
 
 Changes made to frozen parts of the benchmark or to the tools after a freeze point.
-The report's Table "Deviations from the Project 1 plan" (D1-D17) lists the plan-level
+The report's table "Deviations from the Project 1 plan" (D1-D20) lists the plan-level
 deviations; this file records the code-level events behind them.
 
 ## D-01 (report D17): Akad run-length query counted a doubled month twice
@@ -189,3 +189,33 @@ results still reproduce and that the frozen rule sets hold on the current releas
   catalogue rules shown in the Akad documentation) from an Akad working tree, which must
   be at tag v2.2.0 to give the reported value; the Akad test counts 732 and 811 in
   `runs/tables/round2_facts.json` were entered by hand from the test runs.
+
+## D-07: benchmark consolidated on one Akad release, 3.4.0 (2026-12-16)
+
+Decision of the student: the report compares one Akad, the current release, with dbt,
+Great Expectations and Pandera. The older Akad engine is no longer a compared tool.
+
+- `tools/akad` is now the rule set written under D-04 (until now `tools/akad22`); its
+  contract, mapping, levels and notes are unchanged. `adapter.py` is the 3.3.0+ adapter
+  of D-06 (`adapter_v34.py`, count read from the `observed` object); the tool name in
+  its output is `akad`. `tool.yaml` points at `vendor/venv-akad-3.4` (`git archive v3.4.0`,
+  every other package as in `venv-akad-3.0-pinned`; httpx and its dependencies are no
+  longer needed by Akad).
+- Gate on 3.4.0: PASSED, 46 rules, 160 examples and 2 gate books. All 159 batches run
+  again into `runs/results/akad`: status and key count identical to the stored results of
+  this rule set on every rule of every batch.
+- Runtime and memory of all four tools measured again in one session
+  (`scaling --sizes 10000 20000 50000 100000 200000 --reps 3`, then `--memory`), so the
+  runtime table compares tools from the same run.
+- `score`, `measure`, `tables`, `figures` and `scaling` now cover dbt, gx, pandera, akad.
+  `akadbench/akadfacts.py` replaces `akadbench/iteration.py`; it counts the catalogue
+  rules named in the Akad 3.4.0 source tree (docs, contracts, tests, examples).
+- Removed from this folder (they are in tag `benchmark-v1` of the Akad repository): the
+  rule sets of the first Akad round (`tools/akad`, release 2.1) and of the old core engine
+  (`tools/akad_baseline`), their results, freeze manifests F3-akad-baseline, F4, F5, the
+  H3(c), iteration and engine re-run scripts and tables.
+- Freeze: `freeze/F4-akad.json` (tools/akad and the Akad 3.4.0 package sources) was written
+  after the 3.4.0 gate and run. The rule files themselves (`contracts/book.yaml`,
+  `levels.yaml`, `mapping.yaml`, `trace.*`) have the same SHA-256 as in the earlier pack
+  manifest (F5-akad22-pack, tag benchmark-v1); only adapter.py, tool.yaml and the first
+  line of NOTES.md differ, as described above.

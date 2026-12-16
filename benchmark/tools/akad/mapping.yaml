@@ -1,7 +1,2 @@
-RI-04:
-  contract: snapshot
-  clauses: ["schema.column_nullable:rr_flag"]
-  declared:
-    schema:
-      columns:
-        - {name: rr_flag, type: boolean, nullable: false}
+# Every rule of the catalogue is a named rule entry in contracts/book.yaml, so nothing is mapped here.
+{}

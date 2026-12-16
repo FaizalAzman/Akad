@@ -206,14 +206,8 @@ SETUP = {
     "dbt": ["adapter.py", "project/dbt_project.yml", "project/profiles.yml", "project/packages.yml", "project/models/*.sql"],
     "gx": ["adapter.py", "common.py"],
     "pandera": ["adapter.py"],
-    "akad_baseline": ["adapter.py", "mapping.yaml", "validators/_common.py"],
     "akad": ["adapter.py", "mapping.yaml"],
-    "akad22": ["adapter.py", "mapping.yaml"],
 }
-
-# The second iteration (Akad 2.2 rule set) is measured into its own files, so
-# the files of the first measurement stay as they were frozen.
-ROUND2 = ["akad22"]
 
 
 def setup_sizes() -> pd.DataFrame:
@@ -239,14 +233,10 @@ def setup_sizes() -> pd.DataFrame:
 
 
 def main() -> int:
-    table = measure(["dbt", "gx", "pandera", "akad_baseline", "akad"])
+    table = measure(["dbt", "gx", "pandera", "akad"])
     out = RUNS / "tables"
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / "artefacts.csv", index=False)
-    second = measure(ROUND2)
-    if len(second):
-        second.to_csv(out / "artefacts_r2.csv", index=False)
-        table = pd.concat([table, second], ignore_index=True)
     shared = setup_sizes()
     shared.to_csv(out / "setup.csv", index=False)
     print(shared.to_string(index=False))

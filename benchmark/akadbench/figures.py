@@ -18,9 +18,8 @@ import pandas as pd  # noqa: E402
 from akadbench.tables import BASELINES, FIG, NAME, TABLES, TOOLS, catalogue  # noqa: E402
 
 INK, MUTED, GRID = "#191919", "#666666", "#e3e3e3"
-TOOL_COLOUR = {"dbt": "#257de0", "gx": "#f47230", "pandera": "#00b894", "akad_baseline": "#f2a600",
-               "akad": "#ee7fac"}
-TOOL_MARKER = {"dbt": "s", "gx": "^", "pandera": "D", "akad_baseline": "v", "akad": "o"}
+TOOL_COLOUR = {"dbt": "#257de0", "gx": "#f47230", "pandera": "#00b894", "akad": "#ee7fac"}
+TOOL_MARKER = {"dbt": "s", "gx": "^", "pandera": "D", "akad": "o"}
 LEVEL_COLOUR = {"E0": "#9dc8f7", "E1": "#519ced", "E2": "#1b64be", "E3": "#0e3d7e"}
 LEVEL_INK = {"E0": INK, "E1": INK, "E2": "#ffffff", "E3": "#ffffff"}
 
@@ -85,7 +84,7 @@ def size_figure() -> None:
     ax.scatter(wide[best], ys, s=30, marker=TOOL_MARKER[best], color=TOOL_COLOUR[best], zorder=3,
                edgecolor="white", linewidth=0.8, label=f"{NAME[best]} (smallest baseline median)")
     ax.scatter(wide["akad"], ys, s=34, marker="o", color=TOOL_COLOUR["akad"], zorder=4, edgecolor=INK,
-               linewidth=0.6, label="Akad-ext")
+               linewidth=0.6, label="Akad")
     ax.set_xscale("log")
     ax.set_xticks([20, 50, 100, 200, 500, 1000], ["20", "50", "100", "200", "500", "1,000"])
     ax.minorticks_off()
