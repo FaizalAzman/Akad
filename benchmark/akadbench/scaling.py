@@ -149,7 +149,7 @@ def once(tool: str, folder: Path, adapter: str = "adapter.py", extra: list[str] 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sizes", type=int, nargs="+", default=[10_000, 20_000, 50_000, 100_000])
-    parser.add_argument("--tools", nargs="+", default=["dbt", "gx", "pandera", "akad_baseline", "akad"])
+    parser.add_argument("--tools", nargs="+", default=["dbt", "gx", "pandera", "akad"])
     parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--memory", action="store_true",
                         help="one run per tool and size, written to memory_raw.csv (peak memory of the process tree)")

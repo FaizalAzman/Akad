@@ -1,0 +1,8 @@
+{
+ "version": "3.4.0",
+ "lines": 16213,
+ "lines_note": "physical lines of Python in vendor/akad-3.4.0/akad (scripts/count_lines.py), tests not included",
+ "tests_passed": 3211,
+ "tests_skipped": 19,
+ "tests_note": "uv run pytest in vendor/akad-3.4.0 with all extras, 2026-12-16: 3211 passed, 19 skipped (entered by hand)"
+}

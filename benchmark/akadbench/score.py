@@ -26,7 +26,7 @@ import yaml
 from akadbench import batchio
 from akadbench.harness import BATCHES, RESULTS, ROOT, RUNS
 
-TOOLS = ["dbt", "gx", "pandera", "akad_baseline", "akad"]
+TOOLS = ["dbt", "gx", "pandera", "akad"]
 GROUPS = {"C0": "row", "C1": "row", "C2": "set", "C3": "set", "C4": "multi", "C5": "multi"}
 
 

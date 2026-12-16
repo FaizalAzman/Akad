@@ -1,149 +1,156 @@
-"""Akad 2.1.0 adapter: python adapter.py --out <results folder> <batch folder> [...]
-
-Standalone (no akadbench import). Reads the six Parquet files, validates every
-contract of tools/akad/contracts against its primary table with the other
-tables passed as extra datasets, and writes one JSON per batch.
-"""
+"""Akad adapter: <python> adapter.py --out <results folder> <batch folder> [...]"""
 from __future__ import annotations
 
 import argparse
 import json
 import re
-import sys
 import time
 import warnings
 from pathlib import Path
 
 import pandas as pd
+import pyarrow as pa
 import pyarrow.parquet as pq
-import yaml
 
 HERE = Path(__file__).resolve().parent
 TABLES = ("facility", "snapshot", "repayment", "restructuring", "gl", "movement")
-DATE_COLUMNS = {
-    "facility": ["origination_date", "maturity_date"],
-    "snapshot": ["period"],
-    "repayment": ["due_date", "paid_date"],
-    "restructuring": ["event_date", "application_date", "moratorium_start", "moratorium_end"],
-    "gl": ["period"],
-    "movement": ["period"],
+SECTIONS = ("row_rules", "aggregate_rules", "reconciliation_rules", "temporal_rules", "transition_rules")
+VALIDATOR_SECTION = {
+    "RowValidator": "row_rules", "AggregateValidator": "aggregate_rules",
+    "ReconciliationValidator": "reconciliation_rules", "TemporalValidator": "temporal_rules",
+    "TransitionValidator": "transition_rules",
 }
-# contract file -> the table it validates (its primary dataset)
-PRIMARY = {"snapshot": "snapshot", "restructuring": "restructuring", "facility": "facility"}
-RULE_ID = re.compile(r"^RI-\d\d(-[a-z])?$")
-COUNT = re.compile(r"(\d+)")
+RULE_ID = re.compile(r"^(RI-\d\d)(-[a-z])?$")
+
+
+def read_table(path: Path) -> pd.DataFrame:
+    table = pq.read_table(path)
+    for i, field in enumerate(table.schema):
+        if pa.types.is_date(field.type):
+            table = table.set_column(i, field.name, table.column(i).cast(pa.timestamp("ns")))
+    frame = table.to_pandas()
+    for field in table.schema:
+        if pa.types.is_boolean(field.type) and frame[field.name].dtype == object:
+            frame[field.name] = frame[field.name].astype("boolean")
+    return frame
 
 
 def read_batch(folder: Path) -> dict[str, pd.DataFrame]:
-    out = {}
-    for name in TABLES:
-        frame = pq.read_table(folder / f"{name}.parquet").to_pandas()
-        for column in DATE_COLUMNS[name]:
-            frame[column] = pd.to_datetime(frame[column])
-        out[name] = frame
+    return {name: read_table(folder / f"{name}.parquet") for name in TABLES}
+
+
+def batch_periods(batch: dict[str, pd.DataFrame]) -> str:
+    months = [batch[t]["period"].dropna() for t in ("snapshot", "gl", "movement") if len(batch[t])]
+    first, last = min(m.min() for m in months), max(m.max() for m in months)
+    return f"{first:%Y-%m}..{last:%Y-%m}"
+
+
+def load_contracts() -> list:
+    from akad.contract_loader import load_contract
+
+    return [load_contract(str(p)) for p in sorted((HERE / "contracts").glob("*.yaml"))]
+
+
+def rule_names(contract) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for section, rule in contract.all_rules:
+        out.setdefault(section, []).append(rule.name)
     return out
 
 
-def batch_periods(tables: dict[str, pd.DataFrame]) -> str:
-    months = pd.concat([tables[t]["period"] for t in ("snapshot", "gl", "movement")])
-    return f"{months.min():%Y-%m}..{months.max():%Y-%m}"
+def catalogue_id(name: str) -> str | None:
+    match = RULE_ID.match(name or "")
+    return match.group(1) if match else None
 
 
-def base_rule(rule_id: str) -> str:
-    return rule_id[:5]
-
-
-def run(folder: Path, contracts: dict, mapping: dict, validate_dataframe) -> dict:
-    tables = read_batch(folder)
-    periods = batch_periods(tables)
-    clause_map = {}  # (contract, clause identifier) -> rule id
-    for rid, spec in mapping.items():
-        for clause in spec["clauses"]:
-            clause_map[(spec["contract"], clause)] = rid
-
-    found: dict[str, dict] = {}  # rule id -> {"error": [...], "fail": n, "seen": bool}
-
-    def note(rid: str, status: str, n, message: str) -> None:
-        entry = found.setdefault(rid, {"error": [], "fail": 0, "n": 0, "seen": True})
+def collect(result, names: dict[str, list[str]], rules: dict[str, dict]) -> None:
+    """Fold the clause results of one contract run into per-rule entries."""
+    def note(rule_id: str, status: str, n: int | None, detail: str | None) -> None:
+        entry = rules.setdefault(rule_id, {"status": "PASS", "n": 0, "detail": None})
         if status == "ERROR":
-            entry["error"].append(message)
-        elif status == "FAIL":
-            entry["fail"] += 1
-            entry["n"] += n if n is not None else 0
+            entry["status"], entry["n"], entry["detail"] = "ERROR", None, detail
+        elif status == "FAIL" and entry["status"] != "ERROR":
+            entry["status"], entry["n"] = "FAIL", (entry["n"] or 0) + (n or 0)
 
-    for cname, contract in contracts.items():
-        primary = tables[PRIMARY[cname]]
-        # "snapshot" is the reserved alias of the primary dataset of every contract
-        others = {k: v for k, v in tables.items() if k not in (PRIMARY[cname], "snapshot")}
-        result = validate_dataframe(primary, contract, datasets=others, periods=periods, max_keys=0)
-        names = {r.name for _, r in contract.all_rules}
-        names |= {rid for (c, _), rid in clause_map.items() if c == cname}
-        for rid in names:
-            found.setdefault(rid, {"error": [], "fail": 0, "n": 0, "seen": False})
-        unattributed = []
-        for c in result.clause_results:
-            rid = None
-            if c.rule_id and RULE_ID.match(c.rule_id):
-                rid = c.rule_id
-            elif c.clause_target and RULE_ID.match(c.clause_target):
-                rid = c.clause_target
-            else:
-                rid = clause_map.get((cname, f"{c.clause_type}:{c.clause_target}"))
-            if rid is None:
-                if c.status.value == "ERROR":
-                    unattributed.append(c.message or c.observed)
-                continue
-            m = COUNT.search(str(c.observed))
-            n = int(m.group(1)) if m else None
-            found[rid]["seen"] = True
-            note(rid, c.status.value, n, c.message)
-        if result.error_message:
-            unattributed.append(result.error_message)
-        for rid in names:
-            if not found[rid]["seen"] and unattributed:
-                found[rid]["error"].append("; ".join(map(str, unattributed)))
-                found[rid]["seen"] = True
-
-    rules = {}
-    for rid in sorted(found):
-        e = found[rid]
-        if e["error"]:
-            rules[rid] = {"status": "ERROR", "n": None, "detail": e["error"][0]}
-        elif not e["seen"]:
-            rules[rid] = {"status": "ERROR", "n": None, "detail": "no clause result"}
-        elif e["fail"]:
-            rules[rid] = {"status": "FAIL", "n": e["n"], "detail": None}
+    for clause in result.clause_results:
+        status = clause.status.value
+        rid = catalogue_id(clause.rule_id or "")
+        if rid is None:
+            if status == "ERROR":
+                section = VALIDATOR_SECTION.get(clause.clause_type)
+                for sec, listed in names.items():
+                    if section in (None, sec):
+                        for name in listed:
+                            if catalogue_id(name):
+                                note(catalogue_id(name), "ERROR", None, clause.message)
+            continue
+        obs = clause.observed  # Akad >= 3.3.0 (result format 1.0): a dict, not a display string
+        if isinstance(obs, dict):
+            n = obs.get('violating_keys')
         else:
-            rules[rid] = {"status": "PASS", "n": 0, "detail": None}
-    return rules
+            count = re.match(r"(\d+) violating", obs or "")
+            n = int(count.group(1)) if count else None
+        note(rid, status, n, clause.message if status == "ERROR" else None)
 
 
-def main() -> None:
+def run_batch(folder: Path, contracts: list, extra: list) -> tuple[dict, float]:
+    from akad.engine import validate_dataframe
+
+    started = time.perf_counter()
+    batch = read_batch(folder)
+    periods = batch_periods(batch)
+    others = {k: v for k, v in batch.items() if k != "snapshot"}
+    rules: dict[str, dict] = {}
+    for contract in contracts:
+        result = validate_dataframe(
+            batch["snapshot"], contract, extra, datasets=others, periods=periods, max_keys=0)
+        if result.error_message:
+            for names in rule_names(contract).values():
+                for name in names:
+                    if catalogue_id(name):
+                        rules[catalogue_id(name)] = {
+                            "status": "ERROR", "n": None, "detail": result.error_message}
+            continue
+        collect(result, rule_names(contract), rules)
+    return rules, time.perf_counter() - started
+
+
+def load_validators() -> list:
+    plugins = []
+    folder = HERE / "validators"
+    if folder.is_dir():
+        import importlib.util
+
+        for path in sorted(folder.glob("RI_*.py")):
+            spec = importlib.util.spec_from_file_location(path.stem, path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            plugins.append(module.VALIDATOR)
+    return plugins
+
+
+def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
     parser.add_argument("batches", nargs="+")
     args = parser.parse_args()
-
-    warnings.filterwarnings("ignore")
-    from akad import __version__
-    from akad.contract_loader import load_contract
-    from akad.engine import validate_dataframe
-
-    contracts = {p.stem: load_contract(p) for p in sorted((HERE / "contracts").glob("*.yaml"))}
-    mapping = yaml.safe_load((HERE / "mapping.yaml").read_text(encoding="utf-8")) or {}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for batch in args.batches:
-        folder = Path(batch)
-        t0 = time.perf_counter()
-        rules = run(folder, contracts, mapping, validate_dataframe)
-        elapsed = time.perf_counter() - t0
-        payload = {"tool": "akad", "version": f"akad {__version__}",
-                   "runtime_s": round(elapsed, 3), "rules": rules}
+
+    import akad
+
+    warnings.simplefilter("ignore")
+    for name in args.batches:
+        folder = Path(name)
+        contracts, extra = load_contracts(), load_validators()
+        rules, seconds = run_batch(folder, contracts, extra)
+        payload = {"tool": "akad", "version": f"akad {akad.__version__}",
+                   "runtime_s": round(seconds, 3), "rules": dict(sorted(rules.items()))}
         (out / f"{folder.name}.json").write_text(json.dumps(payload, indent=1), encoding="utf-8")
-        bad = sum(1 for r in rules.values() if r["status"] != "PASS")
-        print(f"{folder.name}: {len(rules)} rules, {bad} not PASS, {elapsed:.1f}s", flush=True)
+        failed = sum(1 for r in rules.values() if r["status"] != "PASS")
+        print(f"{folder.name}: {len(rules)} rules, {failed} alarm(s), {seconds:.1f}s", flush=True)
+    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

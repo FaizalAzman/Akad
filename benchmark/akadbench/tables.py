@@ -21,10 +21,10 @@ OUT = REPORT / "generated"
 FIG = REPORT / "figures"
 TABLES = RUNS / "tables"
 
-TOOLS = ["dbt", "gx", "pandera", "akad_baseline", "akad"]
-BASELINES = ["dbt", "gx", "pandera", "akad_baseline"]
-NAME = {"dbt": "dbt", "gx": "GX", "pandera": "Pandera", "akad_baseline": "Akad-baseline", "akad": "Akad-ext"}
-SHORT = {"dbt": "dbt", "gx": "GX", "pandera": "Pandera", "akad_baseline": "Akad-base", "akad": "Akad-ext"}
+TOOLS = ["dbt", "gx", "pandera", "akad"]
+BASELINES = ["dbt", "gx", "pandera"]
+NAME = {"dbt": "dbt", "gx": "GX", "pandera": "Pandera", "akad": "Akad"}
+SHORT = NAME
 GROUP = {"C0": "row", "C1": "row", "C2": "set", "C3": "set", "C4": "multi", "C5": "multi"}
 GROUP_NAME = {"row": "Row-level", "set": "Set-level", "multi": "Multi-month"}
 CLASS_NAME = {"C0": "domain", "C1": "row", "C2": "aggregate", "C3": "cross-table", "C4": "temporal",
@@ -45,13 +45,11 @@ def predicted() -> dict[tuple[str, str], str]:
         out["dbt", rule] = "E0"
         out["gx", rule] = "E1" if rule == "RI-19" else "E0"
         out["pandera", rule] = "E0" if c0 else "E1"
-        out["akad_baseline", rule] = "E3" if rule == "RI-19" else "E0"
         out["akad", rule] = "E3" if rule == "RI-19" else "E0"
     for rule in _SET_MULTI:
         out["dbt", rule] = "E1"
         out["gx", rule] = "E1"
         out["pandera", rule] = "E1" if rule in _PANDERA_E1 else "E2"
-        out["akad_baseline", rule] = "E3"
         out["akad", rule] = "E3" if rule == "RI-37" else "E0"
     return out
 
@@ -180,7 +178,7 @@ def size_tables(art: pd.DataFrame, numbers: dict) -> None:
         rows.append([rule, cat.set_index("rule").loc[rule, "cls"], *cells])
     write("tab-size-rules.tex", tabular(["Rule", "Class", *[SHORT[t] for t in TOOLS]], rows,
                                         "@{}ll" + "c" * len(TOOLS) + "@{}"))
-    # H3(b): Akad-ext against each baseline on the C2-C5 headline rules it expresses in a contract
+    # H3(b): Akad against each baseline on the C2-C5 headline rules it expresses in a contract
     rows = []
     if "akad" in wide_t.columns:
         for metric, wide in (("tokens", wide_t), ("lines", wide_l)):
@@ -198,8 +196,8 @@ def size_tables(art: pd.DataFrame, numbers: dict) -> None:
                 numbers[f"med{key}"] = med(both[tool])
                 numbers[f"medakadvs{key}"] = med(both["akad"])
     write("tab-size-h3.tex", tabular(
-        ["Measure", "Baseline", "Rules in both", "Akad-ext median", "Baseline median", "Akad-ext smaller", "Equal",
-         "Akad-ext larger"], rows, "@{}llcccccc@{}", rules_after={len(rows) // 2 - 1} if rows else None))
+        ["Measure", "Baseline", "Rules in both", "Akad median", "Baseline median", "Akad smaller", "Equal",
+         "Akad larger"], rows, "@{}llcccccc@{}", rules_after={len(rows) // 2 - 1} if rows else None))
 
 
 # ── RQ2 ────────────────────────────────────────────────────────────────────
@@ -362,17 +360,9 @@ def main() -> int:
         detection_tables(pd.read_csv(TABLES / "per_rule.csv"), pd.read_csv(TABLES / "kill_rate.csv"), numbers)
     if (TABLES / "scaling_raw.csv").exists():
         scaling_table(numbers)
-    if (TABLES / "h3c.json").exists():
-        h3c = json.loads((TABLES / "h3c.json").read_text(encoding="utf-8"))
-        for row in h3c:
-            key = "base" if row["akad"].startswith("2.0") else "ext"
-            numbers[f"h3c{key}"] = f"{row['median_s']:.3f}"
-        base, ext = (next(r for r in h3c if r["akad"].startswith(v)) for v in ("2.0", "2.1"))
-        numbers["h3cratio"] = f"{ext['median_s'] / base['median_s']:.2f}"
-        numbers["h3csame"] = "identical" if base["results_sha256"] == ext["results_sha256"] else "DIFFERENT"
-    from akadbench.iteration import iteration_table
+    from akadbench.akadfacts import akad_facts
 
-    iteration_table(numbers, write)
+    akad_facts(numbers)
     (TABLES / "numbers.json").write_text(json.dumps(numbers, indent=1, default=str), encoding="utf-8")
     numbers_file(numbers)
     return 0

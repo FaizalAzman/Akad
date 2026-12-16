@@ -1,7 +1,7 @@
 {
  "tool": "akad",
- "version": "akad 2.1.0",
- "runtime_s": 0.74,
+ "version": "akad 3.4.0",
+ "runtime_s": 0.852,
  "rules": {
   "RI-01": {
    "status": "PASS",
@@ -201,7 +201,7 @@
   "RI-40": {
    "status": "ERROR",
    "n": null,
-   "detail": "Rule \"RI-40\" could not be evaluated: 1057 key(s) of 'snapshot' have more than one previous row; narrow `key` or `previous.where`"
+   "detail": "Rule \"RI-40\" could not be evaluated: 903 key(s) of 'snapshot' have more than one previous row; narrow `key` or `previous.where`"
   },
   "RI-41": {
    "status": "PASS",
@@ -229,9 +229,9 @@
    "detail": null
   },
   "RI-46": {
-   "status": "ERROR",
-   "n": null,
-   "detail": "Rule \"RI-46\" could not be evaluated: 1057 key(s) of 'snapshot' have more than one previous row; narrow `key` or `previous.where`"
+   "status": "PASS",
+   "n": 0,
+   "detail": null
   }
  }
 }
