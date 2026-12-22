@@ -210,6 +210,18 @@ class _OnFail(_Leaf):
 
 
 @dataclass(frozen=True)
+class _Reaction(_Leaf):
+    """``periods.on_missing`` and ``on_schema_drift``: a milder reaction
+    loosens. Unset ranks below ``fail`` where it only fails in part."""
+
+    ranks: Mapping[str | None, int]
+
+    def classify(self, path: str, old: Any, new: Any, _ctx: _Context) -> DiffEntry:
+        severity = _BREAKING if self.ranks[new] < self.ranks[old] else _NON_BREAKING
+        return DiffEntry(severity, path, f"changed from {old or 'the default'!r} to {new or 'the default'!r}")
+
+
+@dataclass(frozen=True)
 class _ViolationLimit(_Leaf):
     """``max_violations`` / ``max_violation_percentage``. Unset means no
     violating row is tolerated, so setting a limit above 0 or raising it
@@ -412,10 +424,12 @@ def _periods_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) ->
         return [DiffEntry(_NON_BREAKING, path, "period definition added")]
     if new is None:
         return [DiffEntry(_BREAKING, path, "period definition removed")]
+    own = [e for e in entries if e.path == f"{path}.on_missing"]
+    entries = [e for e in entries if e not in own]
     if not entries:
-        return []
+        return own
     severity = _BREAKING if any(e.severity == _BREAKING for e in entries) else _NON_BREAKING
-    return [DiffEntry(severity, path, "period definition changed")]
+    return [DiffEntry(severity, path, "period definition changed"), *own]
 
 
 def _psi_summary(path: str, old: Any, new: Any, entries: list[DiffEntry]) -> list[DiffEntry]:
@@ -447,6 +461,7 @@ _DATASET_FIELDS: dict[str, _Policy] = {
     "catalog_name":       _ALWAYS,
     "catalog_properties": _Fixed(_BREAKING, show_values=False),
     "where":              _ALWAYS,
+    "on_schema_drift":    _Reaction({"ignore": 0, "warn": 1, None: 2, "fail": 2}),
 }
 
 # Fields every rule type has (RuleMeta). Only the documentation is non-breaking.
@@ -598,6 +613,7 @@ _POLICY: dict[str, _Policy] = {
     "periods":        _Section(summary=_periods_summary),
     "periods.column": _ALWAYS,
     "periods.grain":  _ALWAYS,
+    "periods.on_missing": _Reaction({"ignore": 0, "warn": 1, None: 2, "fail": 3}),
     "periods.keys":   _ALWAYS,
 
     **{section: _Keyed("rule", identity="name", summary=_rule_summary) for section in _RULE_SECTIONS},

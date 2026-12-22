@@ -384,13 +384,18 @@ def clause_columns(c: ClauseResult, contract: DataContract) -> set[str] | None:
         return None if rule is None else _rule_columns(rule, contract)
     if kind in _NAME_ONLY_CLAUSE_TYPES:
         return set()
+    if kind == "schema.file_schema":
+        # Names its column and files, whose paths hold hive partition values.
+        files = c.observed.get("files", []) if isinstance(c.observed, Mapping) else []
+        keys = {part.partition("=")[0] for f in files for part in str(f).split("/") if "=" in part}
+        return keys if c.clause_target is None else {*keys, c.clause_target, c.clause_target.rpartition(".")[2]}
     if kind.startswith(("schema.", "quality.", "distribution.")) or kind in ("quality", "distribution"):
         return {c.clause_target} if c.clause_target else None
     if kind == "freshness":
         return {c.clause_target} if c.clause_target else set()   # no column: the file's age
     if kind.startswith("volume."):
         return {contract.periods.column} if contract.periods is not None else set()
-    if kind == "periods" and c.clause_target:
+    if kind in ("periods", "periods.missing") and c.clause_target:
         return {c.clause_target.rpartition(".")[2]}
     return None
 

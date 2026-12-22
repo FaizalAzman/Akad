@@ -45,6 +45,7 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 
+from akad import outputs
 from akad.errors import AkadError
 from akad.models.result import FAILED_STATUSES, ClauseResult, ClauseStatus, ValidationResult, json_safe
 from akad.secrets import REDACTED, RedactMode, is_sensitive_column, masks_clause, redaction_mode
@@ -108,7 +109,8 @@ class FailedRowsError(AkadError):
 class FailedRowsOutput:
     """Where and how to write the failed rows of a run.
 
-    *directory* gets a sub-directory per run, named by its ``run_id``.
+    *directory* (a local path, or a URI such as ``s3://bucket/failed`` as a
+    string) gets a sub-directory per run, named by its ``run_id``.
     *format* is ``parquet`` (the default) or ``csv``. *include_values*
     decides whether the files hold the rows' values: ``None`` (the default)
     follows the redaction mode (:func:`akad.secrets.redaction_mode`): every
@@ -124,6 +126,7 @@ class FailedRowsOutput:
     include_values: bool | None = None
 
     def __post_init__(self) -> None:
+        outputs.check_target(self.directory)
         try:
             object.__setattr__(self, "format", FailedRowsFormat(self.format))
         except ValueError:
@@ -386,14 +389,14 @@ def safe_file_part(text: str, limit: int = 80) -> str:
     return _UNSAFE.sub("_", text).strip("._-")[:limit].strip("._-") or "clause"
 
 
-def run_directory(directory: str | Path, run_id: str | None) -> Path:
+def run_directory(directory: str | Path, run_id: str | None) -> str | Path:
     """The directory a run's failed rows go to: ``<directory>/<run_id>``."""
-    return Path(directory) / safe_file_part(run_id or "run", limit=64)
+    return outputs.join(directory, safe_file_part(run_id or "run", limit=64))
 
 
-def manifest_path(directory: str | Path, run_id: str | None) -> Path:
+def manifest_path(directory: str | Path, run_id: str | None) -> str | Path:
     """Where :func:`write_failed_rows` puts the manifest of the run *run_id*."""
-    return run_directory(directory, run_id) / MANIFEST_FILE
+    return outputs.join(run_directory(directory, run_id), MANIFEST_FILE)
 
 
 def write_failed_rows(
@@ -402,10 +405,11 @@ def write_failed_rows(
     collector: RowCollector,
     output: FailedRowsOutput,
     contract: DataContract | None = None,
-) -> Path:
+) -> str | Path:
     """Write one file per row-level check with violating rows (FAIL, WARN or
     within a violation limit, see :func:`violated`) and ``manifest.json`` into
-    ``<output.directory>/<run_id>/``, creating it. Returns the manifest's path.
+    ``<output.directory>/<run_id>/``, creating it. Returns the manifest's path (a string for a URI, see
+    :mod:`akad.outputs`).
 
     Each file holds the clause's failed rows, in data order: the columns
     :data:`ROW_COLUMN`, :data:`CLAUSE_COLUMN` and :data:`RULE_ID_COLUMN`,
@@ -426,8 +430,23 @@ def write_failed_rows(
     left_out: list[str] = []
     if with_values and output.left_out(mode):
         left_out = [n for n in dict.fromkeys(map(str, _column_names(data))) if is_sensitive_column(contract, n)]
-    folder = run_directory(output.directory, result.run_id)
-    folder.mkdir(parents=True, exist_ok=True)
+    with outputs.writing_directory(run_directory(output.directory, result.run_id)) as folder:
+        _write_folder(folder, data, result, collector, output, contract, mode, with_values, left_out)
+    return manifest_path(output.directory, result.run_id)
+
+
+def _write_folder(
+    folder: Path,
+    data: Any,
+    result: ValidationResult,
+    collector: RowCollector,
+    output: FailedRowsOutput,
+    contract: DataContract | None,
+    mode: RedactMode,
+    with_values: bool,
+    left_out: list[str],
+) -> None:
+    """The files of :func:`write_failed_rows`, into the local *folder*."""
     fmt = FailedRowsFormat(output.format)
     outcome = _outcome(result, collector) if collector.started else _Outcome([], [])
 
@@ -473,7 +492,6 @@ def write_failed_rows(
     }
     path = folder / MANIFEST_FILE
     path.write_text(json.dumps(json_safe(manifest), indent=2) + "\n", encoding="utf-8")
-    return path
 
 
 def _describe(clause: ClauseResult) -> dict[str, Any]:

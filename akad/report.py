@@ -31,6 +31,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from akad import outputs
 from akad.models.result import (
     RESULT_SCHEMA_VERSION,
     ClauseResult,
@@ -73,7 +74,8 @@ _KNOWN_STATUSES = frozenset({"PASS", "FAIL", "WARN", "ERROR", "SKIPPED", "COMPLI
 def format_for_path(path: str | Path) -> ReportFormat:
     """The report format of *path*, from its extension (``.html``, ``.htm``,
     ``.md``, ``.markdown``). Raises :class:`ValueError` for any other."""
-    suffix = Path(path).suffix.lower()
+    name = path.partition("?")[0] if isinstance(path, str) and outputs.is_uri(path) else path
+    suffix = Path(name).suffix.lower()
     try:
         return REPORT_EXTENSIONS[suffix]
     except KeyError:
@@ -700,12 +702,14 @@ def write_report(
     path: str | Path,
     fmt: ReportFormat | str | None = None,
     contract: DataContract | None = None,
-) -> Path:
+) -> str | Path:
     """Write the report of *result* to *path*, in *fmt* or, when it is None,
-    the format of the file extension (:func:`format_for_path`)."""
-    path = Path(path)
-    path.write_text(render_report(result, fmt or format_for_path(path), contract), encoding="utf-8")
-    return path
+    the format of the file extension (:func:`format_for_path`). *path* may be
+    a URI string such as ``s3://bucket/evidence.html`` (:mod:`akad.outputs`).
+    Returns it: a ``Path``, or the string of a URI."""
+    outputs.check_target(path)
+    outputs.write_text(path, render_report(result, fmt or format_for_path(path), contract))
+    return path if outputs.is_uri(path) else Path(path)
 
 
 _SAFE_RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
@@ -724,17 +728,21 @@ def write_results_dir(
     *,
     contract: DataContract | None = None,
     report_format: ReportFormat | str | None = None,
-) -> list[Path]:
+) -> list[str | Path]:
     """Write ``<run_id>.json`` (:meth:`ValidationResult.to_dict`), ``junit.xml``
     and, if *report_format* is given, ``report.html`` or ``report.md`` into
     *directory*, creating it. Returns the paths written. Existing files of
-    the same name are replaced."""
-    directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-    written = [directory / result_file_name(result), directory / JUNIT_FILE]
-    written[0].write_text(json.dumps(result.to_dict(), indent=2) + "\n", encoding="utf-8")
-    written[1].write_text(to_junit_xml(result), encoding="utf-8")
+    the same name are replaced. *directory* may be a URI string such as
+    ``s3://bucket/results``."""
+    outputs.check_target(directory)
+    files = {
+        result_file_name(result): json.dumps(result.to_dict(), indent=2) + "\n",
+        JUNIT_FILE: to_junit_xml(result),
+    }
     if report_format is not None:
         fmt = ReportFormat(report_format)
-        written.append(write_report(result, directory / f"report.{fmt.value}", fmt, contract))
-    return written
+        files[f"report.{fmt.value}"] = render_report(result, fmt, contract)
+    with outputs.writing_directory(directory) as folder:
+        for name, text in files.items():
+            (folder / name).write_text(text, encoding="utf-8")
+    return [outputs.join(directory, name) for name in files]

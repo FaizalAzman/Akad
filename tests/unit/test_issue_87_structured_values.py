@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -24,7 +25,7 @@ import pandas as pd
 import pytest
 from typer.testing import CliRunner
 
-from akad import engine
+from akad import engine, validate
 from akad.cli import app
 from akad.models.contract import DataContract
 from akad.models.result import ClauseResult, ClauseStatus, ValidationResult
@@ -289,7 +290,7 @@ def _compat_case(mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
         ProducerColumn("untyped", "null", None, None, None, "it is a hive partition key"),
     ]
     mp.setattr("akad.compat.producer_schema", lambda _contract: columns)
-    contract = _contract(schema={"columns": [
+    contract = _contract(dataset={"format": "iceberg", "table_name": "db.t"}, schema={"columns": [
         {"name": "id", "type": "integer", "nullable": False},
         {"name": "code", "type": "string", "nullable": False},
         {"name": "untyped", "type": "string", "nullable": False},
@@ -297,7 +298,25 @@ def _compat_case(mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
     return check_compatibility(contract), []
 
 
+def _missing_periods_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
+    df = pd.DataFrame({"period": ["2024-01"]})
+    return engine.validate_dataframe(df, _contract(periods={"column": "period"}), periods="2031-07"), ["2031-07"]
+
+
+def _file_schema_case(_mp: pytest.MonkeyPatch) -> tuple[ValidationResult, list[str]]:
+    with tempfile.TemporaryDirectory() as tmp:
+        pd.DataFrame({"id": [1], "amt": [1.0]}).to_parquet(f"{tmp}/a.parquet")
+        pd.DataFrame({"id": [2]}).to_parquet(f"{tmp}/b-S3NTINEL.parquet")
+        contract = _contract(
+            dataset={"format": "parquet", "location": Path(tmp).as_posix()},
+            schema={"columns": [{"name": "id", "type": "integer"}, {"name": "amt", "type": "float"}]},
+        )
+        return validate(contract), ["b-S3NTINEL.parquet"]
+
+
 CASES: dict[str, Case] = {
+    "missing_periods": _missing_periods_case,
+    "file_schema": _file_schema_case,
     "compat": _compat_case,
     "schema": _schema_case,
     "quality": _quality_case,

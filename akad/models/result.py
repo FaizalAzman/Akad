@@ -21,13 +21,14 @@ import pandas as pd
 if TYPE_CHECKING:
     from akad.models.contract import DataContract
 
-RESULT_SCHEMA_VERSION = "1.1"
+RESULT_SCHEMA_VERSION = "1.2"
 """Version of the :meth:`ValidationResult.to_dict` format. A new minor version
 (1.1, 1.2 ...) only adds fields; a change that removes or retypes a field
 would be 2.0.
 
 1.1 (Akad 3.4.0) added the clause status ``WARN`` and its count in
-``clause_counts``, and the ``distribution.*`` clause types."""
+``clause_counts``, and the ``distribution.*`` clause types. 1.2 (Akad 3.5.0)
+added the clause types ``periods.missing`` and ``schema.file_schema``."""
 
 
 class ClauseStatus(StrEnum):

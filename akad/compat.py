@@ -16,7 +16,9 @@ checks would, using types instead of values:
   allowed, an Iceberg ``required`` field, a SQL ``NOT NULL`` column);
 - ``schema.no_extra_columns``: with ``enforce_no_extra_columns``, the
   producer has no undeclared column;
-- ``schema.duplicate_columns``: a column name appears once.
+- ``schema.duplicate_columns``: a column name appears once;
+- ``schema.file_schema``: the files of a Parquet directory agree with each
+  other (see :mod:`akad.file_schemas`).
 
 Each producer type is first given the Akad *kind* that ``akad validate``
 sees after the reader has converted it to pandas. A SQL ``NUMERIC`` column,
@@ -28,7 +30,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
@@ -37,6 +39,9 @@ from akad.models.contract import ColumnSpec, ColumnType, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
 from akad.run import Run
+
+if TYPE_CHECKING:
+    from akad.file_schemas import DatasetFiles
 
 # ─── Kinds: what akad validate sees for a producer type ──────────────────────
 
@@ -110,10 +115,25 @@ def arrow_kind(type_: pa.DataType) -> tuple[str | None, bool | None]:
     return OTHER, None
 
 
-def _parquet_columns(contract: DataContract) -> list[ProducerColumn]:
+def _parquet_files(contract: DataContract) -> DatasetFiles:
+    """The dataset's schema and, unless ``on_schema_drift: ignore``, every file's."""
+    from akad.file_schemas import DatasetFiles
     from akad.readers.parquet_reader import ParquetReader
 
-    schema, partitions = ParquetReader().read_schema(contract.dataset)
+    reader, spec = ParquetReader(), contract.dataset
+    if spec.on_schema_drift == "ignore":
+        return DatasetFiles(*reader.read_schema(spec), [])
+    dataset = reader.open_dataset(spec)
+    files = reader.read_file_schemas(spec, dataset)
+    in_files = set(files[0][1].names if files else dataset.schema.names)
+    return DatasetFiles(dataset.schema, frozenset(set(dataset.schema.names) - in_files), files)
+
+
+def _parquet_columns(contract: DataContract, data: DatasetFiles | None = None) -> list[ProducerColumn]:
+    data = data or _parquet_files(contract)
+    schema, partitions = data.schema, data.partitions
+    # One file that allows NULLs is enough for the dataset to hold them.
+    nullable = {f.name for _, file in data.files for f in file if f.nullable}
     out: list[ProducerColumn] = []
     for field in schema:
         kind, tz = arrow_kind(field.type)
@@ -123,7 +143,9 @@ def _parquet_columns(contract: DataContract) -> list[ProducerColumn]:
                 "it is a hive partition key, whose nullability no file records",
             ))
         else:
-            out.append(ProducerColumn(field.name, str(field.type), kind, tz, field.nullable))
+            out.append(ProducerColumn(
+                field.name, str(field.type), kind, tz, field.nullable or field.name in nullable,
+            ))
     return out
 
 
@@ -372,6 +394,8 @@ def check_compatibility(
     cannot be read, the format has no schema reader, or the contract has no
     ``schema`` section. Never raises for those.
     """
+    from akad.file_schemas import drift_clauses
+
     if not isinstance(contract, DataContract):
         contract = load_contract(contract, strict=strict)
     run = Run.start(contract.metadata.name)
@@ -393,7 +417,12 @@ def check_compatibility(
     else:
         try:
             with use_policy(policy if policy is not None else SecurityPolicy.from_env()):
-                columns = producer_schema(contract)
+                if contract.dataset.format.strip().lower() == "parquet":
+                    files = _parquet_files(contract)
+                    columns = _parquet_columns(contract, files)
+                    drift = drift_clauses(files, contract.dataset, (), contract.schema_)
+                else:
+                    columns, drift = producer_schema(contract), []
         except SecurityPolicyError as exc:
             result.overall_status = OverallStatus.ERROR
             result.error_message = f"{POLICY_REFUSAL}: {exc}"
@@ -401,7 +430,9 @@ def check_compatibility(
             result.overall_status = OverallStatus.ERROR
             result.error_message = f"Failed to read the producer schema: {exc}"
         else:
-            result.clause_results = compare_schema(contract, columns, skip_nullability=skip_nullability)
+            result.clause_results = [
+                *drift, *compare_schema(contract, columns, skip_nullability=skip_nullability),
+            ]
             if any(c.status == ClauseStatus.FAIL for c in result.clause_results):
                 result.overall_status = OverallStatus.BREACH
     result.duration_ms = run.elapsed_ms()

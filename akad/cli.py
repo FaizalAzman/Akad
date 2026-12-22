@@ -189,8 +189,20 @@ def _write_output(path: Path, text: str) -> None:
         _fail(f"cannot write {path}: {exc}")
 
 
+def _check_outputs(targets: dict[str, str | None]) -> None:
+    """Exit 2 before the run for an output that no filesystem can write."""
+    from akad.outputs import check_target
+
+    for option, target in targets.items():
+        try:
+            if target is not None:
+                check_target(target)
+        except ValueError as exc:
+            _fail(f"{option}: {exc}")
+
+
 def _report_format(
-    report: Path | None, report_format: ReportFormat | None, results_dir: Path | None,
+    report: str | None, report_format: ReportFormat | None, results_dir: str | None,
 ) -> ReportFormat | None:
     """The format of ``--report``; exits 2 before the run for options that
     cannot work (an unknown extension, ``--report-format`` with nowhere to write)."""
@@ -224,16 +236,17 @@ def _redact_mode(redact: bool | None, redact_mode: RedactModeOption | None) -> R
 def _write_run_files(
     result: ValidationResult,
     contract: DataContract,
-    report: Path | None,
+    report: str | None,
     report_fmt: ReportFormat | None,
     report_format: ReportFormat | None,
-    results_dir: Path | None,
-) -> list[Path]:
+    results_dir: str | None,
+) -> list[str | Path]:
     """Write the ``--report`` file and the ``--results-dir`` files; exits 2
     if one cannot be written."""
+    from akad.outputs import shown
     from akad.report import write_report, write_results_dir
 
-    written: list[Path] = []
+    written: list[str | Path] = []
     try:
         if report is not None and report_fmt is not None:
             written.append(write_report(result, report, report_fmt, contract))
@@ -242,7 +255,7 @@ def _write_run_files(
             in_dir = report_format if report is None else None
             written += write_results_dir(result, results_dir, contract=contract, report_format=in_dir)
     except OSError as exc:
-        _fail(f"cannot write {exc.filename or results_dir or report}: {exc.strerror or exc}")
+        _fail(f"cannot write {shown(exc.filename or results_dir or report or '')}: {exc.strerror or exc}")
     return written
 
 
@@ -277,26 +290,27 @@ def validate(
     fail_on_skipped: bool = typer.Option(
         False, "--fail-on-skipped", help="A SKIPPED clause (no rows to check) makes the result a breach",
     ),
-    report: Path | None = typer.Option(
+    report: str | None = typer.Option(
         None, "--report",
         help="Write an evidence report of the run to this file. Format from the extension "
-             "(.html, .htm, .md, .markdown) unless --report-format is given",
+             "(.html, .htm, .md, .markdown) unless --report-format is given. "
+             "A local path or a URI such as s3://bucket/evidence.html",
     ),
     report_format: ReportFormat | None = typer.Option(
         None, "--report-format",
         help="Format of the report: html or md. With --results-dir and no --report, "
              "the report is written there as report.html or report.md",
     ),
-    results_dir: Path | None = typer.Option(
+    results_dir: str | None = typer.Option(
         None, "--results-dir",
         help="Write <run_id>.json (the result, as -o json) and junit.xml (one test case per clause) "
-             "into this directory, creating it",
+             "into this directory, creating it. A local path or a URI such as s3://bucket/results",
     ),
-    failed_rows: Path | None = typer.Option(
+    failed_rows: str | None = typer.Option(
         None, "--failed-rows",
         help="Write the rows that failed row-level clauses into DIR/<run_id>/: one file per clause and "
              "manifest.json. With redaction on, only row numbers, clause names and rule ids are written "
-             "unless --failed-rows-include-values is given",
+             "unless --failed-rows-include-values is given. DIR is a local path or a URI such as s3://bucket/failed",
     ),
     failed_rows_format: FailedRowsFormat | None = typer.Option(
         None, "--failed-rows-format", help="Format of the --failed-rows files: parquet (default) or csv",
@@ -317,10 +331,12 @@ def validate(
     With redaction on, the report and the results files carry the redacted result,
     and the --failed-rows files hold no values unless --failed-rows-include-values.
     """
+    from akad import outputs
     from akad.sdk import DataContractError, DataContractValidator
     from akad.secrets import redact_result, redaction_mode, sensitive_columns
 
     mode = _redact_mode(redact, redact_mode) or redaction_mode()
+    _check_outputs({"--report": report, "--results-dir": results_dir, "--failed-rows": failed_rows})
     report_fmt = _report_format(report, report_format, results_dir)
     _check_failed_rows_options(failed_rows, failed_rows_format, failed_rows_include_values)
 
@@ -355,7 +371,7 @@ def validate(
     written = _write_run_files(shown, validator.contract, report, report_fmt, report_format, results_dir)
     if output == TextOrJson.text:
         for path in written:
-            typer.echo(f"Wrote {path}")
+            typer.echo(f"Wrote {outputs.shown(path)}")
         left_out = not failed_rows_include_values and (mode != "classified" or sensitive_columns(validator.contract))
         _echo_failed_rows(failed_rows, result, mode if left_out else None)
     if result.is_breach and on_breach != Gate.warn:
@@ -366,7 +382,7 @@ def validate(
 
 
 def _check_failed_rows_options(
-    directory: Path | None, fmt: FailedRowsFormat | None, include_values: bool,
+    directory: str | None, fmt: FailedRowsFormat | None, include_values: bool,
 ) -> None:
     """Exit 2 before the run for a --failed-rows-* option without --failed-rows."""
     if directory is None and fmt is not None:
@@ -375,28 +391,32 @@ def _check_failed_rows_options(
         _fail("--failed-rows-include-values needs --failed-rows DIR")
 
 
-def _failed_rows_error(exc: Exception, directory: Path | None) -> str | None:
+def _failed_rows_error(exc: Exception, directory: str | None) -> str | None:
     """The message for a --failed-rows directory that cannot be written, or None."""
     if directory is None or not isinstance(exc, OSError):
         return None
-    return f"cannot write failed rows to {directory}: {exc.strerror or exc}"
+    from akad.outputs import shown
+
+    return f"cannot write failed rows to {shown(directory)}: {exc.strerror or exc}"
 
 
-def _echo_failed_rows(directory: Path | None, result: ValidationResult, mode: RedactMode | None) -> None:
+def _echo_failed_rows(directory: str | None, result: ValidationResult, mode: RedactMode | None) -> None:
     """Name the --failed-rows manifest, if the run wrote one (not when the
     dataset could not be read), and what redaction (*mode*, None with
     --failed-rows-include-values) left out of the files."""
     from akad.failed_rows import manifest_path
+    from akad.outputs import is_uri, shown
 
     if directory is None:
         return
     path = manifest_path(directory, result.run_id)
-    if path.is_file():
+    # A URI is not looked up: the credentials may allow writing only.
+    if result.error_message is None if is_uri(path) else Path(path).is_file():
         note = {
             "all": " (row numbers only: redaction is on; --failed-rows-include-values adds the values)",
             "classified": " (pii and confidential columns left out; --failed-rows-include-values adds them)",
         }.get(mode or "", "")
-        typer.echo(f"Wrote {path}{note}")
+        typer.echo(f"Wrote {shown(path)}{note}")
 
 
 @app.command()
@@ -729,7 +749,7 @@ def _print_result(result: ValidationResult, output: TextOrJson) -> None:
             typer.echo(f"Error: {result.error_message}")
         for heading, clauses in (("Failed clauses:", result.failed_clauses),
                                  ("Errored clauses:", result.errored_clauses),
-                                 ("Warnings (on_fail: warn, not a breach):", warned)):
+                                 ("Warnings (not a breach):", warned)):
             if clauses:
                 typer.echo(heading)
                 for c in clauses:

@@ -195,6 +195,14 @@ def row_level_columns(contract: DataContract, extra_validators: list | None = No
     return cols
 
 
+def known_columns(contract: DataContract) -> set[str]:
+    """The columns of the primary dataset the contract itself names, also when
+    a run reads every column (:func:`read_plan` then gives None for them)."""
+    schema = contract.schema_ and contract.schema_.model_copy(update={"enforce_no_extra_columns": False})
+    named = contract.model_copy(update={"schema_": schema, "custom_checks": []})
+    return (row_level_columns(named) or set()) | (rule_columns(contract).get(PRIMARY_ALIAS) or set())
+
+
 def _custom_checks_columns(contract: DataContract) -> set[str] | None:
     """The columns all ``custom_checks`` read together, or None for every column."""
     cols: set[str] = set()

@@ -540,7 +540,7 @@ class TestResultFormat:
         result = _mixed_result()
         data = result.to_dict()
         jsonschema.validate(data, load_result_schema())
-        assert data["schema_version"] == "1.1"
+        assert data["schema_version"] == "1.2"
         assert data["clause_counts"]["WARN"] == 2
         assert data["overall_status"] == "BREACH"   # the business rule's 1 in 3 is over 10%
         assert ValidationResult.from_dict(data).to_dict() == data
@@ -631,7 +631,7 @@ class TestCli:
         result = runner.invoke(app, ["validate", "--contract", path])
         assert result.exit_code == 0, result.output
         assert "COMPLIANT (1 warning(s))" in result.output
-        assert "Warnings (on_fail: warn, not a breach):" in result.output
+        assert "Warnings (not a breach):" in result.output
         assert "[quality.min_value] [amount]" in result.output
         assert "Failed clauses" not in result.output
         # The SDK's warning log record is not printed a second time.
@@ -655,7 +655,7 @@ class TestCli:
         result = runner.invoke(app, ["validate", "--contract", path])
         assert result.exit_code == 1
         assert "Failed clauses:" in result.output
-        assert "Warnings (on_fail: warn, not a breach):" in result.output
+        assert "Warnings (not a breach):" in result.output
 
 
 def test_trace_has_on_fail():

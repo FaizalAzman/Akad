@@ -195,7 +195,7 @@ class TestHtml:
         for expected in (
             "0123456789abcdef0123456789abcdef", "2026-12-13T09:30:00+00:00", "1234 ms", "data/financing_book.parquet",
             "Risk Data <risk-data@example.com>", "Regulatory Reporting <regrep@example.com>", "bnm, financing",
-            "on_breach: warn", "schema_version 1.1", "waived", "2030-01-01 to ...",
+            "on_breach: warn", "schema_version 1.2", "waived", "2030-01-01 to ...",
         ):
             assert expected in cells, expected
         sources = " ".join(page.text["li"])

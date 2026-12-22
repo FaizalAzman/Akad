@@ -4,7 +4,7 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING, Any, TypeAlias, cast
 
@@ -15,10 +15,12 @@ import pyarrow as pa
 from akad import failed_rows as frows
 from akad import polars_input
 from akad.failed_rows import FailedRowsOutput
+from akad.file_schemas import DatasetFiles, drift_clauses
 from akad.models.contract import PRIMARY_ALIAS, DataContract
 from akad.models.result import ClauseResult, ClauseStatus, OverallStatus, ValidationResult
 from akad.policy import POLICY_REFUSAL, SecurityPolicy, SecurityPolicyError, safe_location, use_policy
 from akad.read_plan import (
+    known_columns,
     needs_values,
     period_filter,
     read_plan,
@@ -196,6 +198,8 @@ class _PrimaryRead:
     # every row's period, read before the period filter: what the volume
     # checks count when they look beyond the batch
     volume: pd.DataFrame | None = None
+    # files whose schema differs from the one the data was read with
+    drift: list[ClauseResult] = field(default_factory=list)
 
 
 def _repeated_or_colliding(names: list[str]) -> bool:
@@ -207,16 +211,19 @@ def _read_parquet_primary(
     contract: DataContract,
     columns: set[str] | None,
     periods: Periods,
+    used: set[str],
 ) -> _PrimaryRead:
     """Read the primary Parquet dataset as Arrow: only *columns*, and with
-    *periods* only the rows of the window (see :func:`akad.read_plan.period_filter`)."""
+    *periods* only the rows of the window (see :func:`akad.read_plan.period_filter`).
+    The files read are checked for schema drift in the *used* columns."""
     spec = contract.dataset
     dataset = reader.open_dataset(spec)
     names = list(dataset.schema.names)
     if contract.context_rules and _repeated_or_colliding(names):
         # The rule context reports a repeated or case-colliding column name
         # as an error of the dataset: read every column, as it always has.
-        return _PrimaryRead(reader.read_arrow(spec, dataset=dataset))
+        drift = drift_clauses(_dataset_files(reader, spec, dataset), spec, used, contract.schema_)
+        return _PrimaryRead(reader.read_arrow(spec, dataset=dataset), drift=drift)
     selected = None if columns is None else sorted(columns)
     expression = None
     volume: pd.DataFrame | None = None
@@ -233,7 +240,19 @@ def _read_parquet_primary(
                 values = reader.read_arrow(spec, columns=[column], dataset=dataset)
             volume = arrow_to_pandas(values)
         del values
-    return _PrimaryRead(reader.read_arrow(spec, columns=selected, filters=expression, dataset=dataset), volume)
+    drift = drift_clauses(_dataset_files(reader, spec, dataset, expression), spec, used, contract.schema_)
+    data = reader.read_arrow(spec, columns=selected, filters=expression, dataset=dataset)
+    return _PrimaryRead(data, volume, drift)
+
+
+def _dataset_files(reader: ParquetReader, spec: Any, dataset: Any, filters: Any = None) -> DatasetFiles:
+    """The files of *dataset* a read with *filters* opens, with their schemas.
+    No footer is read when there is nothing to compare."""
+    if spec.on_schema_drift == "ignore" or len(dataset.files) < 2:
+        return DatasetFiles(dataset.schema, frozenset(), [])
+    files = reader.read_file_schemas(spec, dataset, filters)
+    first = reader.first_file_schema(spec, dataset)
+    return DatasetFiles(dataset.schema, frozenset(set(dataset.schema.names) - set(first.names)), files)
 
 
 def _read_window(contract: DataContract, periods: Periods) -> tuple[date, date] | None:
@@ -255,19 +274,22 @@ def _read_window(contract: DataContract, periods: Periods) -> tuple[date, date] 
     return grains.shift_date(batch[0], contract.periods.grain, -1), batch[1]
 
 
-def _read_dataset(spec: Any, columns: set[str] | None) -> TabularInput:
+def _read_dataset(alias: str, spec: Any, columns: set[str] | None) -> tuple[TabularInput, list[ClauseResult]]:
     """One further dataset: as Arrow, with only *columns*, from Parquet;
-    from any other reader as it reads it."""
+    from any other reader as it reads it. With the schema drift of its files."""
     reader_cls = get_reader(spec.format)
     if reader_cls is None:
         raise ValueError(f"Unsupported dataset format: {spec.format}")
     reader = reader_cls()
     if isinstance(reader, ParquetReader):
         dataset = reader.open_dataset(spec)
+        used = set(dataset.schema.names) if columns is None else columns
+        drift = drift_clauses(_dataset_files(reader, spec, dataset), spec, used, alias=alias)
         if columns is not None and _repeated_or_colliding(list(dataset.schema.names)):
             columns = None  # the rule context reports the clash, on every column
-        return reader.read_arrow(spec, columns=None if columns is None else sorted(columns), dataset=dataset)
-    return reader.read(spec)
+        selected = None if columns is None else sorted(columns)
+        return reader.read_arrow(spec, columns=selected, dataset=dataset), drift
+    return reader.read(spec), []
 
 
 def validate(
@@ -336,7 +358,8 @@ def _validate(
 
     try:
         if isinstance(reader, ParquetReader):
-            primary = _read_parquet_primary(reader, contract, primary_columns, periods)
+            used = known_columns(contract) if plan.primary is None else plan.primary
+            primary = _read_parquet_primary(reader, contract, primary_columns, periods, used)
         else:
             primary = _PrimaryRead(reader.read(contract.dataset))
     except Exception as exc:
@@ -352,19 +375,22 @@ def _validate(
     # the rules that need it report ERROR.
     datasets: dict[str, TabularInput] = {}
     load_errors: dict[str, str] = {}
+    file_clauses: list[ClauseResult] = []
     for alias, columns in plan.datasets.items():
         try:
-            datasets[alias] = _read_dataset(contract.datasets[alias], columns)
+            datasets[alias], drift = _read_dataset(alias, contract.datasets[alias], columns)
+            file_clauses += drift
         except Exception as exc:
             load_errors[alias] = str(exc)
 
     data, volume = primary.data, primary.volume
+    file_clauses = primary.drift + file_clauses
     del primary
     return validate_dataframe(
         data, contract, extra_validators, last_modified, _now=now,
         datasets=datasets, periods=periods, max_keys=max_keys,
         _load_errors=load_errors, fail_on_skipped=fail_on_skipped, rule_limits=rule_limits, _run=run,
-        _volume_frame=volume, failed_rows=failed_rows,
+        _volume_frame=volume, failed_rows=failed_rows, _file_clauses=file_clauses,
     )
 
 
@@ -384,6 +410,7 @@ def validate_dataframe(
     _run: Run | None = None,
     _volume_frame: pd.DataFrame | None = None,
     failed_rows: FailedRowsOutput | None = None,
+    _file_clauses: list[ClauseResult] | None = None,
 ) -> ValidationResult:
     """Run all validators against a pre-loaded pandas DataFrame, PyArrow
     Table/RecordBatch, or Polars DataFrame/LazyFrame.
@@ -436,6 +463,7 @@ def validate_dataframe(
                 _load_errors={**(_load_errors or {}), **converted.load_errors},
                 fail_on_skipped=fail_on_skipped, rule_limits=rule_limits,
                 volume_frame=_volume_frame if converted.volume is None else converted.volume,
+                file_clauses=_file_clauses,
             )
     result = _finish(result, run)
     if failed_rows is not None and rows is not None:
@@ -572,11 +600,13 @@ def _validate_frame(
     fail_on_skipped: bool = False,
     rule_limits: RuleLimits | None = None,
     volume_frame: pd.DataFrame | None = None,
+    file_clauses: list[ClauseResult] | None = None,
 ) -> ValidationResult:
     """The body of :func:`validate_dataframe`, run inside its :class:`Run`.
 
     *volume_frame* holds every row's period when the reader filtered the
-    primary dataset by period; the volume checks count it instead of *df*."""
+    primary dataset by period; the volume checks count it instead of *df*.
+    *file_clauses* are what the reader found about the dataset's files."""
     now = _now or datetime.now(UTC)
     location = safe_location(str(contract.dataset.location or contract.dataset.table_name or ""))
     # Custom checks may read the Arrow input itself (akad.checks.CheckData.table).
@@ -600,11 +630,12 @@ def _validate_frame(
         collector.start(len(full_df), selected.kept)
 
     all_validators = [*_DEFAULT_VALIDATORS, _CUSTOM_CHECKS, *(extra_validators or [])]
-    all_clause_results: list[ClauseResult] = list(duplicate_results)
+    all_clause_results: list[ClauseResult] = [*(file_clauses or []), *duplicate_results]
     if selected.period_error is not None and contract.periods is not None:
         all_clause_results.append(
             unreadable_periods_clause(PRIMARY_ALIAS, contract.periods.column, selected.period_error)
         )
+    all_clause_results.extend(_missing_periods(contract, selected))
 
     all_clause_results.extend(_run_row_validators(
         all_validators, df, volume_df, contract, reader_last_modified, max_keys, selected.batch, arrow_input,
@@ -742,6 +773,38 @@ def unreadable_periods_clause(alias: str, column: str, detail: str) -> ClauseRes
             "check these rows; temporal and transition rules on the dataset cannot run"
         ),
     )
+
+
+_MAX_PERIODS_LISTED = 20
+
+
+def _missing_periods(contract: DataContract, selected: _Selection) -> list[ClauseResult]:
+    """A clause naming the periods the run was asked to check that have no
+    rows: FAIL if none has rows, else WARN, unless ``periods.on_missing`` says."""
+    spec = contract.periods
+    if spec is None or spec.on_missing == "ignore" or selected.batch is None or selected.periods is None:
+        return []
+    present = {stamp.date() for stamp in selected.periods.dropna().unique()}
+    period, last = selected.batch
+    requested, missing = 0, []
+    while period <= last:
+        requested += 1
+        if period not in present:
+            missing.append(grains.format_period(period, spec.grain))
+        period = grains.shift_date(period, spec.grain, 1)
+    if not missing:
+        return []
+    reaction = spec.on_missing or ("fail" if len(missing) == requested else "warn")
+    listed = missing[:_MAX_PERIODS_LISTED]
+    more = f" and {len(missing) - len(listed)} more" if len(missing) > len(listed) else ""
+    return [ClauseResult(
+        clause_type="periods.missing",
+        clause_target=spec.column,
+        status=ClauseStatus.FAIL if reaction == "fail" else ClauseStatus.WARN,
+        expected={"missing_periods": 0},
+        observed={"missing_periods": len(missing), "requested_periods": requested, "periods": listed},
+        message=f"{len(missing)} of {requested} requested period(s) have no rows: {', '.join(listed)}{more}",
+    )]
 
 
 def _select_batch(df: pd.DataFrame, contract: DataContract, periods: Periods) -> _Selection:

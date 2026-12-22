@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import posixpath
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -47,6 +49,16 @@ def _open_dataset(location: str) -> ds.Dataset:
     return ds.dataset(target, filesystem=fs, format="parquet", partitioning="hive")
 
 
+# Threads that read file footers; each waits on storage, not on the CPU.
+_FOOTER_THREADS = 16
+
+
+def _describe_root(location: str) -> str:
+    """The dataset's location as a prefix of its fragments' normalised paths."""
+    root: str = _fs_from_uri(location)[1] if "://" in location else Path(location).as_posix()
+    return posixpath.normpath(root) + "/"
+
+
 class ParquetReader(DataReader):
     """Reads one Parquet file, a directory of Parquet files, or a hive-partitioned
     directory, through ``pyarrow.dataset``."""
@@ -77,6 +89,37 @@ class ParquetReader(DataReader):
             shown, detail = _describe(location, exc)
             raise DataReadError(f"Cannot read Parquet at '{shown}': {detail}") from None
         return dataset.schema, frozenset(n for n in dataset.schema.names if n not in in_files)
+
+    def first_file_schema(self, spec: DatasetSpec, dataset: ds.Dataset) -> pa.Schema:
+        """The footer schema of the file that gives *dataset* its schema."""
+        location = _checked_location(spec)
+        try:
+            return next(iter(dataset.get_fragments())).physical_schema
+        except Exception as exc:
+            shown, detail = _describe(location, exc)
+            raise DataReadError(f"Cannot read Parquet at '{shown}': {detail}") from None
+
+    def read_file_schemas(
+        self,
+        spec: DatasetSpec,
+        dataset: ds.Dataset,
+        filters: ds.Expression | None = None,
+    ) -> list[tuple[str, pa.Schema]]:
+        """The footer schema of each file of *dataset* (from
+        :meth:`open_dataset`), with its path below the dataset's location.
+        With *filters*, the files whose hive partition cannot match are left
+        out. Footers are read concurrently, and pyarrow keeps them for the
+        scan that follows on the same *dataset*."""
+        location = _checked_location(spec)
+        try:
+            fragments = list(dataset.get_fragments(filter=filters))
+            with ThreadPoolExecutor(max_workers=_FOOTER_THREADS) as pool:
+                schemas = list(pool.map(lambda f: f.physical_schema, fragments))
+        except Exception as exc:
+            shown, detail = _describe(location, exc)
+            raise DataReadError(f"Cannot read Parquet at '{shown}': {detail}") from None
+        root = _describe_root(location)
+        return [(posixpath.normpath(f.path).removeprefix(root), s) for f, s in zip(fragments, schemas, strict=True)]
 
     def read_arrow(
         self,
