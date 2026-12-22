@@ -957,15 +957,21 @@ class TransitionRule(RuleMeta):
         return self
 
 
-class PeriodsSpec(_ContractModel):
+class PeriodsSpec(_OmitUnsetExtras):
     """Which column holds the reporting period, how long a period is
     (``grain``: a day, an ISO week starting on Monday, a calendar month,
     quarter or year), and the entity key of each dataset that has one. The
-    periods of a run are given at run time."""
+    periods of a run are given at run time.
+
+    ``on_missing`` says what it means when a requested period has no rows.
+    Unset, the run fails if none of them has rows and warns if some have none."""
+
+    _omit_when_default: ClassVar[tuple[str, ...]] = ("on_missing",)
 
     column: str = "period"
     grain:  Literal["day", "week", "month", "quarter", "year"] = "month"
     keys:   dict[str, list[str]] = {}
+    on_missing: Literal["fail", "warn", "ignore"] | None = None
 
     @model_validator(mode="after")
     def _check(self) -> PeriodsSpec:
@@ -995,7 +1001,9 @@ class MetadataSpec(_ContractModel):
 
 
 class DatasetSpec(_OmitUnsetExtras):
-    _omit_when_default: ClassVar[tuple[str, ...]] = ("catalog_name", "catalog_properties", "where")
+    _omit_when_default: ClassVar[tuple[str, ...]] = (
+        "catalog_name", "catalog_properties", "where", "on_schema_drift",
+    )
 
     format:             str
     location:           str | None = None
@@ -1007,6 +1015,16 @@ class DatasetSpec(_OmitUnsetExtras):
     # format: sql only: the rows to read, in the rule expression language
     # (compiled with bound parameters, see akad.readers.sql_filter)
     where:              str | None = None
+
+    # format: parquet only: what it means when the files of a directory have
+    # different schemas (akad.file_schemas). Unset means fail.
+    on_schema_drift:    Literal["fail", "warn", "ignore"] | None = None
+
+    @model_validator(mode="after")
+    def _check_schema_drift(self) -> DatasetSpec:
+        if self.on_schema_drift is not None and self.format.strip().lower() != "parquet":
+            raise ValueError(f"on_schema_drift is supported for format: parquet only, not {self.format!r}; remove it")
+        return self
 
     @model_validator(mode="after")
     def _check_where(self) -> DatasetSpec:

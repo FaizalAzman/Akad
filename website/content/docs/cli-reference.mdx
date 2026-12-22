@@ -60,7 +60,7 @@ A check with `on_fail: warn` that fails has the status `WARN` (see [`on_fail`](.
 
 ```text
 ✓ daily_sales v1.2.0: COMPLIANT (1 warning(s))
-Warnings (on_fail: warn, not a breach):
+Warnings (not a breach):
   - [schema.allowed_values] [channel] Column "channel" contains values not in allowed list: ['kiosk']
 ```
 
@@ -93,7 +93,7 @@ akad validate -c contracts/sales.yaml --on-breach warn
 
 | Option | Meaning |
 |---|---|
-| `--periods RANGE` | Periods to evaluate for contracts with a `periods` section: a range (`2023-12..2024-12`) or a single period (`2024-06`). Write bounds at the contract's `periods.grain` (`2024-06-17`, `2024-W25`, `2024-06`, `2024-Q2`, `2024`); a coarser bound covers all of its periods (`2024-06` at day grain is every day of June). Defaults to every period present in each dataset. See [Periods](./rule-types.mdx#periods) for what each rule reads. |
+| `--periods RANGE` | Periods to evaluate for contracts with a `periods` section: a range (`2023-12..2024-12`) or a single period (`2024-06`). Write bounds at the contract's `periods.grain` (`2024-06-17`, `2024-W25`, `2024-06`, `2024-Q2`, `2024`); a coarser bound covers all of its periods (`2024-06` at day grain is every day of June). Defaults to every period present in each dataset. See [Periods](./rule-types.mdx#periods) for what each rule reads. A requested period without rows is reported: a breach if none of them has rows, a warning if some have none (see [Periods without rows](./rule-types.mdx#periods-without-rows)). |
 | `--max-keys N` | Maximum violating keys reported per rule. Defaults to `20`; pass `0` to report all. |
 
 ```bash
@@ -126,9 +126,9 @@ AKAD_DUCKDB_MEMORY_LIMIT=4GB AKAD_RULE_TIMEOUT_SECONDS=600 akad validate -c cont
 
 | Option | Meaning |
 |---|---|
-| `--report PATH` | Write an evidence report of the run to `PATH`: contract metadata, run id, dataset, every clause with its status, expected and observed values, violating keys, regulatory source and evidence status, and every rule with its severity, override column and effective dates. HTML for `.html`/`.htm`, Markdown for `.md`/`.markdown`. |
+| `--report PATH` | Write an evidence report of the run to `PATH`: contract metadata, run id, dataset, every clause with its status, expected and observed values, violating keys, regulatory source and evidence status, and every rule with its severity, override column and effective dates. HTML for `.html`/`.htm`, Markdown for `.md`/`.markdown`. A local path or a URI such as `s3://bucket/evidence.html` (see [Writing to object storage](./reports.mdx#writing-to-object-storage)). |
 | `--report-format html\|md` | The report format, whatever the extension. Without `--report` the report is written into `--results-dir` as `report.html` or `report.md`. |
-| `--results-dir DIR` | Write `<run_id>.json` (the same JSON as `-o json`) and `junit.xml` (one test case per clause: `FAIL` a failure, `ERROR` an error, `SKIPPED` skipped) into `DIR`, creating it. |
+| `--results-dir DIR` | Write `<run_id>.json` (the same JSON as `-o json`) and `junit.xml` (one test case per clause: `FAIL` a failure, `ERROR` an error, `SKIPPED` skipped) into `DIR`, creating it. A local path or a URI such as `s3://bucket/results` (see [Writing to object storage](./reports.mdx#writing-to-object-storage)). |
 
 ```bash
 akad validate -c contracts/financing_book.yaml --report evidence.html
@@ -141,7 +141,7 @@ The exit code does not change, and the files are written for breaches and errors
 
 | Option | Meaning |
 |---|---|
-| `--failed-rows DIR` | Write the rows that failed row-level clauses into `DIR/<run_id>/`, creating it: one file per failing clause (`001-<clause>.parquet`) and `manifest.json`. Each file holds `_akad_row` (the 1-based row number), `_akad_clause` and `_akad_rule_id`, then the row's columns. With redaction on, only those three columns are written. |
+| `--failed-rows DIR` | Write the rows that failed row-level clauses into `DIR/<run_id>/`, creating it: one file per failing clause (`001-<clause>.parquet`) and `manifest.json`. Each file holds `_akad_row` (the 1-based row number), `_akad_clause` and `_akad_rule_id`, then the row's columns. With redaction on, only those three columns are written. A local path or a URI such as `s3://bucket/failed` (see [Writing to object storage](./reports.mdx#writing-to-object-storage)). |
 | `--failed-rows-format parquet\|csv` | The file format. Default `parquet`. |
 | `--failed-rows-include-values` | Write the rows' columns even with redaction on (an explicit opt-in). |
 
@@ -184,7 +184,7 @@ Checks only the contract's `schema` section, against the schema the producer dec
 
 | Dataset format | Where the schema comes from |
 |---|---|
-| `parquet` | The `pyarrow.dataset` schema: the file footer, or for a directory the first file's footer plus the hive partition keys (`year=2024/` gives a `year` column), as `akad validate` reads it |
+| `parquet` | The `pyarrow.dataset` schema: the file footer, or for a directory the first file's footer plus the hive partition keys (`year=2024/` gives a `year` column), as `akad validate` reads it. The footers of all other files are compared with it |
 | `iceberg` | The table's current schema from the catalog (`pyiceberg`), no data files |
 | `sql` | The table's columns from the database catalog (SQLAlchemy inspector); `schema.table` is looked up in that schema |
 
@@ -208,6 +208,7 @@ For each column the contract declares, it reports:
 | `schema.declared_nullable` | the column is declared `nullable: false` and the producer schema allows NULLs in it (a nullable Parquet field, an optional Iceberg field, a SQL column without `NOT NULL`). SKIPPED for hive partition keys, whose nullability no file records |
 | `schema.no_extra_columns` | with `enforce_no_extra_columns: true`, the producer has a column the contract does not declare |
 | `schema.duplicate_columns` | a column name appears more than once |
+| `schema.file_schema` | the files of a Parquet directory disagree on a declared column, or, with `enforce_no_extra_columns: true`, one has an undeclared column. `dataset.on_schema_drift` can make it a warning or turn it off (see [Files with different schemas](./contract-reference.mdx#files-with-different-schemas)) |
 
 `allowed_values` cannot be judged without data and is not checked; `akad validate` checks it.
 
@@ -350,6 +351,8 @@ Every field of the contract is compared. Each line names the changed field by it
 | An auxiliary dataset added to `datasets` | Non-breaking | Additive |
 | Any field of an auxiliary dataset changed (`datasets.<alias>.format`, `location`, ...) | Breaking | Dataset source target changed |
 | `periods` changed or removed | Breaking | Changes the semantics of every month-based rule |
+| `periods.on_missing` or `on_schema_drift` made milder (`fail` to `warn`, anything to `ignore`) | Breaking | Missing periods or drifting files no longer fail |
+| `periods.on_missing` or `on_schema_drift` made stricter | Non-breaking | Stronger guarantee |
 | `periods` added | Non-breaking | Additive |
 | `on_breach: fail → warn` | Breaking | Enforcement was loosened |
 | `on_error: fail → warn` (an unset `on_error` counts as the `on_breach` value) | Breaking | Enforcement was loosened |

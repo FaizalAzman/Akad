@@ -200,6 +200,7 @@ The policy covers the `schema` section only. Changes to `quality`, `freshness`, 
 | `table_name` | sql, iceberg | Table to read; `schema.table` for SQL, `namespace.table` for Iceberg |
 | `partition_column` | sql | Column whose maximum gives the dataset's freshness |
 | `where` | sql | Row filter: only the rows it selects are read. Written in the rule expression language, never as SQL (see [SQL `where`](#sql-where)) |
+| `on_schema_drift` | parquet | `fail` (default), `warn` or `ignore`: what it means when the files of a directory have different schemas (see [Files with different schemas](#files-with-different-schemas)) |
 | `catalog_name` | iceberg | Catalog defined by the operator in `.pyiceberg.yaml` or `PYICEBERG_CATALOG__*` (default `default`) |
 | `catalog_properties` | iceberg | Extra properties for `pyiceberg.catalog.load_catalog()`. Connection and credential keys need the operator's permission |
 
@@ -216,6 +217,31 @@ Akad reads only what the contract uses:
 The SQL rules run on DuckDB over the Arrow data read from Parquet, registered from Python without a copy; only the columns of the row-level checks are converted to pandas. A `NaN` in a floating-point column is `NULL` in the SQL rules, as it is for pandas input.
 
 Integer and boolean columns arrive as pandas nullable dtypes (`Int64`, `boolean`), whether or not they hold nulls. A null therefore never turns an integer column into floats, so IDs above 2^53 stay distinct and `min_value`/`max_value` compare them exactly. Other types convert as `pyarrow.Table.to_pandas()` converts them. Arrow tables and record batches passed to `validate_dataframe()` convert the same way, and so do the Iceberg reader and the SQL reader (which reads with pandas' `numpy_nullable` backend and keeps it only for integer and boolean columns; floats, strings and timestamps get pandas' default dtypes).
+
+### Files with different schemas
+
+A directory of Parquet files is read with the schema of its first file (in path order) plus the hive partition keys. In every other file, a column of that schema that is missing reads as NULL, a column the first file lacks is dropped, and a column of another type is converted. The checks on the data cannot see that, so since 3.5.0 Akad compares the schemas in the file footers and fails the clause `schema.file_schema` when they disagree:
+
+| Problem | Example | Checked for |
+|---|---|---|
+| `missing` | the second file renamed `amt` to `amount` | columns declared in `schema`, and columns the run reads (by `quality`, rules, `periods`, ...) |
+| `type` | `integer` in the first file, `double` in the second | the same columns |
+| `extra` | a file has the undeclared column `note` | undeclared columns, only with `enforce_no_extra_columns: true` |
+
+The clause names the column, up to 5 of the files, and how many files differ. A type differs when Akad reads it as another type: `int32` and `int64` agree, and so does a column that is all NULL and has no type in one file. A `type: date` column may be a date in one file and a timestamp in another.
+
+`akad validate` checks the files the run reads, so with `--periods` the hive partitions outside the periods are left out. `akad compat` checks every file. Reading the footers costs one small request per file. Files of further `datasets` are compared too, for the columns the rules use (`gl.amount`).
+
+```yaml
+dataset:
+  format: parquet
+  location: s3://lake/silver/daily_sales/
+  on_schema_drift: warn      # fail (default) | warn | ignore
+```
+
+`warn` reports the clause as `WARN`. `ignore` skips the comparison and reads no extra footers, as before 3.5.0. A column's own `on_fail: warn` applies to its drift as well.
+
+Not compared: the fields inside a `struct` or `array` column. A value that cannot be converted to the first file's type (text in an integer column) is still a read error, and the run's status is `ERROR`.
 
 ### SQL `where`
 
@@ -398,8 +424,8 @@ Every check is all-or-nothing by default: one violating row fails it, and a fail
 
 | Where | Applies to |
 |---|---|
-| `schema.on_fail` | `schema.no_extra_columns`, `schema.duplicate_columns`, and every column that sets no `on_fail` of its own |
-| `schema.columns[].on_fail` | The column's checks: `schema.column_exists`, `schema.column_type`, `schema.column_nullable`, `schema.allowed_values` |
+| `schema.on_fail` | `schema.no_extra_columns`, `schema.duplicate_columns`, `schema.file_schema` for undeclared columns, and every column that sets no `on_fail` of its own |
+| `schema.columns[].on_fail` | The column's checks: `schema.column_exists`, `schema.column_type`, `schema.column_nullable`, `schema.allowed_values`, `schema.file_schema` |
 | `freshness.on_fail` | `freshness` |
 | `volume.on_fail` | Every `volume.*` clause |
 | `quality[].on_fail` | Every clause of the entry |
@@ -478,7 +504,7 @@ These sections are optional; contracts that omit them continue to work unchanged
 | Key | Purpose |
 |---|---|
 | `datasets` | Auxiliary datasets referenced by alias (`gl`, `repayment`, ...) for cross-table rules. The primary `dataset` is always aliased as `snapshot`. |
-| `periods` | Reporting-period column, its `grain` (`day`, `week`, `month` (default), `quarter`, `year`) and per-dataset entity keys, required by temporal and transition rules. |
+| `periods` | Reporting-period column, its `grain` (`day`, `week`, `month` (default), `quarter`, `year`) and per-dataset entity keys, required by temporal and transition rules. `on_missing` (`fail`, `warn`, `ignore`) says what a requested period without rows means; see [Periods without rows](./rule-types.mdx#periods-without-rows). |
 | `row_rules` | SQL-backed row-level assertions (`where` + `expect`) with consistent NULL handling and rounding. |
 | `aggregate_rules` | Totals, counts, min/max assertions, and key uniqueness checks over grouped rows. |
 | `reconciliation_rules` | Cross-dataset comparisons and lookups: `equal`, `compare`, `exists`, `not_exists`, `lookup`. |

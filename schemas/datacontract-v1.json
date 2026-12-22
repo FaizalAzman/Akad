@@ -582,6 +582,23 @@
           "default": null,
           "title": "Location"
         },
+        "on_schema_drift": {
+          "anyOf": [
+            {
+              "enum": [
+                "fail",
+                "warn",
+                "ignore"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On Schema Drift"
+        },
         "partition_column": {
           "anyOf": [
             {
@@ -1045,7 +1062,7 @@
     },
     "PeriodsSpec": {
       "additionalProperties": false,
-      "description": "Which column holds the reporting period, how long a period is\n(``grain``: a day, an ISO week starting on Monday, a calendar month,\nquarter or year), and the entity key of each dataset that has one. The\nperiods of a run are given at run time.",
+      "description": "Which column holds the reporting period, how long a period is\n(``grain``: a day, an ISO week starting on Monday, a calendar month,\nquarter or year), and the entity key of each dataset that has one. The\nperiods of a run are given at run time.\n\n``on_missing`` says what it means when a requested period has no rows.\nUnset, the run fails if none of them has rows and warns if some have none.",
       "properties": {
         "column": {
           "default": "period",
@@ -1074,6 +1091,23 @@
           "default": {},
           "title": "Keys",
           "type": "object"
+        },
+        "on_missing": {
+          "anyOf": [
+            {
+              "enum": [
+                "fail",
+                "warn",
+                "ignore"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "On Missing"
         }
       },
       "title": "PeriodsSpec",

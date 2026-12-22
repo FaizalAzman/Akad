@@ -211,3 +211,58 @@ def test_validate_end_to_end_with_periods(bucket: Bucket) -> None:
     assert result.overall_status is OverallStatus.COMPLIANT, [
         (c.clause_type, c.clause_target, c.message) for c in result.clause_results if c.status is not ClauseStatus.PASS
     ]
+
+
+def _failing_contract(tmp_path, location: str):
+    path = tmp_path / "c.yaml"
+    path.write_text(
+        "apiVersion: datacontract/v1\nkind: DataContract\n"
+        "metadata: {name: t, version: 1.0.0, owner: {team: a, email: a@example.com}}\n"
+        f"dataset: {{format: parquet, location: '{location}'}}\n"
+        "on_breach: warn\nquality: [{column: sale_id, min_value: 1}]\n", encoding="utf-8",
+    )
+    return path
+
+
+def test_results_report_and_failed_rows_are_written_to_the_bucket(bucket: Bucket, tmp_path, monkeypatch) -> None:
+    from typer.testing import CliRunner
+
+    from akad.cli import app
+
+    monkeypatch.chdir(tmp_path)
+    contract = _failing_contract(tmp_path, bucket.uri("sales/"))
+    run = CliRunner().invoke(app, [
+        "validate", "-c", str(contract), "--results-dir", bucket.uri("out/results"),
+        "--report", bucket.uri("out/evidence.html"), "--failed-rows", bucket.uri("out/failed/"),
+    ])
+    assert run.exit_code == 1, run.output
+    found = _admin_filesystem().get_file_info(pafs.FileSelector(f"{bucket.name}/out", recursive=True))
+    names = {f.base_name for f in found if f.type == pafs.FileType.File}
+    assert {"junit.xml", "evidence.html", "manifest.json"} <= names
+    assert any(n.endswith(".parquet") for n in names)
+    assert [p.name for p in tmp_path.iterdir()] == ["c.yaml"]   # nothing local
+
+
+def test_a_missing_bucket_exits_2(bucket: Bucket, tmp_path) -> None:
+    from typer.testing import CliRunner
+
+    from akad.cli import app
+
+    contract = _failing_contract(tmp_path, bucket.uri("sales/"))
+    run = CliRunner().invoke(app, ["validate", "-c", str(contract), "--results-dir", "s3://akad-no-such-bucket/x"])
+    assert run.exit_code == 2
+    assert "cannot write" in run.output
+
+
+def test_schema_drift_between_objects_is_reported(bucket: Bucket) -> None:
+    fs = _admin_filesystem()
+    pq.write_table(pa.table({"id": [1], "amt": [1.0]}), f"{bucket.name}/drift/p1.parquet", filesystem=fs)
+    pq.write_table(pa.table({"id": [2], "amount": [2.0]}), f"{bucket.name}/drift/p2.parquet", filesystem=fs)
+    contract = DataContract.model_validate({
+        "apiVersion": "datacontract/v1", "kind": "DataContract",
+        "metadata": {"name": "t", "version": "1.0.0", "owner": {"team": "a", "email": "a@example.com"}},
+        "dataset": {"format": "parquet", "location": bucket.uri("drift/")},
+        "schema": {"columns": [{"name": "id", "type": "integer"}, {"name": "amt", "type": "float"}]},
+    })
+    (clause,) = [c for c in validate(contract).clause_results if c.clause_type == "schema.file_schema"]
+    assert clause.observed["files"] == ["p2.parquet"]

@@ -99,7 +99,23 @@ Upload it in GitHub Actions with any JUnit reporter, for example:
 | `junit.xml` | The JUnit XML of the run. Replaced by each run |
 | `report.html` or `report.md` | Only with `--report-format` and no `--report` |
 
-From Python, write the same files with `akad.report.write_results_dir(result, "results/", contract=validator.contract, report_format="html")`, or one report with `akad.report.write_report(result, "evidence.html", contract=validator.contract)`.
+From Python, write the same files with `akad.report.write_results_dir(result, "results/", contract=validator.contract, report_format="html")`, or one report with `akad.report.write_report(result, "evidence.html", contract=validator.contract)`. Both take a URI string too.
+
+## Writing to object storage
+
+`--report`, `--results-dir` and `--failed-rows`, and the Python functions behind them, take a URI as well as a local path, so evidence outlives a short-lived worker (Glue, a Kubernetes pod):
+
+```bash
+akad validate -c contracts/sales.yaml --results-dir s3://lake/akad/results --report s3://lake/akad/evidence.html
+```
+
+- Supported schemes: `s3://`, `gs://`, `gcs://`, `abfs://`, `abfss://`, `hdfs://`, `viewfs://` and `file://`. Any other scheme exits `2` before the run (`ValueError` in Python).
+- Credentials, region and endpoint come from the environment, as for [reading](./security.mdx#parquet-locations). The worker needs write access to the target.
+- In Python, pass a URI as a string. `Path("s3://bucket")` turns it into a local path, so it is refused.
+- The files of a directory are written to a private temporary directory first and uploaded when they are complete. The bucket must exist. A failed upload exits `2` with `Error: cannot write ...`; files uploaded before the failure stay.
+- The location comes from whoever runs Akad, never from the contract, so `AKAD_ALLOWED_LOCATIONS` does not limit it.
+
+Before 3.5.0, `--results-dir s3://...` and `--failed-rows s3://...` wrote to a local folder named `s3:` and reported success.
 
 ## Redaction
 

@@ -10,7 +10,7 @@ akad check --contract contracts/sales.yaml --strict
 # OK  daily_sales v1.0.0 — contract is valid
 ```
 
-Store contracts in Git alongside your pipeline code (or in a versioned S3 bucket) so every change is reviewed via pull request and checked with `akad diff`.
+Store contracts in Git alongside your pipeline code so every change is reviewed via pull request and checked with `akad diff`. Akad opens contracts as local files: if you publish them to a bucket, download them before the run.
 
 ## Step 2 — Catch breaking changes before merge
 
@@ -71,32 +71,49 @@ Place validation in its own Airflow task between ingestion and downstream transf
 
 ```python
 from airflow.sdk import dag, task
-from akad import DataContractValidator
+from airflow.sdk.exceptions import AirflowFailException   # Airflow 2: airflow.exceptions
+from akad import DataContractBreachError, DataContractValidator
 
 @dag(schedule="@daily", ...)
 def sales_pipeline():
 
     @task
-    def extract_and_load() -> int:
-        # write dataset to /data/sales/daily.parquet (or S3 / Iceberg)
-        ...
+    def extract_and_load() -> None:
+        ...  # write the day's data to s3://lake/silver/daily_sales/
 
-    @task
-    def validate(row_count: int) -> str:
-        result = DataContractValidator(
-            contract_path="contracts/sales.yaml",
+    @task(retries=2)
+    def validate(ds=None) -> str:
+        validator = DataContractValidator(
+            contract_path="/opt/airflow/dags/contracts/sales.yaml",
+            periods=ds,                                # needs a `periods` section with grain: day
             on_breach="fail",
             on_error="fail",
-        ).validate()
-        return result.overall_status.value
+            failed_rows_dir="s3://lake/akad/failed",   # optional: the rows to fix
+        )
+        try:
+            return validator.validate().overall_status.value
+        except DataContractBreachError as exc:
+            raise AirflowFailException(str(exc)) from exc   # the data is wrong: do not retry
 
     @task
     def transform(status: str) -> None:
         ...  # only runs when validation passes
 
-    rows = extract_and_load()
-    status = validate(rows)
+    status = validate()
+    extract_and_load() >> status
     transform(status)
 ```
 
-If validation breaches the contract or hits an evaluation error, `validate` raises `DataContractBreachError` or `DataContractEvaluationError`. Airflow marks the task failed, triggers your DAG's existing alerting (`on_failure_callback`, Slack, PagerDuty), and skips `transform` so bad data never reaches downstream consumers.
+A breach fails the task at once. An evaluation error (`DataContractEvaluationError`: the dataset cannot be read, or a rule errors) is not caught, so Airflow retries it, which helps when storage is briefly unavailable. Either way `transform` does not run, and your DAG's alerting (`on_failure_callback`, Slack, PagerDuty) fires.
+
+What to know before you deploy it:
+
+- **Validate the run's period.** `periods=ds` checks only that day, and a day whose data never arrived is a breach (see [Periods without rows](./rule-types.mdx#periods-without-rows)). For a monthly contract, pass `ds[:7]`. Leave `periods` out for a contract without a `periods` section.
+- **Contract path.** Use an absolute path: a task's working directory is not the DAG folder.
+- **Dependencies.** Akad needs SQLAlchemy 2. Airflow 2 environments that pin SQLAlchemy 1.4 cannot install it next to Airflow; run it there with `@task.external_python` or `@task.virtualenv`, or in a container.
+- **Memory.** The columns and periods a contract uses are loaded into the worker's memory. Give large datasets a worker or pod with enough of it, and cap the SQL rules with `AKAD_DUCKDB_MEMORY_LIMIT`.
+- **Credentials.** Contracts read only the environment variables you allow: set `AKAD_ALLOWED_ENV_VARS` on the workers (see [Security model](./security.mdx)). Akad does not read Airflow connections.
+- **Logs.** Failure messages can hold data values. Set `AKAD_REDACT_VALUES=1` or `classified` where logs are widely readable.
+- **Outputs.** A worker's disk may not survive the task, so write reports and failed rows to object storage (see [Writing to object storage](./reports.mdx#writing-to-object-storage)).
+
+Without Python in the DAG, a `BashOperator` works too: `akad validate -c /path/sales.yaml --periods {{ ds }}` exits `1` on a breach and `2` when it could not evaluate.

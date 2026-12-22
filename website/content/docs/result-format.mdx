@@ -21,7 +21,7 @@ assert same.to_dict() == payload
 
 ```json
 {
-  "schema_version": "1.1",
+  "schema_version": "1.2",
   "run_id": "3f2a9c0e8b7d4e61a5c2f0d9b8e7a6c5",
   "contract_name": "daily_sales_silver",
   "contract_version": "1.2.0",
@@ -58,7 +58,7 @@ assert same.to_dict() == payload
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schema_version` | string | Version of this format, `"1.1"` today. See [Stability](#stability). |
+| `schema_version` | string | Version of this format, `"1.2"` today. See [Stability](#stability). |
 | `run_id` | string | Id of the run, 32 hex characters. The engine creates it when the run starts; the same id is on every log record of the run. `null` only in results rebuilt from a payload that had none. |
 | `contract_name`, `contract_version` | string | From the contract's `metadata`. |
 | `dataset_location` | string | The contract's `dataset.location` (or `table_name`), with credentials masked. It comes from the contract and is not redacted. |
@@ -104,6 +104,7 @@ Keys are named after the contract setting where there is one (`max_percentage`, 
 | `schema.allowed_values` | `{"allowed": ["MYR", "USD"]}` | `{"unexpected": ["XYZ"], "count": 1}`: the first 10 values outside the list, in text order, and the number of distinct values outside it |
 | `schema.no_extra_columns` | `{"extra_columns": []}` | `{"extra_columns": ["note"]}` |
 | `schema.declared_nullable` | `{"nullable": false}` | `{"nullable": true}`: the producer schema allows NULLs in a column the contract declares `nullable: false`. Reported by `akad compat` only; SKIPPED when the producer schema does not record nullability or with `--skip-nullability` |
+| `schema.file_schema` | `{"files_differing": 0}` | `{"files_differing": 2, "files_checked": 31, "problem": "missing", "files": ["period=2024-06/part-0.parquet", ...]}`: `problem` is `missing`, `type` or `extra`, and `files` holds up to 5 paths below the dataset's location. The target is the column (`alias.column` for a further dataset), or `null` for `extra`. Only reported when Parquet files differ |
 | `quality` | `{"present": true}` | `{"present": false}`: the rule's column is missing. SKIPPED `{"reason": "0 rows"}` when the dataset is empty |
 | `quality.null_percentage`, `quality.duplicate_percentage` | `{"max_percentage": 7.0}` | `{"percentage": 7.0, "count": 7, "total": 100}`: null (or repeated non-null) values out of all rows |
 | `quality.min_value` | `{"min": 0.0}` | `{"min": -250.0}`: the column's smallest value. SKIPPED `{"reason": "all values are null"}` |
@@ -125,6 +126,7 @@ Keys are named after the contract setting where there is one (`max_percentage`, 
 | `row_rule`, `aggregate_rule`, `reconciliation_rule`, `temporal_rule`, `transition_rule` | `{"violating_keys": 0, "assertion": "amount > 0"}`: `assertion` is the rule's assertion as text | `{"violating_keys": 37}`: every violating key, while the `violating_keys` list is capped at `max_keys` |
 | `row_rule.error`, `aggregate_rule.error`, `reconciliation_rule.error`, `temporal_rule.error`, `transition_rule.error` | `{"violating_keys": 0}` | ERROR only |
 | `periods` | `{}` | ERROR only: a dataset's period column holds values that cannot be read |
+| `periods.missing` | `{"missing_periods": 0}` | `{"missing_periods": 2, "requested_periods": 12, "periods": ["2024-03", "2024-04"]}`: the requested periods without rows, and up to 20 of them. Only reported when a period given with `--periods` has no rows |
 | `RuleContext` | `{}` | ERROR only: the datasets could not be loaded for the rule sections |
 | a validator's class name (`SchemaValidator`, `RowValidator` ...) | `{}` | ERROR only: the validator raised an exception |
 
@@ -189,6 +191,7 @@ Akad's own tests validate results against it, and fail if the committed file dif
 
 ### Changes from earlier releases
 
+- **1.2 (Akad 3.5.0):** the clause types `periods.missing` and `schema.file_schema`. No field changed.
 - **1.1 (Akad 3.4.0):** the clause status `WARN` (a failed check set to `on_fail: warn`) and its count in `clause_counts`; the violation-limit keys of `expected` and `observed` described above; the clause types `quality.pattern`, `quality.min_length`, `quality.max_length`, `quality.unique` and `quality.precision`; the `distribution` and `distribution.*` clause types. A 1.0 payload is valid 1.1: the schema does not require `WARN` in `clause_counts`. A consumer that validates with the 1.0 schema rejects 1.1 payloads, because that schema allows only the four 1.0 statuses: use `schemas/result-v1.json` from 3.4.0 or later.
 
 - `to_dict()` gained `schema_version`, `clause_counts`, and always has `run_id` and `duration_ms` (the engine now sets them; before, only `DataContractValidator` did).

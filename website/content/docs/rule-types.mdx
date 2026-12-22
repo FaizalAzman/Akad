@@ -96,6 +96,29 @@ A month present in only one dataset is still evaluated by a rule that compares d
 
 In Python, pass `DataContractValidator(contract_path=..., periods="2023-12..2024-12")` or a `(first, last)` tuple.
 
+#### Periods without rows
+
+When a run asks for periods (`--periods`, `periods=`), Akad checks that the primary dataset has rows in each of them. Since 3.5.0 a requested period without rows is reported by the clause `periods.missing`, which names the periods. Before, a run over a period that had not arrived checked zero rows and was `COMPLIANT`.
+
+| `periods.on_missing` | No requested period has rows | Some requested periods have no rows |
+|---|---|---|
+| not set (default) | `FAIL`: a breach | `WARN`: reported, not a breach |
+| `fail` | `FAIL` | `FAIL` |
+| `warn` | `WARN` | `WARN` |
+| `ignore` | no clause | no clause |
+
+```yaml
+periods:
+  column: period
+  grain: day
+  on_missing: ignore      # no trades at weekends
+```
+
+- A row whose period is missing or cannot be read does not count for any period.
+- At `day` grain, a range over a weekend or holiday warns by default. Set `ignore` when gaps are normal, or `fail` when each period must be there.
+- Without `--periods` there is nothing to compare with, so there is no clause. Use a [`continuity`](#continuity) rule to find gaps per entity.
+- Only the primary dataset is checked.
+
 ### Install
 
 ```bash
@@ -412,6 +435,57 @@ For each selected left row, computes aggregate measures from matching rows in on
 *Worked example.* In `2024-06`, facility F3 has `dpd = 45` and no moratorium (`mor.n = 0`). Its oldest unpaid instalment fell due on `2024-05-15`, and `days_between(2024-05-15, 2024-06-30)` is `46`, so F3 fails.
 
 **Lookups are independent.** One lookup cannot reference another lookup's output, so chained lookups (for example, computing moratorium days between the oldest due date and month end) are not supported. When a lookup matches no rows, `sum` and `count` return `0` while `min` and `max` return `NULL`. When it matches rows whose values are all `NULL`, `sum`, `min` and `max` return `NULL` unless the measure sets `null_as_zero: true`. Each left row gets its own lookup values, even when two left rows hold the same values.
+
+### Recipes: history tables and restatements
+
+A dataset can be joined to itself or to an older copy by declaring it a second time in `datasets`.
+
+**Validity dates of a history table (SCD type 2).** Versions of one customer must not overlap or leave a gap; `valid_to` is exclusive, and NULL for the current version:
+
+```yaml
+dataset: {format: parquet, location: data/customer_history/}
+datasets:
+  history: {format: parquet, location: data/customer_history/}   # the same files, joined to themselves
+
+reconciliation_rules:
+  - name: versions_do_not_overlap
+    kind: not_exists
+    left:  {dataset: snapshot}
+    right: {dataset: history}
+    on: [customer_id]
+    match_where: "right.valid_from > left.valid_from and (isnull(left.valid_to) or right.valid_from < left.valid_to)"
+
+  - name: versions_have_no_gap
+    kind: lookup
+    left: {dataset: snapshot, where: "notnull(valid_to)"}
+    lookups:
+      - name: next
+        dataset: history
+        on: [customer_id]
+        match_where: "right.valid_from > left.valid_from"
+        measures: {start: {min: valid_from}}
+    expect: "isnull(next.start) or next.start <= valid_to"
+
+aggregate_rules:
+  - name: one_version_per_start_date
+    dataset: snapshot
+    unique: [customer_id, valid_from]
+```
+
+**Restated figures.** Every figure of the last submission must still be there, unchanged:
+
+```yaml
+datasets:
+  previous: {format: parquet, location: archive/submission.parquet}   # what was submitted last time
+
+reconciliation_rules:
+  - name: submitted_figures_are_not_restated
+    kind: exists
+    left:  {dataset: previous}
+    right: {dataset: snapshot}
+    on: [account_id, period]
+    match_where: "left.balance == right.balance"
+```
 
 ### `by` and `on`, one-sided keys and `missing`
 

@@ -23,17 +23,28 @@ Not covered, so it may change in any release: names that start with `_`; modules
 - Keys are never removed from `datacontract/v1`, and their meaning does not change. A change that needs that would be a new format version, `datacontract/v2`. Akad picks the model for a contract from its `apiVersion`, and once v2 exists, v1 stays readable for at least one more major release.
 - An `apiVersion` that a release does not support is refused with the list of versions it does support.
 
-The JSON Schema link in the [Contract Reference](./contract-reference.mdx#editor-support-the-json-schema) points at the `main` branch, which can have keys that are not released yet. To match an installed version, use its tag instead: `https://raw.githubusercontent.com/FaizalAzman/Akad/v3.3.0/schemas/datacontract-v1.json`. The installed copy is always available from `akad.schema.load_contract_schema()`.
+The JSON Schema link in the [Contract Reference](./contract-reference.mdx#editor-support-the-json-schema) points at the `main` branch, which can have keys that are not released yet. To match an installed version, use its tag instead: `https://raw.githubusercontent.com/FaizalAzman/Akad/v3.4.0/schemas/datacontract-v1.json`. The installed copy is always available from `akad.schema.load_contract_schema()`.
 
 ### Contracts that were wrong but loaded
 
-A minor release can start refusing a contract that loaded before, when the contract was already wrong and the old behaviour hid it: a rule the author wrote was not being enforced. Such a change is listed under **Changed** in the changelog with the exact message users will see, and it comes with a way to get the old behaviour back for at least one minor release.
+A minor release can start refusing a contract that loaded before, when the contract was already wrong and the old behaviour hid it: a rule the author wrote was not being enforced. The same goes for a run that passed only because Akad did not look at part of the data. Such a change is listed under **Changed** in the changelog with the exact message users will see, and it comes with a way to get the old behaviour back for at least one minor release.
 
-The one such change so far is in 3.3.0: unknown keys, usually typos such as `freshnes:`, are errors. Akad had warned about them since 2.0.0 and announced that they would become errors in the next major version; they became errors in a minor release instead, because a typo in a contract means a rule is silently not enforced. To go back to warnings, pass `strict=False` to `load_contract()` or `DataContractValidator()`, or `--no-strict` to the CLI; see [Unknown keys](./contract-reference.mdx).
+**3.5.0: two false passes.** Both can turn a run that was `COMPLIANT` into a breach:
+
+| Now reported | Before | To go back |
+|---|---|---|
+| `periods.missing`: periods given with `--periods` have no rows. A breach if none has rows, a warning if some have none | The run checked zero rows, or skipped the gap, and passed | `periods.on_missing: ignore` |
+| `schema.file_schema`: the Parquet files of one directory have different schemas | A renamed column read as NULL, an extra column was dropped, and the run passed | `dataset.on_schema_drift: ignore` |
+
+An output option given a URI (`--results-dir s3://...`) now writes there; it used to write to a local folder named `s3:`.
+
+**3.4.0: `AKAD_REDACT_VALUES`.** A value Akad does not recognise means `all`. It used to mean off, so a typo exposed values.
+
+**3.3.0: unknown keys.** Unknown keys, usually typos such as `freshnes:`, are errors. Akad had warned about them since 2.0.0 and announced that they would become errors in the next major version; they became errors in a minor release instead, because a typo in a contract means a rule is silently not enforced. To go back to warnings, pass `strict=False` to `load_contract()` or `DataContractValidator()`, or `--no-strict` to the CLI; see [Unknown keys](./contract-reference.mdx).
 
 ## Result format
 
-`schema_version` is `MAJOR.MINOR`. A minor version only adds: fields, keys inside `expected` and `observed`, and values of enumerated fields such as a clause `status` (1.1 added `WARN`). Readers should ignore keys they do not know, and treat a clause status they do not know as a failure. Removing, renaming or retyping a field needs a new major version, and `ValidationResult.from_dict()` refuses a major version it does not know. See [Result format: Stability](./result-format.mdx#stability).
+`schema_version` is `MAJOR.MINOR`. A minor version only adds: fields, keys inside `expected` and `observed`, and values of enumerated fields such as a clause `status` (1.1 added `WARN`, 1.2 two clause types). Readers should ignore keys they do not know, and treat a clause status they do not know as a failure. Removing, renaming or retyping a field needs a new major version, and `ValidationResult.from_dict()` refuses a major version it does not know. See [Result format: Stability](./result-format.mdx#stability).
 
 ## Python API and CLI
 

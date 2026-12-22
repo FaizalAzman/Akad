@@ -23,7 +23,7 @@ validator = DataContractValidator(
     redact_values=None,                     # "all" | "classified" | "none" (or True/False); None = AKAD_REDACT_VALUES
     on_breach_callback=None,                # optional callable(contract, result)
     policy=None,                            # optional SecurityPolicy (default: from AKAD_* env vars)
-    failed_rows_dir=None,                   # optional: write failed rows into DIR/<run_id>/
+    failed_rows_dir=None,                   # optional: write failed rows into DIR/<run_id>/ (a path, or a URI string)
     failed_rows_format="parquet",           # "parquet" | "csv"
     failed_rows_include_values=None,        # None: values unless redaction is on; True: always; False: never
 )
@@ -168,7 +168,7 @@ for c in result.failed_clauses:
 
 ### Periods and violating keys
 
-Pass `periods` as a range string (`"2023-12..2024-12"`), a single period (`"2024-06"`), or a `(first, last)` tuple for contracts with a `periods` section. Write each bound as a period of the contract's `periods.grain` (`"2024-06-17"`, `"2024-W25"`, `"2024-06"`, `"2024-Q2"`, `"2024"`) or a coarser one, which covers all of its periods. Set `max_keys` to cap the `violating_keys` returned per rule, or `0` to return all. See [Rules across rows, tables and months](./rule-types.mdx#setup).
+Pass `periods` as a range string (`"2023-12..2024-12"`), a single period (`"2024-06"`), or a `(first, last)` tuple for contracts with a `periods` section. Write each bound as a period of the contract's `periods.grain` (`"2024-06-17"`, `"2024-W25"`, `"2024-06"`, `"2024-Q2"`, `"2024"`) or a coarser one, which covers all of its periods. A requested period without rows gives a `periods.missing` clause (see [Periods without rows](./rule-types.mdx#periods-without-rows)). Set `max_keys` to cap the `violating_keys` returned per rule, or `0` to return all. See [Rules across rows, tables and months](./rule-types.mdx#setup).
 
 ## `ClauseResult` fields for multi-row rules
 

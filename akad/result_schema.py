@@ -70,6 +70,9 @@ BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] 
     "schema.declared_nullable":     (("nullable",), ("nullable",)),   # akad compat
     "schema.allowed_values":        (("allowed",), ("unexpected", "count")),
     "schema.no_extra_columns":      (("extra_columns",), ("extra_columns",)),
+    "schema.file_schema":           (
+        ("files_differing",), ("files_differing", "files_checked", "problem", "files"),
+    ),
     "quality":                      (("present",), ("present",)),
     "quality.null_percentage":      (("max_percentage",), _PERCENT_OBSERVED),
     "quality.duplicate_percentage": (("max_percentage",), _PERCENT_OBSERVED),
@@ -94,6 +97,9 @@ BUILTIN_CLAUSE_TYPES: dict[str, tuple[tuple[str, ...], tuple[str, ...] | None]] 
     **dict.fromkeys(_RULE_SECTIONS, (("violating_keys", "assertion"), ("violating_keys",))),
     **{f"{t}.error": (("violating_keys",), None) for t in _RULE_SECTIONS},
     "periods":                      ((), None),
+    "periods.missing":              (
+        ("missing_periods",), ("missing_periods", "requested_periods", "periods"),
+    ),
     "RuleContext":                  ((), None),
     **dict.fromkeys(_VALIDATOR_CLASSES, ((), None)),
 }
