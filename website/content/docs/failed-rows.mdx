@@ -41,7 +41,7 @@ Only row-level checks say which rows failed them. The others (freshness, volume,
 | `row_rules` on the primary dataset | Rows on which `expect` does not hold, with the same NULL, `where`, override and effective-date handling as the rule itself |
 | `aggregate_rules` with `unique` on the primary dataset | Every row of a key that occurs more than once. NULL matches NULL, as in the rule |
 
-These do not name rows: `schema.column_exists`, `schema.no_extra_columns`, repeated column names, `freshness`, `volume`, unreadable `periods`, `aggregate_rules` with `measures`, `reconciliation_rules`, `temporal_rules`, `transition_rules`, rules on further datasets, [custom checks](./custom-checks.mdx) (`custom.<type>`), and custom validators.
+These do not name rows: `schema.column_exists`, `schema.no_extra_columns`, `schema.file_schema`, repeated column names, `freshness`, `volume`, unreadable or missing `periods`, `aggregate_rules` with `measures`, `reconciliation_rules`, `temporal_rules`, `transition_rules`, rules on further datasets, [custom checks](./custom-checks.mdx) (`custom.<type>`), and custom validators.
 
 A row that fails several clauses is listed once in the invalid frame, and once in the file of each clause it failed.
 
@@ -74,7 +74,7 @@ valid, invalid, result = validator.split(df, datasets={"gl": gl_df})
 
 ## The export
 
-`akad validate --failed-rows DIR`, or `failed_rows_dir=DIR` on `DataContractValidator`, writes into `DIR/<run_id>/`, creating it. Every run gets its own directory, so a run never mixes with the files of an earlier one. `DataContractValidator` writes on each `validate()`, `validate_dataframe()` and `split()`. `akad.validate()` and `akad.validate_dataframe()` take `failed_rows=FailedRowsOutput(DIR, format="csv")` from `akad.failed_rows`.
+`akad validate --failed-rows DIR`, or `failed_rows_dir=DIR` on `DataContractValidator`, writes into `DIR/<run_id>/`, creating it. `DIR` is a local path or a URI such as `s3://bucket/failed` (see [Writing to object storage](./reports.mdx#writing-to-object-storage)). Every run gets its own directory, so a run never mixes with the files of an earlier one. `DataContractValidator` writes on each `validate()`, `validate_dataframe()` and `split()`. `akad.validate()` and `akad.validate_dataframe()` take `failed_rows=FailedRowsOutput(DIR, format="csv")` from `akad.failed_rows`.
 
 | File | Content |
 |---|---|

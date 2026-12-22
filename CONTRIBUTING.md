@@ -32,7 +32,7 @@ uv run mypy          # type-check (targets Python 3.11)
 CI also runs the suite on Ubuntu and Windows with Python 3.11 to 3.14, with
 the lowest dependency versions `pyproject.toml` allows
 (`uv sync --resolution lowest-direct --all-extras`), and with the `iceberg`
-extra installed. If you change a dependency range, run `uv lock` and commit
+and `polars` extras installed. If you change a dependency range, run `uv lock` and commit
 `uv.lock`; CI installs with `--locked` and fails if the lock is stale.
 
 CI also runs the PostgreSQL and S3 tests against real servers, and a
@@ -45,7 +45,9 @@ no storage or network), Parquet, SQLite, DuckDB and Iceberg tests in
 PostgreSQL and S3 tests skip unless `AKAD_TEST_POSTGRES_URL` or
 `AKAD_TEST_S3_ENDPOINT` is set; `HYPOTHESIS_PROFILE=thorough` runs many more
 property examples. Details: the Contributing page. Update the docs in `website/content/docs/` and
-`README.md` when behaviour, options or output change.
+`README.md` when behaviour, options or output change;
+`tests/unit/test_docs_in_sync.py` fails when a command, option, contract key,
+clause type or module is missing from them.
 
 ## Benchmarks
 

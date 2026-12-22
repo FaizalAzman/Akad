@@ -9,19 +9,21 @@ modules, L needs a design first.
 
 **In short:** the rule engine already covers most of what I would ask for. The
 gaps are around it: which data was read, how much of it, and what proof is left
-afterwards. Start with the three false passes in section 1. A gate that says
-COMPLIANT about data it did not fully look at matters more than any new feature.
+afterwards. The three false passes in section 1 came first and are now fixed: a
+gate that says COMPLIANT about data it did not fully look at matters more than
+any new feature.
 
-## 1. Fix first: Akad passes when it should not
+## 1. Fixed: Akad passed when it should not
 
-| # | Problem | What I saw | Suggested behaviour | Effort |
-|---|---|---|---|---|
-| F1 | **Requested periods with no data pass.** | `--periods 2025-01` on a file with no 2025 rows: `COMPLIANT`, exit 0, with `on_breach: fail` and `on_error: fail`. `--fail-on-skipped` catches that case, but not a range where one month is missing (`2024-01..2024-04` without March: exit 0). | A `periods` clause that fails and names each requested period with no rows. Changing the default would be a behaviour change, so it may need to be opt-in first. | S |
-| F2 | **Schema drift inside a Parquet directory is invisible.** Only the first file's schema is used. | The second file renamed `amt` to `amount`: `COMPLIANT`, and its values were read as NULL. An extra column passed `enforce_no_extra_columns`. An `integer` column stored as `double` in the second file passed. `akad compat` passed the rename and the extra column too. Only `nullable: false` caught the rename. | Compare every file's footer in both `validate` and `compat`, and name the files that differ. Footers are small, but offer a limit for very large directories. | M |
-| F3 | **An `s3://` output path is written to local disk.** | `--results-dir s3://bucket/x` and `--failed-rows s3://b/f` exit 0 and create a local folder named `s3:`. On Glue or Kubernetes the evidence is lost with the worker. `--report s3://...` does fail, with exit 2. | Refuse URIs now (S). Then write to them through `pyarrow.fs`, which the reader already uses (M). | S, then M |
+I found three false passes in 3.4.0. All three are fixed for 3.5.0.
 
-**Workaround for F1 today:** an aggregate rule with `group_by: [period]`,
-`measures: {n: {count: "*"}}` and `expect: "n >= 1"` does catch a missing month.
+| # | Problem in 3.4.0 | Now | Setting |
+|---|---|---|---|
+| F1 | **Requested periods with no data passed.** `--periods 2025-01` on a file with no 2025 rows: `COMPLIANT`, exit 0, even with `on_breach: fail` and `on_error: fail`. A range with one month missing passed even with `--fail-on-skipped`. | A `periods.missing` clause names them. No rows in any requested period is a breach; a gap in the range is a warning. | `periods.on_missing: fail \| warn \| ignore` |
+| F2 | **Schema drift inside a Parquet directory was invisible.** Only the first file's schema was used, so a renamed column read as NULL and an extra or retyped column passed, in `akad compat` too. | `validate` and `compat` compare the file footers. A `schema.file_schema` clause names the column and the files. | `dataset.on_schema_drift: fail \| warn \| ignore` |
+| F3 | **An `s3://` output path was written to local disk.** `--results-dir s3://bucket/x` exited 0 and created a local folder named `s3:`. | `--results-dir`, `--report` and `--failed-rows` write to `s3://`, `gs://`, `abfs://` and `hdfs://`. Other schemes are refused before the run. | none |
+
+Still open: fields inside a struct or array are not compared between files.
 
 ## 2. Wishlist
 
@@ -145,8 +147,8 @@ per database and proof that all of them give the same verdict.
 | Custom logic | `custom_checks` through an entry point |
 | Regulatory traceability | `source` on rules, `akad trace`, evidence report |
 
-The SCD2 and restatement patterns are easy to miss. Short recipes in the docs
-would help more than new features.
+The SCD2 and restatement patterns are easy to miss, so the rule types page now has
+recipes for them.
 
 ## 5. Previously declined
 
@@ -158,16 +160,16 @@ These issues were closed as not planned, to keep Akad lean. I left them out abov
 | #66 ODCS import and export | **Reopen if a second team or a catalog must read the contracts.** Otherwise it can wait. |
 | #68 Airflow, Dagster, OpenLineage, OpenTelemetry | **Agree with declining.** The JSON result is stable, so these can be separate packages. |
 
-The published roadmap still describes version 1.3.0 and lists all three as
-upcoming work. It should be updated to match these decisions.
+The published roadmap described version 1.3.0 and listed all three as upcoming
+work. It now matches these decisions.
 
 I would also not ask for a scheduler, dashboard, registry server or alerting.
 Akad removed the last three in 3.0.0, and being only a library is a strength.
 
 ## 6. Suggested order
 
-1. **Trust:** F1, F2, F3 (refuse URIs)
-2. **Evidence:** W2, then W3 and writing results to object storage
+1. **Trust:** F1, F2, F3 (done)
+2. **Evidence:** W2, then W3
 3. **Reach:** W4, W5, W1
 4. **Daily use:** W8, W10, W9, W11
 5. **Design first:** W6, W7 and section 3

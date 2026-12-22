@@ -177,5 +177,6 @@ A PSI reference file (`distribution[].psi.reference`) is read when the contract 
 ## Not covered
 
 - A contract can make its own rules pass, or fail.
+- Where a run writes its files (`--report`, `--results-dir`, `--failed-rows`) is the operator's choice. The policy does not check it, and a contract cannot set it.
 - Apart from the contract file limits above, Akad does not limit memory or time. A contract can ask for an expensive rule or a large dataset.
 - Values read from the data appear in results unless redaction is on. Failed-row files (`--failed-rows`, `failed_rows_dir`) hold whole rows unless redaction is on, and under redaction only when `--failed-rows-include-values` asks for them; see [Failed rows](./failed-rows.mdx#redaction).

@@ -17,7 +17,7 @@ pip install akad-framework
 
 When a producer pipeline changes a dataset (renames a column, drops rows, adds bad values), downstream consumers break silently. Akad gives you:
 
-- A **contract file** (YAML, versioned in Git or S3) that declares what the dataset must look like
+- A **contract file** (YAML, versioned in Git) that declares what the dataset must look like
 - An **enforcement engine** that validates datasets at pipeline runtime (Parquet/S3, SQL, Apache Iceberg, or in-memory pandas/PyArrow/Polars)
 - A **regulatory rule compiler** (DuckDB-backed) for cross-row, aggregate, reconciliation, temporal, and state-transition rules with clause traceability
 - A **CLI** (`validate`, `compat`, `check`, `diff`, `infer`, `trace`) for CI/CD and local contract workflows
@@ -34,8 +34,11 @@ No separate server, database, or dashboard to deploy or maintain.
 |---|---|
 | **Schema — column existence & types** | Column presence and strict types (`string`, `integer`, `long`, `float`, `boolean`, `date`, `timestamp` with optional `timezone_aware`, `decimal`, `array`, `struct`) |
 | **Schema — nullable & allowed values** | Non-nullable enforcement, typed `allowed_values`, and optional `enforce_no_extra_columns` |
+| **Schema drift between files** | The Parquet files of one directory must agree on the columns the contract uses; a file that renamed, dropped or retyped one fails and is named (`dataset.on_schema_drift: fail \| warn \| ignore`) |
 | **Freshness** | `max_age_hours` via file/S3 mtime or `max(check_column)` with future-skew protection, source `timezone` localization, mixed text formats, and epoch columns via `unit` |
 | **Volume** | `min_rows` / `max_rows` (`scope: full` or `filtered`) plus relative `max_drop_percentage` / `max_spike_percentage` trends against the previous calendar period of the contract's grain |
+| **Requested periods** | A period given with `--periods` that has no rows is reported: a breach when none of them has rows, a warning when some have none (`periods.on_missing: fail \| warn \| ignore`) |
+| **Distribution** | Bounds on mean, standard deviation, quantiles, distinct count or ratio and sum, and a population stability index (PSI) against reference bins |
 | **Quality** | `max_null_percentage`, null-excluding `max_duplicate_percentage` (percentage limits compared exactly, so a value equal to the limit passes), `min_value` / `max_value` bounds, and per-value checks: `pattern` (RE2 regex, full match), `min_length` / `max_length` (in characters), `unique: true` and decimal `precision` / `scale` |
 | **Business rules** | Row-level cross-column expressions evaluated on pandas via a safe whitelist AST evaluator (no `eval()` / `df.eval()`), checked when the contract loads; `NULL` reads as in `row_rules` for every dtype (a `NULL` result is a violation); text functions `matches`, `length`, `lower`, `upper`, `trim`, `starts_with`, `ends_with` (also in the SQL rule sections, with the same results); optional `key` lists the violating rows |
 | **Producer schema gate** | `akad compat` checks the schema section against the producer's own schema (Parquet footers, Iceberg table schema, SQL catalog) without reading rows; `compatibility: backward \| forward \| full` makes `akad diff` refuse schema changes that break that policy |
@@ -163,7 +166,7 @@ Every command exits `0` on success, `1` on a breach, an incompatible producer sc
 
 `--output json` prints the versioned result format (`schema_version`, `run_id`, every clause), the same dict as `result.to_dict()`; its JSON Schema is [`schemas/result-v1.json`](schemas/result-v1.json).
 
-`--report evidence.html` (or `.md`) writes a self-contained evidence report of the run: contract metadata, every clause with its expected and observed values, regulatory source and evidence status, and every rule's severity, override column and effective dates. `--results-dir results/` writes `<run_id>.json` and `junit.xml` (one test case per clause) for CI. From Python: `result.to_html(contract)`, `result.to_markdown(contract)`, `result.to_junit_xml()`. With redaction on, the files carry the redacted result. See [Reports](https://faizalazman.github.io/Akad/docs/reports/).
+`--report evidence.html` (or `.md`) writes a self-contained evidence report of the run: contract metadata, every clause with its expected and observed values, regulatory source and evidence status, and every rule's severity, override column and effective dates. `--results-dir results/` writes `<run_id>.json` and `junit.xml` (one test case per clause) for CI. `--report`, `--results-dir` and `--failed-rows` take a local path or a URI such as `s3://bucket/results`. From Python: `result.to_html(contract)`, `result.to_markdown(contract)`, `result.to_junit_xml()`. With redaction on, the files carry the redacted result. See [Reports](https://faizalazman.github.io/Akad/docs/reports/).
 
 `--failed-rows failed/` writes the rows that broke each row-level check (warnings and rows within a violation limit included) (nullability, allowed values, quality bounds, business rules, row rules, `unique` rules) to one Parquet file per clause (`--failed-rows-format csv` for CSV), plus a `manifest.json`. With redaction on, the files hold only row numbers and clause names unless `--failed-rows-include-values` is given. From Python, `valid, invalid, result = validator.split(df)` splits a frame into the rows to load and the rows to quarantine. See [Failed rows](https://faizalazman.github.io/Akad/docs/failed-rows/).
 

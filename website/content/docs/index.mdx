@@ -13,7 +13,7 @@ pip install akad-framework
 
 When an upstream pipeline renames a column, drops rows, or introduces invalid values, downstream consumers break silently. Akad prevents that with four components:
 
-- **Contract files** — YAML specs versioned in Git or S3 that declare what a dataset must guarantee
+- **Contract files** — YAML specs versioned in Git that declare what a dataset must guarantee
 - **Enforcement engine** — runtime validation for Parquet/S3, SQL databases, Apache Iceberg, and in-memory pandas, PyArrow or Polars data
 - **Regulatory rule compiler** — in-process DuckDB execution for cross-row, aggregate, reconciliation, temporal, and state-transition rules with clause traceability
 - **CLI** — `validate`, `compat`, `check`, `diff`, `infer`, and `trace` commands for local workflows and CI/CD gates
@@ -28,13 +28,17 @@ When an upstream pipeline renames a column, drops rows, or introduces invalid va
 | **Schema — column types** | Column dtypes match declared types (`string`, `integer`, `long`, `float`, `boolean`, `date`, `timestamp`, `decimal`, `array`, `struct`) |
 | **Schema — nullable** | Non-nullable columns contain no null values |
 | **Schema — allowed values** | Columns contain only the declared set of typed values |
+| **Schema — same in every file** | The Parquet files of one directory agree on the columns the contract uses |
 | **Schema — no extra columns** | Dataset contains no undeclared columns (optional, off by default) |
 | **Freshness** | Dataset was updated within `max_age_hours` (via file/S3 mtime or `max(check_column)`, with future-skew protection, source timezone support, and epoch columns via `unit`) |
 | **Volume** | Row count falls within `min_rows` and `max_rows` (full or period-filtered) and passes relative drop/spike trend checks |
-| **Quality — null / duplicate / range** | Null rate, duplicate rate (excluding nulls), and `min_value` / `max_value` bounds |
+| **Requested periods** | Every period given with `--periods` has rows |
+| **Quality — null / duplicate / range** | Null rate, duplicate rate (excluding nulls), `min_value` / `max_value` bounds, `pattern`, text length, uniqueness and decimal precision |
+| **Distribution** | Mean, standard deviation, quantiles, distinct count, sum and population stability index (PSI) of a column |
 | **Business rules** | Cross-column and conditional expressions evaluated by a safe whitelist AST evaluator (no `eval()` or `df.eval()`), failing closed on `NA`; optional `key` reports violating rows |
 | **Multi-table & multi-month rules** | `row_rules`, `aggregate_rules`, `reconciliation_rules`, `temporal_rules`, and `transition_rules` compiled to SQL on in-process DuckDB |
 | **Custom checks** | Checks written in Python, installed as a package (`akad.checks` entry point) and named in `custom_checks` with validated parameters; see [Custom checks](./custom-checks.mdx) |
+| **Warnings and violation limits** | `on_fail: warn` reports a failure without a breach; `max_violations` and `max_violation_percentage` tolerate a few violating rows |
 
 ### Dataset Formats & Pluggable Readers
 
@@ -44,6 +48,15 @@ When an upstream pipeline renames a column, drops rows, or introduces invalid va
 | **SQL** | Any SQLAlchemy database via `table_name` (including `schema.table`) and `connection_string` with `${ENV_VAR}` interpolation of variables the operator allows ([Security model](./security.mdx)) |
 | **Iceberg** | Apache Iceberg tables via `pyiceberg` (`pip install "akad-framework[iceberg]"`) |
 | **Custom** | Register a custom `DataReader` with `akad.register_reader(fmt, cls)` |
+
+### Output
+
+- **Results** — a versioned JSON format with a run id, and expected and observed values per clause ([Result format](./result-format.mdx))
+- **Reports** — an evidence report in HTML or Markdown, and JUnit XML for CI ([Reports](./reports.mdx))
+- **Failed rows** — the rows that broke each check as Parquet or CSV, or `split()` into valid and invalid rows ([Failed rows](./failed-rows.mdx))
+- **Redaction** — masks all data values, or only those of columns classified `pii` or `confidential` ([Redaction](./sdk-reference.mdx#redaction))
+
+Files go to a local path or to object storage (`s3://`, `gs://`, `abfs://`, ...).
 
 ### Breach & Error Modes
 
@@ -61,6 +74,7 @@ Both exceptions subclass `DataContractError` and expose the result via `.result`
 - `akad diff` — compare two contract versions and flag breaking vs. non-breaking changes
 - `akad check` — validate contract YAML syntax without touching data; unknown keys (usually typos) are errors
 - `akad validate` — run full validation with CI-friendly exit codes (`0` compliant, `1` breach, `2` evaluation error or invalid input) and optional `--output json`
+- `akad compat` — check the schema section against the producer's own schema, without reading rows
 - `akad trace` — export a clause-to-rule regulatory traceability matrix in CSV or Markdown
 - `akad schema` — print the JSON Schema of the contract format, for editor completion and CI checks
 
