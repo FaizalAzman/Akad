@@ -1,0 +1,12 @@
+check,where,finding
+A6,RI-05,['CIP15-13.1(i) is recorded under bnm2022financialreporting']
+A6,RI-08,['CIP15-13.1(ii) is recorded under bnm2022financialreporting']
+A6,RI-10,['MFRS9-5.5.3 is recorded under bnm2022financialreporting']
+A6,RI-31,['CR19-S8.4 is recorded under bnm2022financialreporting']
+A6,RI-33,['CIP15-12.2 is recorded under bnm2019creditrisk']
+A6,RI-42,['CIP15-13.4 is recorded under bnm2022financialreporting']
+A7,RI-01 RI-02 RI-03 RI-04,violated by the same 15 batches
+A7,RI-05 RI-07 RI-08 RI-09 RI-14 RI-21,violated by the same 15 batches
+A7,RI-16 RI-17 RI-18 RI-20 RI-33 RI-34,violated by the same 15 batches
+A7,RI-25 RI-26 RI-39,violated by the same 15 batches
+A7,RI-30 RI-31,violated by the same 45 batches

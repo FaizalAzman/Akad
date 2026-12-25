@@ -2,8 +2,9 @@
 
     uv run python -m akadbench.figures
 
-Colours: tools take the first five slots of a validated categorical palette in a
-fixed order; expressiveness levels (ordered) take one blue ramp, light to dark.
+Colours: the three baselines take blue, orange and aqua, which stay apart for readers with
+colour-vision deficiency in every pairing. Akad, the tool under study, is near-black: it differs by
+lightness, also in greyscale print. Expressiveness levels (ordered) take one blue ramp, light to dark.
 Every series is also labelled directly or told apart by marker shape, so no
 figure depends on colour alone.
 """
@@ -18,7 +19,7 @@ import pandas as pd  # noqa: E402
 from akadbench.tables import BASELINES, FIG, NAME, TABLES, TOOLS, catalogue  # noqa: E402
 
 INK, MUTED, GRID = "#191919", "#666666", "#e3e3e3"
-TOOL_COLOUR = {"dbt": "#257de0", "gx": "#f47230", "pandera": "#00b894", "akad": "#ee7fac"}
+TOOL_COLOUR = {"dbt": "#257de0", "gx": "#f47230", "pandera": "#00b894", "akad": "#191919"}
 TOOL_MARKER = {"dbt": "s", "gx": "^", "pandera": "D", "akad": "o"}
 LEVEL_COLOUR = {"E0": "#9dc8f7", "E1": "#519ced", "E2": "#1b64be", "E3": "#0e3d7e"}
 LEVEL_INK = {"E0": INK, "E1": INK, "E2": "#ffffff", "E3": "#ffffff"}
@@ -80,7 +81,7 @@ def size_figure() -> None:
     fig, ax = plt.subplots(figsize=(6.2, 4.3))
     ys = list(range(len(order)))
     lo, hi = wide[BASELINES].min(axis=1), wide[BASELINES].max(axis=1)
-    ax.hlines(ys, lo, hi, color="#cfcfcf", linewidth=5, zorder=1, label="range of the four baselines")
+    ax.hlines(ys, lo, hi, color="#cfcfcf", linewidth=5, zorder=1, label=f"range of the {len(BASELINES)} baselines")
     ax.scatter(wide[best], ys, s=30, marker=TOOL_MARKER[best], color=TOOL_COLOUR[best], zorder=3,
                edgecolor="white", linewidth=0.8, label=f"{NAME[best]} (smallest baseline median)")
     ax.scatter(wide["akad"], ys, s=34, marker="o", color=TOOL_COLOUR["akad"], zorder=4, edgecolor=INK,
@@ -113,17 +114,25 @@ def scaling_figure() -> None:
         ends.append((float(g["runtime_s"].iloc[-1]), float(g["snapshot_rows"].iloc[-1]), tool))
     ax.set_xscale("log")
     ax.set_yscale("log")
-    # direct labels at the line ends, pushed apart where two lines end close together
+    # direct labels at the line ends, in the line's colour; lines that end close together are
+    # labelled as a group, spread evenly around their mean, each with a thin leader to its line end
     ends.sort()
-    placed: list[float] = []
-    for y, x, tool in ends:
-        ly = y
-        while any(abs(ly / p - 1) < 0.22 for p in placed):
-            ly *= 1.25
-        placed.append(ly)
-        if ly != y:                                   # a moved label gets a thin leader to its line end
-            ax.plot([x * 1.03, x * 1.12], [y, ly], color=MUTED, linewidth=0.5)
-        ax.text(x * (1.14 if ly != y else 1.08), ly, NAME[tool], color=INK, fontsize=8, va="center")
+    groups: list[list[tuple[float, float, str]]] = []
+    for end in ends:
+        if groups and end[0] / groups[-1][-1][0] - 1 < 0.3:
+            groups[-1].append(end)
+        else:
+            groups.append([end])
+    for group in groups:
+        centre = 1.0
+        for y, _, _ in group:
+            centre *= y ** (1 / len(group))
+        for i, (y, x, tool) in enumerate(group):
+            ly = y if len(group) == 1 else centre * 1.45 ** (i - (len(group) - 1) / 2)
+            if len(group) > 1:
+                ax.plot([x * 1.03, x * 1.12], [y, ly], color=TOOL_COLOUR[tool], linewidth=0.6)
+            ax.text(x * (1.14 if len(group) > 1 else 1.08), ly, NAME[tool], color=TOOL_COLOUR[tool], fontsize=8,
+                    va="center", fontweight="bold")
     ax.set_xlabel("snapshot rows in the batch (log scale)")
     ax.set_ylabel("median time per batch, seconds (log scale)")
     ax.grid(color=GRID, linewidth=0.6, which="major")
@@ -132,11 +141,41 @@ def scaling_figure() -> None:
     save(fig, "fig-scaling.pdf")
 
 
+def drafts_figure() -> None:
+    """Wrong rules in the first draft: one dot per session, one panel per input condition."""
+    from akadbench.session_tables import PACK_NAME, PACKS, load, wrong_counts
+
+    data = load()
+    counts = wrong_counts(data[data["pack"].isin(PACKS)], "draft")
+    top = max(int(counts.max()), 5)
+    fig, axes = plt.subplots(1, len(PACKS), figsize=(6.6, 1.75), sharey=True, sharex=True)
+    for ax, pack in zip(axes, PACKS, strict=True):
+        for y, tool in enumerate(TOOLS):
+            values = [int(v) for (p, t, _), v in counts.items() if p == pack and t == tool]
+            for i, v in enumerate(sorted(values)):             # equal values stay visible: one lane per session
+                ax.scatter(v, y + (i - (len(values) - 1) / 2) * 0.24, s=26, marker=TOOL_MARKER[tool],
+                           color=TOOL_COLOUR[tool], edgecolor=INK, linewidth=0.5, zorder=3, clip_on=False)
+        ax.set_title(PACK_NAME[pack].replace(", ", ",\n"), fontsize=8, color=INK, loc="left")
+        ax.set_xlim(-0.4, top + 0.4)
+        ax.xaxis.set_major_locator(plt.MaxNLocator(integer=True, nbins=5))
+        ax.set_yticks(range(len(TOOLS)), [NAME[t] for t in TOOLS])
+        ax.set_ylim(len(TOOLS) - 0.5, -0.5)
+        ax.grid(axis="x", color=GRID, linewidth=0.6)
+        ax.set_axisbelow(True)
+        ax.tick_params(length=0)
+        ax.spines["left"].set_visible(False)
+    fig.supxlabel("wrong rules in the first draft (of 35), one mark per session", fontsize=8, color=MUTED, y=-0.1)
+    fig.subplots_adjust(wspace=0.12)
+    save(fig, "fig-drafts.pdf")
+
+
 def main() -> int:
     levels_figure()
     size_figure()
     if (TABLES / "scaling_raw.csv").exists():
         scaling_figure()
+    if (TABLES / "sessions.csv").exists():
+        drafts_figure()
     return 0
 
 

@@ -1,0 +1,10 @@
+schema:
+- name: snapshot
+  properties:
+  - name: facility_id
+    quality:
+    - metric: nullValues
+      mustBe: 0
+    relationships:
+    - type: foreignKey
+      to: facility.facility_id

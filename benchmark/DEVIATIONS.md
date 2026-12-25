@@ -219,3 +219,35 @@ Great Expectations and Pandera. The older Akad engine is no longer a compared to
   `levels.yaml`, `mapping.yaml`, `trace.*`) have the same SHA-256 as in the earlier pack
   manifest (F5-akad22-pack, tag benchmark-v1); only adapter.py, tool.yaml and the first
   line of NOTES.md differ, as described above.
+
+## D-08: benchmark extended; the main run is unchanged (2026-12-26)
+
+Nothing of the main run changed: specification, batches, oracle, the four rule sets in `tools/`, the raw results and
+their scores are those of D-07. The following was added.
+
+- **Authoring experiment** (`sessions/`, `akadbench/authoring.py`, `sessions/PROTOCOL.md`): 48 sessions write the 35 headline rules under four
+  conditions (part A), 12 write the held-out rules (part B), 3 write the 18 rules beyond one row in dbt with dbt-expectations (part C). Frozen as
+  `freeze/F5-sessions.json` before the first counted session. Later parts, with their own manifest `freeze/F6-sessions-more.json`: 9 sessions write the 11 rules
+  outside the headline set in dbt, Great Expectations and Pandera (part D), 3 write all 46 rules in datacontract-cli 1.3.1 (part E).
+  Against F5, three files differ because of parts D and E: `sessions/PROTOCOL.md`, `akadbench/authoring.py` and `akadbench/measure.py`. F6 holds their present hashes.
+- **Sessions without a final version** (part A, smaller model without the note). `smallplain-pandera-2` and `smallplain-pandera-3` stopped to ask a question
+  because one rule alarmed on the clean batch, and never handed in a draft. Every session counts as it stands, so their working folders were stored as drafts afterwards
+  (`log.jsonl` says so). `smallplain-dbt-2` handed in a draft and gave up on one worked example of RI-42. None of the three has a final version.
+- **Causes of wrong drafts** (`sessions/causes.csv`): one line per wrong draft rule of part A, assigned by hand from the failing check point and the later repair.
+- **One session scored in blocks** (`small-pandera-3`). Its rules RI-36 and RI-37 scan the whole repayment table once per snapshot row, about 11 minutes per batch.
+  Their code is unchanged, but on the test batches they received the data in blocks of 20 facilities. The verdict of a row uses only rows of its own facility, so it is the same. For RI-37, facilities without a moratorium were left out: the rule passes them
+  whatever the computed value is.
+  On four batches the result was compared with a run without blocks: status and number of reported keys were equal for every rule.
+- **Held-out rules** (`heldout/`): 23 AnaCredit validation checks of the European Central Bank, chosen by script, with their own schema, semantics note, 92
+  worked examples, oracle and 73 batches. The plan named unused clauses of the Bank Negara Malaysia documents; they were open while Akad was designed.
+- **Like-for-like timing** (`akadbench/fairtime.py`, `tools/akad_headline`): dbt and Akad on the same 35 rules, in alternation, one warm-up and five timed runs per size.
+- **Catalogue checks** (`akadbench/catalogue.py`): the classifier program and the checks A1, A2 and A4 to A9 of the plan, run after the measurements. The computed class equals the assigned class for
+  46 of 46 rules. A6 finds the six wrong document keys that the report already lists. A3 needs quotations, which the records do not hold.
+- **Scoring**: Cliff's delta, planned for H3(b), is now a column of the size table. The count of catalogue rules that the Akad source tree names is 21, not
+  20 as stored before: the script had not looked in `website/content`, where release 3.4.0 keeps its documentation. The five headline rules beyond one row that are not named there are the same.
+- **A note that is wrong for the measured release**: `tools/akad/NOTES.md` says that a transition rule cannot select a NULL state. Akad 3.4.0 accepts `from: null` and
+  `to: null` (checked on a copy: a second entry with `to: null` reports an impaired flag that becomes NULL). The measured rule set does not use it, so it misses this case of RI-41.
+  No batch contains the case, so no result changes. The note and the rule set stay as frozen.
+- **Akad documentation for the sessions** (`sessions/_docs/akad`): two pages of the 3.4.0 documentation with examples from an online shop. Some examples keep the shape of a catalogue
+  rule (SHOP-07 and RI-29, SHOP-09 and RI-34, SHOP-10 and RI-36, SHOP-11 to SHOP-13 and RI-38, RI-39, RI-45). The baseline sessions had no example pages.
+- **Figures**: Akad is drawn in near-black instead of pink. The earlier pink was hard to tell from the green of Great Expectations for readers with red-green colour blindness.

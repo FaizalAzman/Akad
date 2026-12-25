@@ -1,0 +1,1337 @@
+# Worked examples of the held-out rules (written by heldout/examples.py). Each edits the example book
+# (heldout/data.py) and states whether its rule is violated.
+examples:
+- id: EX-RI51-1
+  rule: RI-51
+  note: settled the day before inception
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        settlement_date: '2022-04-14'
+  violated: true
+- id: EX-RI51-2
+  rule: RI-51
+  note: settled on the day of inception
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        settlement_date: '2022-04-15'
+  violated: false
+- id: EX-RI51-3
+  rule: RI-51
+  note: 'not settled yet: settlement_date is NULL'
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        settlement_date: null
+  violated: false
+- id: EX-RI51-4
+  rule: RI-51
+  note: inception_date is NULL while a settlement date is given
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        inception_date: null
+  violated: true
+- id: EX-RI52-1
+  rule: RI-52
+  note: the interest-only period ends one day before settlement
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-05
+      values:
+        interest_only_end: '2022-04-19'
+  violated: true
+- id: EX-RI52-2
+  rule: RI-52
+  note: the interest-only period ends on the settlement date
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-05
+      values:
+        interest_only_end: '2022-04-20'
+  violated: false
+- id: EX-RI52-3
+  rule: RI-52
+  note: 'no settlement date: not checked'
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-05
+      values:
+        interest_only_end: '2022-01-01'
+        settlement_date: null
+  violated: false
+- id: EX-RI53-1
+  rule: RI-53
+  note: proceedings start on the first day of the next month
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-06
+      values:
+        legal_date: '2024-07-01'
+  violated: true
+- id: EX-RI53-2
+  rule: RI-53
+  note: proceedings start on the last day of the month
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-06
+      values:
+        legal_date: '2024-06-30'
+  violated: false
+- id: EX-RI53-3
+  rule: RI-53
+  note: the last day of September is the 30th, so 1 October is in the future
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-09
+      values:
+        legal_date: '2024-10-01'
+  violated: true
+- id: EX-RI54-1
+  rule: RI-54
+  note: in default without a date
+  set:
+    counterparty_default:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-07
+      values:
+        default_status_date: null
+  violated: true
+- id: EX-RI54-2
+  rule: RI-54
+  note: not in default without a date
+  set:
+    counterparty_default:
+    - where:
+        counterparty_id: FIRM-1
+        period:
+        - 2024-07
+      values:
+        default_status_date: null
+  violated: false
+- id: EX-RI54-3
+  rule: RI-54
+  note: status non-applicable without a date
+  set:
+    counterparty_default:
+    - where:
+        counterparty_id: FIRM-1
+        period:
+        - 2024-07
+      values:
+        default_status: Non-applicable
+  violated: false
+- id: EX-RI54-4
+  rule: RI-54
+  note: 'status NULL without a date: the guard is NULL, not checked'
+  set:
+    counterparty_default:
+    - where:
+        counterparty_id: FIRM-1
+        period:
+        - 2024-07
+      values:
+        default_status: null
+  violated: false
+- id: EX-RI55-1
+  rule: RI-55
+  note: fully off balance and traditionally securitised
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K3
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        outstanding_amount: 0.0
+        off_balance_amount: 0.01
+  violated: true
+- id: EX-RI55-2
+  rule: RI-55
+  note: off-balance amount is exactly 0
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K3
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        outstanding_amount: 0.0
+        off_balance_amount: 0.0
+  violated: false
+- id: EX-RI55-3
+  rule: RI-55
+  note: part of the amount is outstanding
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K3
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        outstanding_amount: 0.01
+        off_balance_amount: 500.0
+  violated: false
+- id: EX-RI55-4
+  rule: RI-55
+  note: 'securitisation_type is NULL: the assertion is NULL'
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        outstanding_amount: 0.0
+        securitisation_type: null
+  violated: true
+- id: EX-RI56-1
+  rule: RI-56
+  note: performing status non-applicable on a recognised instrument
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        performing_status: Non-applicable
+  violated: true
+- id: EX-RI56-2
+  rule: RI-56
+  note: performing status non-applicable on a derecognised instrument
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        performing_status: Non-applicable
+        recognition: Entirely derecognised
+  violated: false
+- id: EX-RI56-3
+  rule: RI-56
+  note: 'recognition is NULL: the assertion is NULL'
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K3
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        recognition: null
+  violated: true
+- id: EX-RI57-1
+  rule: RI-57
+  note: the debtor is also a creditor of the same instrument in the same month
+  add:
+    counterparty_instrument:
+    - like:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+        role: Debtor
+      values:
+        role: Creditor
+  violated: true
+- id: EX-RI57-2
+  rule: RI-57
+  note: the debtor of one instrument is the creditor of another
+  set:
+    counterparty_instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '2'
+        period:
+        - 2024-06
+        role: Creditor
+      values:
+        counterparty_id: FIRM-1
+  violated: false
+- id: EX-RI57-3
+  rule: RI-57
+  note: 'creditor in June, debtor in July: different months'
+  set:
+    counterparty_instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+        role: Creditor
+      values:
+        counterparty_id: FIRM-9
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-07
+        role: Debtor
+      values:
+        counterparty_id: FIRM-9
+  violated: false
+- id: EX-RI57-4
+  rule: RI-57
+  note: a counterparty that is only a servicer
+  add:
+    counterparty_instrument:
+    - like:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+        role: Servicer
+      values:
+        counterparty_id: FIRM-9
+  violated: false
+- id: EX-RI58-1
+  rule: RI-58
+  note: the rate resets one day after maturity
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        next_rate_reset_date: '2030-04-16'
+  violated: true
+- id: EX-RI58-2
+  rule: RI-58
+  note: the rate resets on the day of maturity
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        next_rate_reset_date: '2030-04-15'
+  violated: false
+- id: EX-RI58-3
+  rule: RI-58
+  note: 'already matured on the reference date: not checked'
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        legal_maturity_date: '2024-06-30'
+  violated: false
+- id: EX-RI58-4
+  rule: RI-58
+  note: matures one day after the reference date
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        legal_maturity_date: '2024-07-01'
+  violated: true
+- id: EX-RI58-5
+  rule: RI-58
+  note: no maturity date
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        legal_maturity_date: null
+  violated: false
+- id: EX-RI59-1
+  rule: RI-59
+  note: in default but performing in the quarter's accounts
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '2'
+        period:
+        - 2024-06
+      values:
+        performing_status: Performing
+  violated: true
+- id: EX-RI59-2
+  rule: RI-59
+  note: in default in August, which has no accounting row
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-08
+      values:
+        default_status: Both
+  violated: false
+- id: EX-RI59-3
+  rule: RI-59
+  note: performing_status is NULL while in default
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '2'
+        period:
+        - 2024-09
+      values:
+        performing_status: null
+  violated: true
+- id: EX-RI59-4
+  rule: RI-59
+  note: default status non-applicable, performing
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        default_status: Non-applicable
+  violated: false
+- id: EX-RI59-5
+  rule: RI-59
+  note: 'in default at instrument 1 of bank BANK-DE only: the row of the same instrument counts'
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K4
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        default_status: More than 90 days past due
+  violated: true
+- id: EX-RI60-1
+  rule: RI-60
+  note: securitised with an FVC creditor and no originator
+  delete:
+    counterparty_instrument:
+    - agent_id: BANK-DE
+      contract_id: K3
+      instrument_id: '1'
+      period:
+      - 2024-06
+      role: Originator
+  violated: true
+- id: EX-RI60-2
+  rule: RI-60
+  note: no originator, but the creditor is a bank
+  delete:
+    counterparty_instrument:
+    - agent_id: BANK-DE
+      contract_id: K3
+      instrument_id: '1'
+      period:
+      - 2024-06
+      role: Originator
+  set:
+    counterparty_instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K3
+        instrument_id: '1'
+        period:
+        - 2024-06
+        role: Creditor
+      values:
+        counterparty_id: BANK-DE
+  violated: false
+- id: EX-RI60-3
+  rule: RI-60
+  note: no originator, but the securitisation is synthetic
+  delete:
+    counterparty_instrument:
+    - agent_id: BANK-DE
+      contract_id: K3
+      instrument_id: '1'
+      period:
+      - 2024-06
+      role: Originator
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K3
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        securitisation_type: Synthetic
+  violated: false
+- id: EX-RI60-4
+  rule: RI-60
+  note: originators exist in the other months only
+  delete:
+    counterparty_instrument:
+    - agent_id: BANK-DE
+      contract_id: K3
+      instrument_id: '1'
+      period:
+      - 2024-09
+      role: Originator
+  violated: true
+- id: EX-RI60-5
+  rule: RI-60
+  note: two creditors, one of them an FVC
+  delete:
+    counterparty_instrument:
+    - agent_id: BANK-DE
+      contract_id: K3
+      instrument_id: '1'
+      period:
+      - 2024-06
+      role: Originator
+  add:
+    counterparty_instrument:
+    - like:
+        agent_id: BANK-DE
+        contract_id: K3
+        instrument_id: '1'
+        period:
+        - 2024-06
+        role: Creditor
+      values:
+        counterparty_id: BANK-SE
+  violated: true
+- id: EX-RI61-1
+  rule: RI-61
+  note: recognised, off-balance amount given, provisions missing
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        off_balance_provisions: null
+  violated: true
+- id: EX-RI61-2
+  rule: RI-61
+  note: recognised, provisions given, off-balance amount missing
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-SE
+        contract_id: K2
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        off_balance_provisions: 0.0
+  violated: true
+- id: EX-RI61-3
+  rule: RI-61
+  note: 'entirely derecognised: not checked'
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K3
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        off_balance_provisions: 3.0
+  violated: false
+- id: EX-RI61-4
+  rule: RI-61
+  note: both are zero, which is a value
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '2'
+        period:
+        - 2024-06
+      values:
+        off_balance_provisions: 0.0
+  violated: false
+- id: EX-RI61-5
+  rule: RI-61
+  note: continuing involvement counts as recognised
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K4
+        instrument_id: '1'
+        period:
+        - 2024-09
+      values:
+        recognition: Continuing involvement
+        off_balance_provisions: null
+  violated: true
+- id: EX-RI62-1
+  rule: RI-62
+  note: provisions one cent above the off-balance amount
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        off_balance_provisions: 500.01
+  violated: true
+- id: EX-RI62-2
+  rule: RI-62
+  note: provisions equal to the off-balance amount
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        off_balance_provisions: 500.0
+  violated: false
+- id: EX-RI62-3
+  rule: RI-62
+  note: provisions given, off-balance amount NULL
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        off_balance_amount: null
+  violated: true
+- id: EX-RI62-4
+  rule: RI-62
+  note: no provisions
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K4
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        off_balance_provisions: null
+  violated: false
+- id: EX-RI63-1
+  rule: RI-63
+  note: a bank in the euro area leaves out accrued interest
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        accrued_interest: null
+  violated: true
+- id: EX-RI63-2
+  rule: RI-63
+  note: no interest rate, no accrued interest
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        accrued_interest: null
+        interest_rate: null
+  violated: false
+- id: EX-RI63-3
+  rule: RI-63
+  note: a bank outside the euro area leaves out accrued interest
+  set:
+    financial:
+    - where:
+        agent_id: BANK-SE
+        contract_id: K2
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        interest_rate: 0.02
+  violated: false
+- id: EX-RI63-4
+  rule: RI-63
+  note: the bank's country is in the euro area in this month only
+  set:
+    counterparty:
+    - where:
+        counterparty_id: BANK-SE
+        period:
+        - 2024-08
+      values:
+        country: FR
+  violated: true
+- id: EX-RI64-1
+  rule: RI-64
+  note: an accounting row without a financial row
+  delete:
+    financial:
+    - agent_id: BANK-DE
+      contract_id: K1
+      instrument_id: '1'
+      period:
+      - 2024-06
+  violated: true
+- id: EX-RI64-2
+  rule: RI-64
+  note: a financial row without an accounting row
+  delete:
+    accounting:
+    - agent_id: BANK-DE
+      contract_id: K1
+      instrument_id: '1'
+      period:
+      - 2024-06
+  violated: false
+- id: EX-RI64-3
+  rule: RI-64
+  note: a financial row exists for the instrument number, but at another bank
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        agent_id: BANK-SE
+  violated: true
+- id: EX-RI65-1
+  rule: RI-65
+  note: the ultimate parent is not in the table
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-06
+      values:
+        ultimate_parent_id: HOLD-9
+  violated: true
+- id: EX-RI65-2
+  rule: RI-65
+  note: the ultimate parent is missing in one month
+  delete:
+    counterparty:
+    - counterparty_id: HOLD-1
+      period:
+      - 2024-05
+  violated: true
+- id: EX-RI65-3
+  rule: RI-65
+  note: a counterparty is its own ultimate parent
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-06
+      values:
+        ultimate_parent_id: FIRM-2
+  violated: false
+- id: EX-RI66-1
+  rule: RI-66
+  note: the provider is not in the counterparty table
+  set:
+    protection:
+    - where:
+        protection_id: P1
+        period:
+        - 2024-06
+      values:
+        provider_id: NOBODY
+  violated: true
+- id: EX-RI66-2
+  rule: RI-66
+  note: the provider is missing in one month
+  delete:
+    counterparty:
+    - counterparty_id: GUAR-1
+      period:
+      - 2024-09
+  violated: true
+- id: EX-RI66-3
+  rule: RI-66
+  note: no provider
+  set:
+    protection:
+    - where:
+        protection_id: P2
+        period:
+        - 2024-06
+      values:
+        provider_id: null
+  violated: false
+- id: EX-RI67-1
+  rule: RI-67
+  note: the status changes, the date stays
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '2'
+        period:
+        - 2024-05
+        - 2024-06
+        - 2024-07
+        - 2024-08
+        - 2024-09
+      values:
+        default_status_date: '2022-04-15'
+  violated: true
+- id: EX-RI67-2
+  rule: RI-67
+  note: the status changes, the date moves by one day
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '2'
+        period:
+        - 2024-05
+        - 2024-06
+        - 2024-07
+        - 2024-08
+        - 2024-09
+      values:
+        default_status_date: '2022-04-16'
+  violated: false
+- id: EX-RI67-3
+  rule: RI-67
+  note: the status changes, the new date is NULL
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '2'
+        period:
+        - 2024-05
+        - 2024-06
+        - 2024-07
+        - 2024-08
+        - 2024-09
+      values:
+        default_status_date: null
+  violated: true
+- id: EX-RI67-4
+  rule: RI-67
+  note: the date changes, the status does not
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-07
+        - 2024-08
+        - 2024-09
+      values:
+        default_status_date: '2022-01-01'
+  violated: false
+- id: EX-RI67-5
+  rule: RI-67
+  note: 'the month before is missing: not checked'
+  set:
+    financial:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '2'
+        period:
+        - 2024-05
+        - 2024-06
+        - 2024-07
+        - 2024-08
+        - 2024-09
+      values:
+        default_status_date: '2022-04-15'
+  delete:
+    financial:
+    - agent_id: BANK-DE
+      contract_id: K1
+      instrument_id: '2'
+      period:
+      - 2024-04
+  violated: false
+- id: EX-RI68-1
+  rule: RI-68
+  note: the date moves, the status stays
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-09
+      values:
+        legal_date: '2024-06-13'
+  violated: true
+- id: EX-RI68-2
+  rule: RI-68
+  note: the status changes, the date stays
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-09
+      values:
+        legal_status: Bankruptcy or insolvency
+  violated: true
+- id: EX-RI68-3
+  rule: RI-68
+  note: both change
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-09
+      values:
+        legal_status: Bankruptcy or insolvency
+        legal_date: '2024-09-02'
+  violated: false
+- id: EX-RI68-4
+  rule: RI-68
+  note: a date appears without a new status
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-1
+        period:
+        - 2024-08
+        - 2024-09
+      values:
+        legal_date: '2024-08-05'
+  violated: true
+- id: EX-RI68-5
+  rule: RI-68
+  note: the status changes back, the date is kept
+  set:
+    counterparty:
+    - where:
+        counterparty_id: FIRM-2
+        period:
+        - 2024-09
+      values:
+        legal_status: No legal actions
+  violated: true
+- id: EX-RI69-1
+  rule: RI-69
+  note: the value date moves back by one day
+  set:
+    protection:
+    - where:
+        protection_id: P2
+        period:
+        - 2024-09
+      values:
+        value_date: '2024-06-19'
+  violated: true
+- id: EX-RI69-2
+  rule: RI-69
+  note: the value date stays
+  set:
+    protection:
+    - where:
+        protection_id: P2
+        period:
+        - 2024-09
+      values:
+        value_date: '2024-06-20'
+  violated: false
+- id: EX-RI69-3
+  rule: RI-69
+  note: the value date becomes NULL
+  set:
+    protection:
+    - where:
+        protection_id: P2
+        period:
+        - 2024-09
+      values:
+        value_date: null
+  violated: true
+- id: EX-RI70-1
+  rule: RI-70
+  note: the mark changes in May, the renegotiation is dated 30 April (the reference date of April)
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K4
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        forbearance_date: '2024-04-30'
+  violated: true
+- id: EX-RI70-2
+  rule: RI-70
+  note: the mark changes in May, the renegotiation is dated 1 May
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K4
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        forbearance_date: '2024-05-01'
+  violated: false
+- id: EX-RI70-3
+  rule: RI-70
+  note: the forbearance date is NULL
+  set:
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K4
+        instrument_id: '1'
+        period:
+        - 2024-06
+      values:
+        forbearance_date: null
+  violated: true
+- id: EX-RI70-4
+  rule: RI-70
+  note: 'no accounting row for the quarter: not checked'
+  delete:
+    accounting:
+    - agent_id: BANK-DE
+      contract_id: K4
+      instrument_id: '1'
+      period:
+      - 2024-06
+  violated: false
+- id: EX-RI70-5
+  rule: RI-70
+  note: the mark changes in July; only the September row counts, not the June row
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-07
+        - 2024-08
+        - 2024-09
+      values:
+        project_finance_loan: Project finance loan
+  violated: true
+- id: EX-RI71-1
+  rule: RI-71
+  note: the repayment rights change without a renegotiation
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-08
+        - 2024-09
+      values:
+        repayment_rights: On demand or short notice
+  violated: true
+- id: EX-RI71-2
+  rule: RI-71
+  note: the repayment rights change in the month after the renegotiation date's month end
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-08
+        - 2024-09
+      values:
+        repayment_rights: On demand or short notice
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-09
+      values:
+        forbearance_date: '2024-08-01'
+  violated: false
+- id: EX-RI71-3
+  rule: RI-71
+  note: the renegotiation is dated on the reference date of the month before
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-08
+        - 2024-09
+      values:
+        repayment_rights: On demand or short notice
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-09
+      values:
+        forbearance_date: '2024-07-31'
+  violated: true
+- id: EX-RI71-4
+  rule: RI-71
+  note: the change is in September, itself the last month of the quarter
+  set:
+    instrument:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-09
+      values:
+        repayment_rights: On demand or short notice
+    accounting:
+    - where:
+        agent_id: BANK-DE
+        contract_id: K1
+        instrument_id: '1'
+        period:
+        - 2024-09
+      values:
+        forbearance_date: '2024-09-01'
+  violated: false
+- id: EX-RI72-1
+  rule: RI-72
+  note: the original value date changes while the item secures the same instrument
+  set:
+    protection:
+    - where:
+        protection_id: P1
+        period:
+        - 2024-08
+        - 2024-09
+      values:
+        original_value_date: '2022-04-16'
+  violated: true
+- id: EX-RI72-2
+  rule: RI-72
+  note: the item secures another instrument from that month on
+  set:
+    protection:
+    - where:
+        protection_id: P1
+        period:
+        - 2024-08
+        - 2024-09
+      values:
+        original_value_date: '2024-08-01'
+    instrument_protection:
+    - where:
+        protection_id: P1
+        period:
+        - 2024-08
+        - 2024-09
+      values:
+        instrument_id: '1'
+  violated: false
+- id: EX-RI72-3
+  rule: RI-72
+  note: two instruments, one of them secured in both months
+  set:
+    protection:
+    - where:
+        protection_id: P1
+        period:
+        - 2024-08
+        - 2024-09
+      values:
+        original_value_date: '2024-08-01'
+  add:
+    instrument_protection:
+    - like:
+        protection_id: P1
+        period:
+        - 2024-08
+      values:
+        instrument_id: '1'
+  violated: true
+- id: EX-RI72-4
+  rule: RI-72
+  note: the original value date becomes NULL
+  set:
+    protection:
+    - where:
+        protection_id: P1
+        period:
+        - 2024-09
+      values:
+        original_value_date: null
+  violated: true
+- id: EX-RI73-1
+  rule: RI-73
+  note: a guarantee becomes real estate
+  set:
+    protection:
+    - where:
+        protection_id: P2
+        period:
+        - 2024-09
+      values:
+        protection_type: Residential real estate
+  violated: true
+- id: EX-RI73-2
+  rule: RI-73
+  note: real estate becomes securities
+  set:
+    protection:
+    - where:
+        protection_id: P1
+        period:
+        - 2024-09
+      values:
+        protection_type: Securities
+  violated: true
+- id: EX-RI73-3
+  rule: RI-73
+  note: one kind of real estate becomes another
+  set:
+    protection:
+    - where:
+        protection_id: P1
+        period:
+        - 2024-09
+      values:
+        protection_type: Offices and commercial premises
+  violated: false
+- id: EX-RI73-4
+  rule: RI-73
+  note: a guarantee becomes currency and deposits
+  set:
+    protection:
+    - where:
+        protection_id: P2
+        period:
+        - 2024-09
+      values:
+        protection_type: Currency and deposits
+  violated: true
