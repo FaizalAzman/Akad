@@ -1,10 +1,11 @@
 # Deviations and fixes log
 
 Changes made to frozen parts of the benchmark or to the tools after a freeze point.
-The report's table "Deviations from the Project 1 plan" (D1-D20) lists the plan-level
-deviations; this file records the code-level events behind them.
+The report's appendix lists the changes to the plan as D1-D20. This file records the
+code-level events behind them and has its own numbering (D-01, D-02, ...): D-05 here is
+not D5 of the report.
 
-## D-01 (report D17): Akad run-length query counted a doubled month twice
+## D-01: Akad run-length query counted a doubled month twice
 
 - Found: 2026-12-04, first Akad-ext run. Key counts of RI-42 and RI-43 differed from the
   oracle on FC7-high-1..4 (rows of whole months doubled). Verdicts were right
@@ -230,6 +231,8 @@ their scores are those of D-07. The following was added.
   `freeze/F5-sessions.json` before the first counted session. Later parts, with their own manifest `freeze/F6-sessions-more.json`: 9 sessions write the 11 rules
   outside the headline set in dbt, Great Expectations and Pandera (part D), 3 write all 46 rules in datacontract-cli 1.3.1 (part E).
   Against F5, three files differ because of parts D and E: `sessions/PROTOCOL.md`, `akadbench/authoring.py` and `akadbench/measure.py`. F6 holds their present hashes.
+- **AI models**: the four rule sets of the main run (`tools/dbt`, `tools/gx`, `tools/pandera`, `tools/akad`) were written with Claude Sonnet 5.5
+  (`claude-sonnet-5-5`). The larger model of the authoring experiment is the next release, `claude-sonnet-5-6`, and the smaller one is `claude-haiku-5-5`.
 - **Sessions without a final version** (part A, smaller model without the note). `smallplain-pandera-2` and `smallplain-pandera-3` stopped to ask a question
   because one rule alarmed on the clean batch, and never handed in a draft. Every session counts as it stands, so their working folders were stored as drafts afterwards
   (`log.jsonl` says so). `smallplain-dbt-2` handed in a draft and gave up on one worked example of RI-42. None of the three has a final version.

@@ -63,7 +63,7 @@ Windows job objects and runs on Windows only; everything else is portable.
 uv sync                                            # benchmark environment (dbt, GX, Pandera, DuckDB)
 
 # Akad from the public tag v3.4.0 of this repository (tools/akad/tool.yaml names the interpreter).
-git archive --format=tar --prefix=vendor/akad-3.4.0/ v3.4.0 | tar -x
+git -C .. archive --format=tar --prefix=benchmark/vendor/akad-3.4.0/ v3.4.0 | tar -x -C ..
 uv venv vendor/venv-akad-3.4 --python 3.12
 uv pip install --python vendor/venv-akad-3.4 "vendor/akad-3.4.0[rules]"
 

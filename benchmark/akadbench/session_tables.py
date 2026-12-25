@@ -59,6 +59,12 @@ def three(values: list) -> str:
     return ", ".join("--" if v is None else str(v) for v in values)
 
 
+def listed(values: list) -> str:
+    """The same for a sentence: one number if the sessions agree, otherwise "a, b and c"."""
+    texts = [str(v) for v in values]
+    return texts[0] if len(set(texts)) == 1 else ", ".join(texts[:-1]) + " and " + texts[-1]
+
+
 def wrong_counts(data: pd.DataFrame, stage: str) -> pd.Series:
     return data[data["stage"].eq(stage)].groupby(["pack", "tool", "k"])["wrong"].sum()
 
@@ -146,8 +152,8 @@ def repeat_size_table(data: pd.DataFrame, numbers: dict) -> None:
         new = [fresh[fresh["tool"].eq(tool) & fresh["k"].eq(k)] for k in sorted(fresh["k"].unique())]
         rows.append([NAME[tool], med(old["tokens"]), three([med(s["tokens"]) for s in new]), med(old["loc"]),
                      three([med(s["loc"]) for s in new])])
-        numbers[f"repeattok{tool}"] = three([med(s["tokens"]) for s in new])
-        numbers[f"repeatloc{tool}"] = three([med(s["loc"]) for s in new])
+        numbers[f"repeattok{tool}"] = listed([med(s["tokens"]) for s in new])
+        numbers[f"repeatloc{tool}"] = listed([med(s["loc"]) for s in new])
     write("tab-size-repeat.tex", "\n".join([
         "\\begin{tabular}{@{}lcccc@{}}", "\\toprule",
         " & \\multicolumn{2}{c}{Median tokens per rule} & \\multicolumn{2}{c}{Median lines per rule} \\\\",
@@ -162,8 +168,8 @@ def pair_numbers(data: pd.DataFrame, numbers: dict) -> None:
         part = data[data["pack"].eq(pack) & data["stage"].eq("final") & data["group"].ne("row")].set_index(["tool", "k", "rule"])
         for column, short in (("tokens", "tok"), ("loc", "loc")):
             gaps = [part.loc[("akad", k), column] - part.loc[("dbt", k), column] for k in sorted(set(part.index.get_level_values("k")))]
-            numbers[f"{key}{short}smaller"] = three([int((g < 0).sum()) for g in gaps])
-            numbers[f"{key}{short}larger"] = three([int((g > 0).sum()) for g in gaps])
+            numbers[f"{key}{short}smaller"] = listed([int((g < 0).sum()) for g in gaps])
+            numbers[f"{key}{short}larger"] = listed([int((g > 0).sum()) for g in gaps])
 
 
 def level_range(data: pd.DataFrame, numbers: dict) -> None:
@@ -193,14 +199,14 @@ def heldout_tables(data: pd.DataFrame, numbers: dict) -> None:
                      three([int(final[final["k"].eq(k)]["right"].sum()) for k in ks]), *levels,
                      three([med(beyond[beyond["k"].eq(k)]["tokens"]) for k in ks])])
         both = [int((final[final["k"].eq(k)]["level"].eq("E0") & final[final["k"].eq(k)]["right"]).sum()) for k in ks]
-        numbers[f"heldezero{tool}"] = three(both)
+        numbers[f"heldezero{tool}"] = listed(both)
         numbers[f"heldezeromin{tool}"] = min(both)
         numbers[f"helddraft{tool}"] = three([int(draft[draft["k"].eq(k)]["right"].sum()) for k in ks])
         numbers[f"heldfinal{tool}"] = three([int(final[final["k"].eq(k)]["right"].sum()) for k in ks])
         code = [int((~beyond[beyond["k"].eq(k)]["level"].eq("E0")).sum()) for k in ks]
         numbers[f"heldcode{tool}"] = three(code)
-        numbers[f"heldtok{tool}"] = three([med(beyond[beyond["k"].eq(k)]["tokens"]) for k in ks])
-        numbers[f"heldloc{tool}"] = three([med(beyond[beyond["k"].eq(k)]["loc"]) for k in ks])
+        numbers[f"heldtok{tool}"] = listed([med(beyond[beyond["k"].eq(k)]["tokens"]) for k in ks])
+        numbers[f"heldloc{tool}"] = listed([med(beyond[beyond["k"].eq(k)]["loc"]) for k in ks])
     write("tab-heldout.tex", "\n".join([
         "\\begin{tabular}{@{}l cc cccc c@{}}", "\\toprule",
         " & \\multicolumn{2}{c}{Rules right (of 23)} & \\multicolumn{4}{c}{Rules per level, final} & Median tokens \\\\",
@@ -216,7 +222,7 @@ def heldout_tables(data: pd.DataFrame, numbers: dict) -> None:
         for tool in TOOLS:
             g = final[final["rule"].eq(rule) & final["tool"].eq(tool)].sort_values("k")
             seen = list(g["level"])
-            text = seen[0] if len(set(seen)) == 1 else "/".join(x[1:] if n else x for n, x in enumerate(seen))
+            text = seen[0] if len(set(seen)) == 1 else "/".join(seen)
             cells.append(text + ("" if g["right"].all() else "$^{\\ast}$"))
         group = final.loc[final["rule"].eq(rule), "group"].iloc[0]
         if last is not None and group != last:
