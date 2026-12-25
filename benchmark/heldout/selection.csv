@@ -1,0 +1,24 @@
+ecb_id,class,datasets
+CN0010,row,instrument
+CN0220,row,instrument
+CN0570,row,counterparty reference
+CN0816,row,counterparty default
+CN0847,row,financial
+CN1003,row,accounting
+CN0621,C2,counterparty instrument
+CN0080,C3,financial; instrument
+CN0310,C3,accounting; financial
+CN0620,C3,counterparty instrument; counterparty reference; financial
+CN0715,C3,accounting; financial
+CN0876,C3,accounting; financial
+CN1012,C3,counterparty reference; financial
+RI0100,C3,accounting; financial
+RI0160,C3,counterparty reference
+RI0210,C3,counterparty reference; protection received
+CN0290,C4,financial
+CN0600,C4,counterparty reference
+CN0661,C4,protection received
+CN0805,C4,accounting; instrument
+CN0809,C4,accounting; instrument
+CN0813,C4,instrument protection received; protection received
+CN0950,C5,protection received

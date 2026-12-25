@@ -1,0 +1,213 @@
+# Held-out rules: 23 checks chosen by script from "AnaCredit Validation Checks", version 1.8,
+# European Central Bank, January 2024 (heldout/select_rules.py). `ecb` is the identifier of the check
+# in that document. The wording here restates the ECB formula with the column names of schema.yaml.
+#
+#   class   C0/C1 one row | C2 aggregate | C3 cross-table | C4 temporal | C5 transition
+#   table   the table whose rows are checked
+#   key     the columns that identify one violation
+#   rule    the invariant, in words. "t" is a month of the batch.
+#
+# "A => B" is violated by a row where A is true and B is not true (see semantics.md, S4).
+
+rules:
+  # one row of one table
+  - id: RI-51
+    ecb: CN0010
+    class: C1
+    table: instrument
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: settlement_date is not NULL => settlement_date >= inception_date.
+  - id: RI-52
+    ecb: CN0220
+    class: C1
+    table: instrument
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      interest_only_end is not NULL and settlement_date is not NULL =>
+      interest_only_end >= settlement_date.
+  - id: RI-53
+    ecb: CN0570
+    class: C1
+    table: counterparty
+    key: [counterparty_id, period]
+    rule: legal_date is not NULL => legal_date <= the reference date (last day) of t.
+  - id: RI-54
+    ecb: CN0816
+    class: C1
+    table: counterparty_default
+    key: [counterparty_id, period]
+    rule: >-
+      default_status_date is NULL and default_status <> 'Non-applicable' =>
+      default_status = 'Not in default'.
+  - id: RI-55
+    ecb: CN0847
+    class: C1
+    table: financial
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      off_balance_amount > 0 and outstanding_amount = 0 =>
+      securitisation_type <> 'Traditional'.
+  - id: RI-56
+    ecb: CN1003
+    class: C1
+    table: accounting
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: performing_status = 'Non-applicable' => recognition = 'Entirely derecognised'.
+
+  # a group of rows
+  - id: RI-57
+    ecb: CN0621
+    class: C2
+    table: counterparty_instrument
+    key: [agent_id, contract_id, instrument_id, counterparty_id, period]
+    rule: >-
+      For every instrument, counterparty and month: the counterparty does not hold both the role
+      'Creditor' and the role 'Debtor'. (Holding neither is allowed.)
+
+  # two or more tables
+  - id: RI-58
+    ecb: CN0080
+    class: C3
+    table: financial
+    other_tables: [instrument]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      next_rate_reset_date is not NULL and legal_maturity_date (table instrument) is not NULL and
+      legal_maturity_date > the reference date (last day) of t =>
+      legal_maturity_date >= next_rate_reset_date.
+  - id: RI-59
+    ecb: CN0310
+    class: C3
+    table: financial
+    other_tables: [accounting]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      default_status is neither 'Not in default' nor 'Non-applicable' =>
+      performing_status (table accounting) = 'Non-performing'. Checked only in months in which the
+      instrument has an accounting row.
+  - id: RI-60
+    ecb: CN0620
+    class: C3
+    table: financial
+    other_tables: [counterparty_instrument, counterparty]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      securitisation_type = 'Traditional', and the instrument has in month t a counterparty with role
+      'Creditor' whose sector (table counterparty, month t) is 'FVC' => the instrument has in month t
+      at least one counterparty with role 'Originator'.
+  - id: RI-61
+    ecb: CN0715
+    class: C3
+    table: accounting
+    other_tables: [financial]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      recognition is 'Entirely recognised' or 'Continuing involvement' =>
+      (off_balance_amount (table financial) is not NULL exactly when off_balance_provisions is not
+      NULL). Violated when one of the two is NULL and the other is not.
+  - id: RI-62
+    ecb: CN0876
+    class: C3
+    table: accounting
+    other_tables: [financial]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      off_balance_provisions is not NULL => off_balance_provisions <= off_balance_amount (table
+      financial).
+  - id: RI-63
+    ecb: CN1012
+    class: C3
+    table: financial
+    other_tables: [counterparty]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      interest_rate is not NULL and the country of the observed agent (the counterparty row of month t
+      with counterparty_id = agent_id) is one of 'DE', 'FR', 'IT' => accrued_interest is not NULL.
+  - id: RI-64
+    ecb: RI0100
+    class: C3
+    table: accounting
+    other_tables: [financial]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: Every accounting row has a financial row of the same instrument and the same period.
+  - id: RI-65
+    ecb: RI0160
+    class: C3
+    table: counterparty
+    key: [counterparty_id, period]
+    rule: >-
+      ultimate_parent_id is not NULL => the counterparty table has a row of the same period whose
+      counterparty_id is that ultimate_parent_id.
+  - id: RI-66
+    ecb: RI0210
+    class: C3
+    table: protection
+    other_tables: [counterparty]
+    key: [agent_id, protection_id, period]
+    rule: >-
+      provider_id is not NULL => the counterparty table has a row of the same period whose
+      counterparty_id is that provider_id.
+
+  # two months of the same entity
+  - id: RI-67
+    ecb: CN0290
+    class: C4
+    table: financial
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      default_status at t <> default_status at t-1 =>
+      default_status_date at t > default_status_date at t-1.
+  - id: RI-68
+    ecb: CN0600
+    class: C4
+    table: counterparty
+    key: [counterparty_id, period]
+    rule: >-
+      legal_date changes between t-1 and t exactly when legal_status changes between t-1 and t.
+      Violated when one of the two changes and the other does not. For legal_date, NULL against a date
+      is a change; NULL against NULL is not.
+  - id: RI-69
+    ecb: CN0661
+    class: C4
+    table: protection
+    key: [agent_id, protection_id, period]
+    rule: value_date at t >= value_date at t-1.
+  - id: RI-70
+    ecb: CN0805
+    class: C4
+    table: instrument
+    other_tables: [accounting]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      project_finance_loan at t <> project_finance_loan at t-1 => forbearance_date (table accounting,
+      row of the same instrument in the last month of the quarter that contains t) > the reference
+      date (last day) of month t-1. Not checked if the instrument has no accounting row for that quarter.
+  - id: RI-71
+    ecb: CN0809
+    class: C4
+    table: instrument
+    other_tables: [accounting]
+    key: [agent_id, contract_id, instrument_id, period]
+    rule: >-
+      repayment_rights at t <> repayment_rights at t-1 => forbearance_date (table accounting, row of
+      the same instrument in the last month of the quarter that contains t) > the reference date (last
+      day) of month t-1. Not checked if the instrument has no accounting row for that quarter.
+  - id: RI-72
+    ecb: CN0813
+    class: C4
+    table: protection
+    other_tables: [instrument_protection]
+    key: [agent_id, protection_id, period]
+    rule: >-
+      If the protection item secures one and the same instrument both in month t and in month t-1
+      (table instrument_protection), then original_value_date at t = original_value_date at t-1.
+
+  # allowed changes of a state
+  - id: RI-73
+    ecb: CN0950
+    class: C5
+    table: protection
+    key: [agent_id, protection_id, period]
+    rule: >-
+      protection_type changes between t-1 and t => both the old and the new value are in
+      ('Residential real estate', 'Commercial real estate', 'Offices and commercial premises').

@@ -156,9 +156,41 @@ def collect_akad(tool: str) -> dict[str, list[tuple[str, str]]]:
     return out
 
 
+def collect_dcc() -> dict[str, list[tuple[str, str]]]:
+    """datacontract-cli: one piece of an ODCS contract per rule; the SQL of a check is counted line by line."""
+    out: dict[str, list[tuple[str, str]]] = {}
+    folder = TOOLS / "dcc"
+    for path in sorted((folder / "rules").glob("RI*.yaml")):
+        entries, queries, kinds = yaml.safe_load(path.read_text(encoding="utf-8"))["schema"], [], set()
+
+        def visit(node):
+            if isinstance(node, list):
+                return [visit(v) for v in node]
+            if not isinstance(node, dict):
+                return node
+            if node.get("type") == "custom":
+                kinds.add("custom")
+                name = (node.get("implementation") or {}).get("check")
+                queries.extend(strip_sql(p.read_text(encoding="utf-8")) for p in (folder / "checks").glob(f"{name}.y*ml"))
+            elif "query" in node:
+                kinds.add("sql")
+                queries.append(strip_sql(str(node["query"])))
+            elif "metric" in node:
+                kinds.add("library")
+            if node.get("relationships"):
+                kinds.add("relationship")
+            return {k: visit(v) for k, v in node.items() if k != "query"}
+
+        text = "\n".join([dump(visit(entries)), *queries])
+        out[rule_id(path.stem)] = [(kind, text if i == 0 else "") for i, kind in enumerate(sorted(kinds))]
+    return out
+
+
 def level_of(tool: str, parts: list[tuple[str, str]]) -> str:
     text = "\n".join(t for _, t in parts)
     kinds = {k for k, _ in parts}
+    if tool == "dcc":
+        return "E2" if "custom" in kinds else "E1" if "sql" in kinds else "E0"
     if tool == "dbt":
         if "generic_custom" in kinds:
             return "E2"

@@ -49,12 +49,14 @@ def constructs() -> dict[str, int]:
 def repo_rules(repo: Path) -> set[str]:
     """Catalogue rules that appear by name in the documentation, the example
     contracts or the tests of an Akad source tree."""
+    if not repo.exists():
+        raise SystemExit(f"{repo} is missing: unpack the Akad 3.4.0 sources there first (README, section Reproduce)")
     found: set[str] = set()
-    for folder in ("docs", "contracts", "tests", "examples"):
+    for folder in ("docs", "website/content", "contracts", "tests", "examples"):
         if not (repo / folder).exists():
             continue
         for path in (repo / folder).rglob("*"):
-            if path.is_file() and path.suffix in (".md", ".yaml", ".yml", ".py", ".json", ".csv"):
+            if path.is_file() and path.suffix in (".md", ".mdx", ".yaml", ".yml", ".py", ".json", ".csv"):
                 found |= set(re.findall(r"RI-\d\d", path.read_text(encoding="utf-8", errors="ignore")))
     return found & set(_catalogue())
 

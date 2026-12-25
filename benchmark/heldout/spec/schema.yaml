@@ -1,0 +1,111 @@
+# Tables of the held-out rule set. Names and meaning follow the datasets of the ECB's AnaCredit
+# validation checks (version 1.8); only the attributes that the chosen rules need are kept.
+#
+# A *batch* is what every tool receives: eight tables covering 7 consecutive months.
+# Types: string, int, float, bool, date, month.
+#   month = first day of the month, stored as a DATE (2024-06-01 = June 2024).
+#   money = float rounded to 2 decimal places.
+# nullable: false unless stated. "Non-applicable" is stored as NULL in date and number columns
+# and as the text 'Non-applicable' in string columns that list it as a value.
+
+tables:
+  instrument:
+    key: [agent_id, contract_id, instrument_id, period]
+    description: One row per instrument (a loan or credit line) per month.
+    columns:
+      agent_id:              {type: string, description: the observed agent (the reporting bank); a counterparty_id}
+      contract_id:           {type: string}
+      instrument_id:         {type: string, description: unique only within (agent_id, contract_id)}
+      period:                {type: month}
+      inception_date:        {type: date}
+      settlement_date:       {type: date, nullable: true, description: date of the first disbursement}
+      interest_only_end:     {type: date, nullable: true, description: end date of the interest-only period}
+      legal_maturity_date:   {type: date, nullable: true, description: legal final maturity date}
+      project_finance_loan:  {type: string, values: ["Project finance loan", "Non-project finance loan"]}
+      repayment_rights:      {type: string, values: ["On demand or short notice", Other]}
+
+  financial:
+    key: [agent_id, contract_id, instrument_id, period]
+    description: One row per instrument per month.
+    columns:
+      agent_id:              {type: string}
+      contract_id:           {type: string}
+      instrument_id:         {type: string}
+      period:                {type: month}
+      interest_rate:         {type: float, nullable: true, description: annual rate, e.g. 0.055}
+      next_rate_reset_date:  {type: date, nullable: true, description: next interest rate reset date}
+      default_status:        {type: string, values: [Not in default, Unlikely to pay, More than 90 days past due, Both, Non-applicable]}
+      default_status_date:   {type: date, nullable: true, description: date of the default status of the instrument}
+      outstanding_amount:    {type: float, money: true, description: outstanding nominal amount}
+      off_balance_amount:    {type: float, money: true, nullable: true, description: off-balance-sheet amount}
+      securitisation_type:   {type: string, values: [Traditional, Synthetic, Not securitised]}
+      accrued_interest:      {type: float, money: true, nullable: true}
+
+  accounting:
+    key: [agent_id, contract_id, instrument_id, period]
+    description: >-
+      One row per instrument per QUARTER, in the last month of the quarter only
+      (periods March, June, September, December).
+    columns:
+      agent_id:              {type: string}
+      contract_id:           {type: string}
+      instrument_id:         {type: string}
+      period:                {type: month}
+      recognition:           {type: string, values: [Entirely recognised, Continuing involvement, Entirely derecognised]}
+      performing_status:     {type: string, values: [Performing, Non-performing, Non-applicable]}
+      off_balance_provisions: {type: float, money: true, nullable: true, description: provisions for off-balance-sheet exposures}
+      forbearance_date:      {type: date, nullable: true, description: date of the forbearance and renegotiation status}
+
+  counterparty_instrument:
+    key: [agent_id, contract_id, instrument_id, counterparty_id, role, period]
+    description: The roles of counterparties for an instrument, per month. One counterparty can hold several roles.
+    columns:
+      agent_id:              {type: string}
+      contract_id:           {type: string}
+      instrument_id:         {type: string}
+      counterparty_id:       {type: string}
+      role:                  {type: string, values: [Creditor, Debtor, Servicer, Originator]}
+      period:                {type: month}
+
+  protection:
+    key: [agent_id, protection_id, period]
+    description: One row per protection item (collateral or guarantee) per month.
+    columns:
+      agent_id:              {type: string}
+      protection_id:         {type: string}
+      period:                {type: month}
+      provider_id:           {type: string, nullable: true, description: protection provider; a counterparty_id}
+      protection_type:       {type: string, values: [Residential real estate, Commercial real estate, Offices and commercial premises, Financial guarantee, Securities, Currency and deposits]}
+      value_date:            {type: date, description: date of the protection value}
+      original_value_date:   {type: date, description: date of the original protection value}
+
+  instrument_protection:
+    key: [agent_id, contract_id, instrument_id, protection_id, period]
+    description: Which protection item secures which instrument, per month.
+    columns:
+      agent_id:              {type: string}
+      contract_id:           {type: string}
+      instrument_id:         {type: string}
+      protection_id:         {type: string}
+      period:                {type: month}
+
+  counterparty:
+    key: [counterparty_id, period]
+    description: Reference data of every counterparty (the reporting banks included), per month.
+    columns:
+      counterparty_id:       {type: string}
+      period:                {type: month}
+      sector:                {type: string, values: [Bank, FVC, Company, Household], description: FVC = financial vehicle corporation engaged in securitisation}
+      country:               {type: string, values: [DE, FR, IT, SE, PL]}
+      ultimate_parent_id:    {type: string, nullable: true, description: ultimate parent undertaking; a counterparty_id}
+      legal_status:          {type: string, values: [No legal actions, Under judicial administration, Bankruptcy or insolvency]}
+      legal_date:            {type: date, nullable: true, description: date of initiation of legal proceedings}
+
+  counterparty_default:
+    key: [counterparty_id, period]
+    description: Default status assessed for the counterparty, per month.
+    columns:
+      counterparty_id:       {type: string}
+      period:                {type: month}
+      default_status:        {type: string, values: [Not in default, Unlikely to pay, More than 90 days past due, Both, Non-applicable]}
+      default_status_date:   {type: date, nullable: true}

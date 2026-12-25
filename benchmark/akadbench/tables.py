@@ -189,15 +189,19 @@ def size_tables(art: pd.DataFrame, numbers: dict) -> None:
                 wins = int((both["akad"] < both[tool]).sum())
                 ties = int((both["akad"] == both[tool]).sum())
                 losses = int((both["akad"] > both[tool]).sum())
-                rows.append([metric, NAME[tool], len(both), med(both["akad"]), med(both[tool]), wins, ties, losses])
+                # Cliff's delta: share of (Akad rule, baseline rule) pairs in which Akad's is larger, minus the share in which it is smaller
+                pairs = both["akad"].to_numpy()[:, None] - both[tool].to_numpy()[None, :]
+                delta = f"{float((pairs > 0).mean() - (pairs < 0).mean()):+.2f}".replace("-", "$-$")
+                rows.append([metric, NAME[tool], len(both), med(both["akad"]), med(both[tool]), wins, ties, losses, delta])
                 key = f"{metric}{tool.replace('_', '')}"
+                numbers[f"cliff{key}"] = delta
                 numbers[f"win{key}"] = wins
                 numbers[f"loss{key}"] = losses
                 numbers[f"med{key}"] = med(both[tool])
                 numbers[f"medakadvs{key}"] = med(both["akad"])
     write("tab-size-h3.tex", tabular(
         ["Measure", "Baseline", "Rules in both", "Akad median", "Baseline median", "Akad smaller", "Equal",
-         "Akad larger"], rows, "@{}llcccccc@{}", rules_after={len(rows) // 2 - 1} if rows else None))
+         "Akad larger", "Cliff's $\\delta$"], rows, "@{}llccccccc@{}", rules_after={len(rows) // 2 - 1} if rows else None))
 
 
 # ── RQ2 ────────────────────────────────────────────────────────────────────
@@ -335,6 +339,11 @@ def scaling_table(numbers: dict) -> None:
         for n, t in zip(sizes, times, strict=True):
             if pd.notna(t):
                 numbers[f"time{key}{n // 1000}k"] = f"{t:.1f}"
+    # spread of the timed runs: the widest (max - min) / median over all tools and sizes, in percent
+    grouped = raw.groupby(["tool", "n_fac"])["runtime_s"]
+    spread = ((grouped.max() - grouped.min()) / grouped.median() * 100).dropna()
+    numbers["scalespreadmax"] = f"{spread.max():.0f}"
+    numbers["scalespreadmedian"] = f"{spread.median():.0f}"
     rows_per = raw.drop_duplicates("n_fac").set_index("n_fac")["snapshot_rows"]
     header = ["Tool", *[f"{n // 1000}k" for n in sizes], "Slope", "Peak GB"]
     second = ["snapshot rows", *[f"{rows_per[n] / 1e6:.2f}M" for n in sizes], "", ""]
@@ -363,6 +372,13 @@ def main() -> int:
     from akadbench.akadfacts import akad_facts
 
     akad_facts(numbers)
+    if (TABLES / "catalogue_classes.csv").exists():
+        from akadbench.catalogue import catalogue_numbers
+
+        catalogue_numbers(numbers)
+    from akadbench.session_tables import session_tables
+
+    session_tables(numbers)                      # authoring experiment and like-for-like timing
     (TABLES / "numbers.json").write_text(json.dumps(numbers, indent=1, default=str), encoding="utf-8")
     numbers_file(numbers)
     return 0

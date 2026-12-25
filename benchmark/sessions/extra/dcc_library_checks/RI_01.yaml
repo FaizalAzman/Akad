@@ -1,0 +1,11 @@
+schema:
+- name: snapshot
+  properties:
+  - name: stage
+    quality:
+    - metric: nullValues
+      mustBe: 0
+    - metric: invalidValues
+      arguments:
+        validValues: [1, 2, 3]
+      mustBe: 0
